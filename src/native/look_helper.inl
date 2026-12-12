@@ -422,9 +422,14 @@ std::vector<uint32_t> crystal_lamps_;   // glowing crystals of a kind the game l
 // lamps at one door the one with a light of its own came on first). Without such a neighbour its share of full
 // strength is the game's schedule for its kind's lights in this zone where there is a reading (kind_gain_), else its
 // picture's.
+// Its kind (lamp_kind_of, by the model that holds its first flame: `holder`, 0 none): where it has one, its light's reach
+// and full strength are its kind's (lamp_of_kind), whether the light is the game's, its twin's or its own; colour and
+// schedule stay as above.
 struct FlameLamp { uint32_t first=0; std::vector<uint32_t> flames; float tint[3]{}; DirectX::XMFLOAT3 at{},from{};
-                   float width=0,kind_reach=0,kind_power=0,kind_colour[3]{}; bool placed=false; };
+                   float width=0,kind_reach=0,kind_power=0,kind_colour[3]{}; bool placed=false;
+                   const LampKindRow *holder=nullptr; float table_reach=0,table_power=0; };
 std::vector<FlameLamp> flame_lamps_;
+std::string lamp_kinds_said_="-";   // (what the log last said of the lamps' kinds: once a zone, and again when it changes)
 std::vector<int32_t> flame_lamp_of_;
 std::vector<uint8_t> flame_glow_;   // (per flame of the zone: a painted glow of the list, not a flame: FlameKindName::glow)
 uint32_t flame_lamps_version_=UINT32_MAX;
@@ -1231,6 +1236,8 @@ void look_lamps_frame(bool own) {
                 // The small still pieces of the scene, each as its box in the world, and a lamp's light placed by them (see FlameLamp).
                 struct SmallPiece { DirectX::XMFLOAT3 lo,hi; };
                 static thread_local std::vector<SmallPiece> boxes;   // (`small` is a macro of windows.h)
+                struct NamedPiece { DirectX::XMFLOAT3 lo,hi; const char *name; };
+                static thread_local std::vector<NamedPiece> pieces;   // (every still piece: a lamp's holder, see FlameLamp)
                 constexpr float kSmall=3.2f,kAtFace=0.3f,kOnFace=0.1f,kMiddleNear=1.f,kPlacedAnew=0.05f;
                 const auto place=[&](FlameLamp &l,const DirectX::XMFLOAT3 &own) {
                     l.from=own; l.placed=true; l.at=own; l.width=0;
@@ -1270,7 +1277,7 @@ void look_lamps_frame(bool own) {
                     for (FlameLamp &l:flame_lamps_) for (const FlameLamp &w:was)
                         if (size_t(w.first)<n && w.tint[0]+w.tint[1]+w.tint[2]>0 && flames[l.first].id==flames[w.first].id) { memcpy(l.tint,w.tint,sizeof l.tint); break; }
                     // (each one's light is placed anew, by the scene's pieces as they are now)
-                    boxes.clear();
+                    boxes.clear(); pieces.clear();
                     for (const SceneObject *o:scenery_->registry.slots) {
                         if (!o || o->moving || (o->family!=SceneFamily::Scenery && o->family!=SceneFamily::Wind)) continue;
                         const SceneryAsset *a=o->lods[0].get();
@@ -1285,6 +1292,38 @@ void look_lamps_frame(bool own) {
                             p.hi={(std::max)(p.hi.x,w.x),(std::max)(p.hi.y,w.y),(std::max)(p.hi.z,w.z)};
                         }
                         if ((std::max)(p.hi.x-p.lo.x,(std::max)(p.hi.y-p.lo.y,p.hi.z-p.lo.z))<=kSmall) boxes.push_back(p);   // (also not one that is no number)
+                        pieces.push_back({p.lo,p.hi,a->name});
+                    }
+                    // Each lamp's kind, by the smallest piece whose box holds its first flame (by volume, each side at least
+                    // 0.05 units: as the census measured them), and the light that kind gives.
+                    constexpr float kHolds=0.3f;
+                    std::map<std::string,uint32_t> unknown;   // (holders with no kind, for the log)
+                    uint32_t with_kind=0;
+                    for (FlameLamp &l:flame_lamps_) {
+                        const DirectX::XMFLOAT3 &at=flames[l.first].at;
+                        const NamedPiece *best=nullptr; float least=FLT_MAX;
+                        for (const NamedPiece &p:pieces) {
+                            if (at.x<p.lo.x-kHolds || at.x>p.hi.x+kHolds || at.y<p.lo.y-kHolds || at.y>p.hi.y+kHolds ||
+                                at.z<p.lo.z-kHolds || at.z>p.hi.z+kHolds) continue;
+                            const float v=(std::max)(p.hi.x-p.lo.x,0.05f)*(std::max)(p.hi.y-p.lo.y,0.05f)*(std::max)(p.hi.z-p.lo.z,0.05f);
+                            if (v<least) { least=v; best=&p; }
+                        }
+                        l.holder=nullptr; l.table_reach=l.table_power=0;
+                        if (!best) { ++unknown["(none)"]; continue; }
+                        const float side=(std::max)(best->hi.x-best->lo.x,(std::max)(best->hi.y-best->lo.y,best->hi.z-best->lo.z));
+                        if ((l.holder=lamp_kind_of(best->name,side))) { lamp_of_kind(*l.holder,l.table_reach,l.table_power); ++with_kind; }
+                        else { char n[40]; snprintf(n,sizeof n,"%.16s",best->name); for (char *e=n+strlen(n);e>n && e[-1]==' ';) *--e=0; snprintf(n+strlen(n),8," %.1f",side); ++unknown[n]; }
+                    }
+                    std::vector<std::pair<uint32_t,std::string>> most;
+                    for (const auto &[n,c]:unknown) most.push_back({c,n});
+                    std::sort(most.rbegin(),most.rend());
+                    std::string said=std::to_string(with_kind)+" of "+std::to_string(flame_lamps_.size());
+                    if (said!=lamp_kinds_said_) {
+                        lamp_kinds_said_=said;
+                        std::string none;
+                        for (size_t i=0;i<most.size() && i<12;++i) none+=(i ? ", " : "")+most[i].second+" ("+std::to_string(most[i].first)+")";
+                        log("native: lamps you see: flame-first: %u of %zu lamps have a kind by their holder model (lamp_kinds.inl); without one, by holder "
+                            "and its largest side: %s",with_kind,flame_lamps_.size(),none.empty() ? "none" : none.c_str());
                     }
                 }
                 constexpr float kNear=20.f,kInside=0.85f,kSeenFrom=0.5f,kMissed=1.f; constexpr uint32_t kSwitchedKept=90;
@@ -1373,9 +1412,10 @@ void look_lamps_frame(bool own) {
                     // (no draw of it had its corners in memory: a middle lamp's).
                     float reach=l.kind_reach,full=l.kind_power;
                     const float kind_reach=reach,kind_full=full;
-                    if (reach>0 && full>0) lamp_cap(glow,reach,full);
+                    if (l.holder) { reach=l.table_reach; full=l.table_power; }   // (its kind's: see FlameLamp)
+                    else if (reach>0 && full>0) lamp_cap(glow,reach,full);
                     else lamp_of_size(size>0 ? size : kMiddleLamp,reach,full);
-                    const bool held=kind_reach>0 && kind_full>0 && (reach<kind_reach || full<kind_full);
+                    const bool held=!l.holder && kind_reach>0 && kind_full>0 && (reach<kind_reach || full<kind_full);
                     const float raw=full*share;
                     const auto found=flame_lamp_power_.find(first.id);
                     float &power=found!=flame_lamp_power_.end() ? found->second : (flame_lamp_power_[first.id]=raw);
@@ -1483,6 +1523,13 @@ void look_lamps_frame(bool own) {
                     light.reach=reach;
                     return held;
                 };
+                // (a lamp with a kind: the light's colour, at its kind's reach and strength times its share now, as its own light's)
+                const auto as_kind=[](const FlameLit &l,look::Lamp &light) {
+                    const float now=(std::max)(light.colour[0],(std::max)(light.colour[1],light.colour[2]));
+                    if (now>0) for (float &c:light.colour) c*=l.power/now;
+                    light.reach=l.reach;
+                    return false;
+                };
                 for (size_t j=0;j<flame_lit.size();++j) {
                     FlameLit &l=flame_lit[j];
                     const FlameLamp &lamp=flame_lamps_[l.lamp];
@@ -1490,7 +1537,7 @@ void look_lamps_frame(bool own) {
                     const size_t best=light_of[j];
                     if (best!=SIZE_MAX) {
                         Near &e=nearest[best];
-                        l.took=true; l.held=hold(l.glow,e.lamp); l.took_reach=e.lamp.reach;
+                        l.took=true; l.held=lamp.holder ? as_kind(l,e.lamp) : hold(l.glow,e.lamp); l.took_reach=e.lamp.reach;
                         l.took_power=(std::max)(e.lamp.colour[0],(std::max)(e.lamp.colour[1],e.lamp.colour[2]));
                         e.lamp.at[0]=at.x; e.lamp.at[1]=at.y; e.lamp.at[2]=at.z; e.lamp.size=lamp.width; e.kind=1; ++flame_took;
                         continue;
@@ -1507,7 +1554,7 @@ void look_lamps_frame(bool own) {
                     }
                     if (twin!=SIZE_MAX) {
                         look::Lamp as=nearest[light_of[twin]].lamp;   // (a copy: the list grows)
-                        l.twin=true; l.held=hold(l.glow,as); l.took_reach=as.reach; l.took_power=(std::max)(as.colour[0],(std::max)(as.colour[1],as.colour[2]));
+                        l.twin=true; l.held=lamp.holder ? as_kind(l,as) : hold(l.glow,as); l.took_reach=as.reach; l.took_power=(std::max)(as.colour[0],(std::max)(as.colour[1],as.colour[2]));
                         as.at[0]=at.x; as.at[1]=at.y; as.at[2]=at.z; as.size=lamp.width;
                         if (l.took_power>1e-4f) nearest.push_back({0.f,as,at,2});
                     } else if (l.on) {
@@ -1578,8 +1625,10 @@ void look_lamps_frame(bool own) {
                     const float *own_colour=kind_colour ? lamp.kind_colour : lamp.tint;
                     snprintf(took,sizeof took,"a light of its own, %s, %s",by_kind ? "as strong as the game lights its kind elsewhere" : "sized by its picture",
                         kind_colour ? "in the game's colour for its kind" : "in its picture's colour");
-                    if (l.took) snprintf(took,sizeof took,"NOT USED: the game's light for it or its twin's (reach %.1f, strength %.2f) stands at its flame",l.took_reach,l.took_power);
-                    if (l.twin) snprintf(took,sizeof took,"NOT USED: a light of its own, its nearest lit neighbour's of its kind as it is now (reach %.1f, strength %.2f)",l.took_reach,l.took_power);
+                    if (lamp.holder) snprintf(took,sizeof took,"a %s %s by its holder %s, %s",kLampTiers[lamp.holder->tier],kLampKinds[lamp.holder->kind].name,
+                        lamp.holder->name,l.took ? "in the game's light's colour" : l.twin ? "in its twin's colour" : kind_colour ? "in the game's colour for its kind" : "in its picture's colour");
+                    else if (l.took) snprintf(took,sizeof took,"NOT USED: the game's light for it or its twin's (reach %.1f, strength %.2f) stands at its flame",l.took_reach,l.took_power);
+                    else if (l.twin) snprintf(took,sizeof took,"NOT USED: a light of its own, its nearest lit neighbour's of its kind as it is now (reach %.1f, strength %.2f)",l.took_reach,l.took_power);
                     // (its first picture as the game last drew it: how long ago, and how bright against its kind's brightest)
                     char last[64]="";
                     if (const auto d=flame_drawn_.find(f.id); d!=flame_drawn_.end()) {
