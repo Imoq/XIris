@@ -129,7 +129,7 @@ bool LookMotion::init(Renderer &r) {
     p.PS = {kMotionPsRings, sizeof kMotionPsRings};
     p.NumRenderTargets = 2;
     p.RTVFormats[0] = DXGI_FORMAT_R8G8B8A8_UNORM;
-    p.RTVFormats[1] = DXGI_FORMAT_R32_FLOAT;
+    p.RTVFormats[1] = DXGI_FORMAT_R32G32_FLOAT;
     p.RTVFormats[2] = DXGI_FORMAT_UNKNOWN;
     p.BlendState.RenderTarget[1].RenderTargetWriteMask = D3D12_COLOR_WRITE_ENABLE_ALL;
     p.DSVFormat = DXGI_FORMAT_D32_FLOAT;
@@ -332,7 +332,7 @@ bool LookMotion::rings(const std::vector<MotionDraw> &draws, const XMFLOAT4X4 &v
     if (!rings_.res || rings_.width != w || rings_.height != h) {
         release_rings();
         if (!make(rings_, w, h, DXGI_FORMAT_R8G8B8A8_UNORM, DXGI_FORMAT_R8G8B8A8_UNORM, true) ||
-            !make(rings_depth_, w, h, DXGI_FORMAT_R32_FLOAT, DXGI_FORMAT_R32_FLOAT, true)) { release_rings(); return false; }
+            !make(rings_depth_, w, h, DXGI_FORMAT_R32G32_FLOAT, DXGI_FORMAT_R32G32_FLOAT, true)) { release_rings(); return false; }
         D3D12_HEAP_PROPERTIES heap{}; heap.Type = D3D12_HEAP_TYPE_DEFAULT;
         D3D12_RESOURCE_DESC d{};
         d.Dimension = D3D12_RESOURCE_DIMENSION_TEXTURE2D; d.Width = w; d.Height = h; d.DepthOrArraySize = 1; d.MipLevels = 1;
@@ -347,9 +347,10 @@ bool LookMotion::rings(const std::vector<MotionDraw> &draws, const XMFLOAT4X4 &v
     }
     // Uploads first (one may submit the list): this frame's constants with the window's size in jitter.zw (the kept
     // picture's shift, which the rings do not read: look_motion.hlsl vs_rings), then a block per run of surfaces with the
-    // same colour and bias (one body's).
+    // same body (its colour, bias and number: 1, 2, ... in draw order, so a ring is kept off its own body only).
+    const auto same = [&](size_t i) { return i && draws[i].owner == draws[i - 1].owner && draws[i].ring == draws[i - 1].ring && draws[i].bias == draws[i - 1].bias; };
     size_t blocks = 0;
-    for (size_t i = 0; i < draws.size(); ++i) blocks += !i || draws[i].ring != draws[i - 1].ring || draws[i].bias != draws[i - 1].bias;
+    for (size_t i = 0; i < draws.size(); ++i) blocks += !same(i);
     const auto up = r_->upload(256 * (1 + blocks), 256);
     if (!up.cpu) return false;
     MotionFrame f = frame_;
@@ -359,11 +360,11 @@ bool LookMotion::rings(const std::vector<MotionDraw> &draws, const XMFLOAT4X4 &v
     const auto clip = XMLoadFloat4x4(&vp);
     for (size_t i = 0, at = 1; i < draws.size(); ++i) {
         const auto &d = draws[i];
-        if (i && d.ring == draws[i - 1].ring && d.bias == draws[i - 1].bias) { constants[i] = constants[i - 1]; continue; }
+        if (same(i)) { constants[i] = constants[i - 1]; continue; }
         DrawConstants c{};
         XMStoreFloat4x4(&c.clip, XMLoadFloat4x4(&d.world) * clip);
         c.previous_clip = c.clip;
-        c.draw[0] = float(d.ring & 0xFFFFFF); c.draw[1] = d.bias; c.draw[2] = float(d.ring >> 24) / 255.f;   // (ps_rings)
+        c.draw[0] = float(d.ring & 0xFFFFFF); c.draw[1] = d.bias; c.draw[2] = float(d.ring >> 24) / 255.f; c.draw[3] = float(at);   // (ps_rings)
         memcpy(up.cpu + 256 * at, &c, sizeof c);
         constants[i] = up.gpu + 256 * at++;
     }

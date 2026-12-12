@@ -126,7 +126,7 @@ public:
     // Other programs' outlines (actor_outlines.hpp): the bodies asked for, where nothing nearer stands in front of them
     // (the world depth), into the rings' mask at the window's size and without the frame's camera shift, so the rings
     // stand still under DLSS and FSR: the outline's colour times its opacity, and the opacity (0 elsewhere), and the
-    // body's depth. After replay(), in the same frame. False: no mask this frame.
+    // body's depth and number. After replay(), in the same frame. False: no mask this frame.
     bool rings(const std::vector<MotionDraw> &draws, const DirectX::XMFLOAT4X4 &vp, D3D12_CPU_DESCRIPTOR_HANDLE depth,
                UINT window_width, UINT window_height);
     bool rings_pictures(D3D12_CPU_DESCRIPTOR_HANDLE &mask, D3D12_CPU_DESCRIPTOR_HANDLE &depth, UINT w, UINT h) {

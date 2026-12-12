@@ -43,7 +43,7 @@ Texture2D<float> ink_before : register(t8);    // the steady pass: the steadied 
 Texture2D<float4> body_layer : register(t9);   // the window pass: an Invisible body, premultiplied (frosted)
 Texture2D<float4> rows : register(t10);        // the window pass, sharp 2: the world's rows weighed across (ps_across)
 Texture2D<float4> ring_mask : register(t11);   // the window pass: other programs' outlined bodies (look_motion.hlsl ps_rings)
-Texture2D<float> ring_depth : register(t12);   // and their depth (both the window's size)
+Texture2D<float2> ring_depth : register(t12);  // and their depth and body number (both the window's size; 0: none)
 SamplerState lin : register(s0);
 )" XI12_HLSL_WHOLE_PICTURE R"(// Catmull-Rom (B = 0, C = 0.5): sharp, interpolating, the usual "sharp" resize kernel.
 float cr(float x) { x = abs(x); return x < 1 ? (1.5 * x - 2.5) * x * x + 1 : x < 2 ? ((-0.5 * x + 2.5) * x - 4) * x + 2 : 0; }
@@ -295,11 +295,11 @@ float ps_steady(float4 pos : SV_Position) : SV_Target {
 )" R"(   // (another literal: the compiler's limit for one)
 // Other programs' outlines (actor_outlines.hpp), as their own drawing makes them on the game's renderer: the outlined body
 // copied ring_pixels away in ring_samples directions, kept off the body itself and off anything nearer than the body (a
-// wall in front); premultiplied. The mask is the window's; the world depth the world picture's (depth_size), drawn with
+// wall in front, or another outlined body: a ring crosses an outlined body behind it, as theirs does); premultiplied. The mask is the window's; the world depth the world picture's (depth_size), drawn with
 // the camera shift. (The slack: a body's depth bias, up to 31 steps of a 24-bit depth.)
 float4 ring_at(float2 pos) {
     const int2 last = int2(dst_size) - 1;
-    if (ring_mask.Load(int3(pos, 0)).a > 0) return 0;
+    const float body = ring_depth.Load(int3(pos, 0)).y;
     const float d = world_depth.Load(int3(clamp(int2(pos * depth_size / dst_size + ring_jitter), 0, int2(depth_size) - 1), 0));
     float4 best = 0;
     const uint n = uint(ring_samples);
@@ -308,7 +308,8 @@ float4 ring_at(float2 pos) {
         const int2 from = int2(floor(pos - ring_pixels * float2(cos(a), sin(a))));
         if (any(from < 0) || any(from > last)) continue;
         const float4 m = ring_mask.Load(int3(from, 0));
-        if (m.a > best.a && d >= ring_depth.Load(int3(from, 0)) - 4e-6) best = m;
+        const float2 z = ring_depth.Load(int3(from, 0));
+        if (m.a > best.a && z.y != body && d >= z.x - 4e-6) best = m;
     }
     return best;
 }

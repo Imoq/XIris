@@ -97,8 +97,9 @@ Replay vs_rings(float3 p : POSITION, float3 q : PREVIOUS, float4 colour : COLOR,
 }
 // A body asked for: its outline's colour times its opacity, and the opacity; its depth. Not where the world depth (the
 // world picture's pixel there, with the camera shift) holds something nearer than the body by more than a small share
-// of its distance: a wall, another character. draw: the colour (0xRRGGBB, a whole number), bias, opacity.
-struct Ringed { float4 colour : SV_Target0; float depth : SV_Target1; };
+// of its distance: a wall, another character. draw: the colour (0xRRGGBB, a whole number), bias, opacity, the body's
+// number (1, 2, ...: 0 is none).
+struct Ringed { float4 colour : SV_Target0; float2 depth : SV_Target1; };
 Ringed ps_rings(Replay v) {
     const float2 at = v.pos.xy * size.xy / jitter.zw + jitter.xy;
     const float d = depth.Load(int3(clamp(int2(at), 0, int2(size.xy) - 1), 0));
@@ -107,7 +108,7 @@ Ringed ps_rings(Replay v) {
     const uint c = uint(draw.x);
     Ringed o;
     o.colour = float4(float3((c >> 16) & 255, (c >> 8) & 255, c & 255) / 255 * draw.z, draw.z);
-    o.depth = v.pos.z;
+    o.depth = float2(v.pos.z, draw.w);
     return o;
 }
 // Where last frame's picture showed the point this pixel shows, before any motion: the camera shifts differ.
