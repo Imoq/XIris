@@ -550,7 +550,10 @@ bool effect_draw_colour(float colour[3],float &amount,float &corner_alpha) {
 // room): each as a spell's light (kind 3: a ball of light on the characters within it, look_lamps.hlsli's spell_ball),
 // a weapon's glow as a light of our own (kind 2: its point is inside its wielder, and a ball lit the wielder whole in the
 // glow's colour, Ukonvasara's a solid red: it lights what is around them), its colour kept and its strength by what was drawn there (1 at the most), times its dial (a weapon's glow:
-// its group's: effect_group_dial); its light reaches `spell_reach` units.
+// its group's: effect_group_dial); its light reaches `spell_reach` units. A job emote's light gives a surface at most half
+// its colour (Slot::lamp_peak), kept a unit over its character's feet (effect_lights_own): a unit over the floor it lit the
+// floor under the character at its full colour, Monk's a solid gold, Rune Fencer's pure white (issue 221); what is
+// farther away, lit at less than that, is lit as before.
 void effect_lights_slot(look::Slot &slot) {
     if(effect_lights_frame_!=r_.frame || effect_lights_.empty() || !(slot.lamp_gain>0 || slot.lamp_direct>0) || !effect_lights_wanted()) return;
     std::sort(effect_lights_.begin(),effect_lights_.end(),[this](const EffectLight &a,const EffectLight &b) {
@@ -568,6 +571,7 @@ void effect_lights_slot(look::Slot &slot) {
         glows+=l.source!=0;
         const uint32_t i=slot.lamp_count++;
         slot.lamp[i]={{l.at[0],l.at[1],l.at[2]},look_used_.spell_reach,{l.colour[0]*power,l.colour[1]*power,l.colour[2]*power},0.3f};
+        if(l.kind==EffectEmotes) slot.lamp_peak[i]=128;   // (half)
         slot.lamp_kinds[i/16]|=(l.source ? 2u : 3u)<<(2*(i%16));
         if(l.actors[0] || l.actors[1]) effect_lamp_lights_.push_back({i,uint32_t(&l-effect_lights_.data())});
         ++added;
@@ -587,7 +591,8 @@ void effect_lights_slot(look::Slot &slot) {
 // Which body lets each effect's light through (Slot::lamp_own), once this frame's bodies are listed: of its caster's and
 // target's, the one standing nearest the light, which sits inside it (the middle of what it draws: a spell on its
 // target, a glow in its wielder). Blocking it, that body threw its own shadow on the ground and walls round it; every
-// other character's body still blocks it.
+// other character's body still blocks it. A job emote's light stays at least a unit over where that body stands (+y is
+// down): Rune Fencer's circle put the middle of what it draws on the floor, which it lit on one side of a hard line.
 std::vector<std::pair<uint32_t,uint32_t>> effect_lamp_lights_;   // this frame's: (lamp, light in effect_lights_)
 void effect_lights_own(look::Slot &slot) {
     if(effect_lights_frame_!=r_.frame) return;
@@ -597,12 +602,13 @@ void effect_lights_own(look::Slot &slot) {
     for(const auto &[lamp,light]:effect_lamp_lights_) {
         if(lamp>=slot.lamp_count || light>=effect_lights_.size()) continue;
         const auto &l=effect_lights_[light];
-        float nearest=1e30f;
+        float nearest=1e30f,stands=0;
         for(size_t b=0;b<bodies;++b) {
             if(!cast[b].actor || (cast[b].actor!=l.actors[0] && cast[b].actor!=l.actors[1])) continue;
             const float dx=cast[b].at.x-l.at[0],dy=cast[b].at.y-l.at[1],dz=cast[b].at.z-l.at[2],d2=dx*dx+dy*dy+dz*dz;
-            if(d2<nearest) nearest=d2,slot.lamp_own[lamp]=uint8_t(b);
+            if(d2<nearest) nearest=d2,slot.lamp_own[lamp]=uint8_t(b),stands=cast[b].at.y;
         }
+        if(l.kind==EffectEmotes && nearest<1e30f) slot.lamp[lamp].at[1]=(std::min)(slot.lamp[lamp].at[1],stands-1.f);
         owned+=nearest<1e30f; glows+=l.source!=0; glows_owned+=l.source && nearest<1e30f;
     }
     if(!effect_lamp_lights_.empty() && effect_own_said_<24 && r_.frame-effect_own_said_at_>=60) {   // (a few, a second apart)

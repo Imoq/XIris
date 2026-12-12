@@ -1698,7 +1698,7 @@ void look_lamps_frame(bool own) {
 // in the meters alike.
 void look_lamps_slot(look::Slot &slot) {
     slot.lamp_count=0;
-    memset(slot.lamp_kinds,0,sizeof slot.lamp_kinds); memset(slot.lamp_own,255,sizeof slot.lamp_own); slot.lamp_show=0; slot.lamp_body=0;
+    memset(slot.lamp_kinds,0,sizeof slot.lamp_kinds); memset(slot.lamp_own,255,sizeof slot.lamp_own); memset(slot.lamp_peak,0,sizeof slot.lamp_peak); slot.lamp_show=0; slot.lamp_body=0;
     slot.lamp_marked=slot.lamp_direct>0 && lamps_marked_ && frame_lamps_frame_==r_.frame;
     if ((slot.lamp_gain>0 || slot.lamp_direct>0) && frame_lamps_frame_==r_.frame) {
         for (uint32_t i=0;i<frame_lamp_count_;++i) {

@@ -264,13 +264,14 @@ struct LampBlock {
     float colour[max_lamps][4];         // each: its colour times its power; w: its width (soft shadows)
     uint32_t kinds[max_lamps / 16];     // each lamp's kind, two bits a lamp
     uint32_t own[max_lamps / 4];        // each lamp's own body (Slot::lamp_own), as the bodies' structure numbers it: a byte a lamp
+    uint32_t peak[max_lamps / 4];       // each lamp's ceiling (Slot::lamp_peak): a byte a lamp
     uint32_t wide[kLampWide];           // the wide lamps' numbers (looked at everywhere)
     uint32_t cells[kLampCells];         // each column: its first entry (bits 10 to 31) and how many (bits 0 to 9)
     uint16_t index[kLampIndex];         // the columns' lamp numbers
 };
-constexpr UINT64 kLampBlock = 50176;
-static_assert(sizeof(LampBlock) == 49984 && offsetof(LampBlock, at) == 64 && offsetof(LampBlock, kinds) == 16448 &&
-              offsetof(LampBlock, own) == 16576 && offsetof(LampBlock, cells) == 17216 && offsetof(LampBlock, index) == 33600 &&
+constexpr UINT64 kLampBlock = 50688;
+static_assert(sizeof(LampBlock) == 50496 && offsetof(LampBlock, at) == 64 && offsetof(LampBlock, kinds) == 16448 &&
+              offsetof(LampBlock, own) == 16576 && offsetof(LampBlock, peak) == 17088 && offsetof(LampBlock, cells) == 17728 && offsetof(LampBlock, index) == 34112 &&
               sizeof(LampBlock) <= kLampBlock &&
               kLampBlock % 256 == 0 && kLampBlock <= 65536 && max_lamps <= 65536 && kLampColumnsMost * kLampColumnsMost <= kLampCells,
               "look_lamps.hlsli's lamp_job");
@@ -2480,6 +2481,7 @@ uint32_t Helper::fill_lamps(const Slot &slot) {
         lamp_block_soft_ = lamp_block_soft_ || b.colour[n][3] > 0;
         b.kinds[n / 16] |= ((slot.lamp_kinds[i / 16] >> (2 * (i % 16))) & 3) << (2 * (n % 16));
         b.own[n / 4] |= (slot.lamp_own[i] < max_bodies ? bodies_.geometry_of(slot.lamp_own[i]) : 255u) << (8 * (n % 4));
+        b.peak[n / 4] |= uint32_t(slot.lamp_peak[i]) << (8 * (n % 4));
     }
     const uint32_t n = b.set[0];
     const float direct = slot.lamp_direct > 0 ? (slot.lamp_direct < 3.f ? slot.lamp_direct : 3.f) : 0.f;

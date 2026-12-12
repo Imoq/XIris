@@ -24,6 +24,7 @@ cbuffer lamp_job : register(b1) {
                                         // (effect_lights.inl: spell_ball below)
     uint4 lamp_own[LAMPS_MAX / 16];     // a byte a lamp (lamp i: word i / 4): its own body, which never blocks its light
                                         // (the bodies' geometry number; 255: none)
+    uint4 lamp_peak[LAMPS_MAX / 16];    // a byte a lamp (lamp i: word i / 4): its ceiling, in 255ths (lamp_most)
     uint4 lamp_wide[LAMP_WIDE / 4];     // the wide lamps' numbers
     uint4 lamp_cells[LAMP_CELLS / 4];   // each column (x + z * columns across x): its first entry in lamp_index (bits 10
                                         // to 31) and how many (bits 0 to 9)
@@ -34,6 +35,10 @@ uint lamp_kind(uint i) { return (lamp_kinds[i / 64][(i / 16) & 3] >> (2 * (i % 1
 // through; everyone else's still blocks it.
 static const uint no_body = 0xFFFFFFFF;
 uint lamp_own_body(uint i) { const uint b = (lamp_own[i / 16][(i / 4) & 3] >> (8 * (i % 4))) & 255; return b == 255 ? no_body : b; }
+// The most of its brightest colour lamp `i` gives a surface (lamp_peak; 0: 1, the usual, as the game's lit corners are
+// capped). A job emote's light, a unit over the floor, lit it at its full colour, pure white or solid gold: its ceiling
+// is lower, so the floor under it no longer blows out and what is farther away is lit as before (effect_lights.inl).
+float lamp_most(uint i) { const uint v = (lamp_peak[i / 16][(i / 4) & 3] >> (8 * (i % 4))) & 255; return v ? v / 255.0 : 1; }
 // Where a lamp's shadow rays stop, in units from its point: 1 (a lamp's own fitting stands around its flame), or half its
 // width where that is more: a crystal's light is as wide as the crystal, so nothing inside the crystal blocks it.
 float lamp_stop(uint i) { return max(1, 0.5 * lamp_colour[i].w); }
@@ -77,13 +82,13 @@ uint lamp_of(LampWalk w, uint k) {
 }
 // What lamp `i` gives a point `gap` units off (d2: its square, reach: the lamp's), facing it by `toward` (its normal's
 // cosine), or the lamp's own glass (`body`: lit evenly at the lamp's full colour, whichever way it faces): its light
-// fading to nothing at its reach, never more than 1 of its brightest colour, and its own colour kept (the whole light is
-// scaled down). The sun pass's lamps and path tracing's.
+// fading to nothing at its reach, never more than 1 of its brightest colour (its ceiling: lamp_most), and its own colour
+// kept (the whole light is scaled down). The sun pass's lamps and path tracing's.
 float3 lamp_gives(uint i, float gap, float d2, float reach, float toward, bool body) {
     const float edge = gap / reach, window = saturate(1 - edge * edge * edge * edge);
     const float3 gives = lamp_colour[i].rgb * (window * window / (body ? max(max(lamp_colour[i].r, max(lamp_colour[i].g, lamp_colour[i].b)), 1e-4)
                                                                      : max(d2, 1e-2) / toward));
-    return gives / max(1, max(gives.r, max(gives.g, gives.b)));
+    return gives / max(1, max(gives.r, max(gives.g, gives.b)) / lamp_most(i));
 }
 #ifdef LOOK_VIEW
 // (look_common.hlsli's point_at and view_w, and the program's own `depth`, the world depth as stored.)
