@@ -17,6 +17,8 @@ Replaces %s's look with the chosen character's, at once and at every login. %s's
 Replace %s's settings with %s's?=确定将 %s 的配置替换为 %s 的配置吗？
 Copy Settings=确认复制
 Share=分享
+XIris %s is out.=XIris %s 已发布。
+Download=下载
 Puts a settings code for your look on the clipboard, to post for others. Frame rate, upscaling, DLSS, frame generation and VR settings are left out, and so are HDR's switch and its two brightness values, which are your screen's.=将当前画面风格的设置代码复制到剪贴板，可发布给他人。不包含帧率、超分辨率、DLSS、帧生成和 VR 设置，也不包含 HDR 的开关及其两个亮度值，因为它们取决于您的屏幕。
 Import=导入
 Takes a settings code someone posted: copy it, press Import, then Paste. Your frame rate, upscaling, DLSS, frame generation and VR settings are kept, and so are HDR's switch and its two brightness values.=使用他人分享的设置代码：先复制代码，点击导入，再点击粘贴。您的帧率、超分辨率、DLSS、帧生成和 VR 设置会保留，HDR 的开关及其两个亮度值也会保留。
@@ -92,6 +94,8 @@ Auto (System)=自动（跟随系统）
 Chinese (Simplified)=简体中文 (Chinese Simplified)
 Japanese=日本語 (Japanese)
 Panel display language (saved per PC, kept across characters and Reset to Defaults). Auto follows Windows' display language. Custom overrides can be placed in xiris\\settings\\lang\\<code>.txt (also /xiris lang auto|en|zh|ja).=设置面板显示语言（全机生效，切换角色或全部恢复默认均保留）。自动模式下跟随 Windows 系统语言；支持在 xiris\\settings\\lang\\<code>.txt 放置自定义翻译覆盖文件（或输入 /xiris lang auto|en|zh|ja）。
+Check for Updates=检查更新
+Once each time the game starts, asks GitHub whether a newer XIris is out, and says so at the foot of this panel. Off: XIris never goes online.=每次启动游戏时向 GitHub 查询一次是否有新版 XIris，并在本面板底部提示。关闭：XIris 不会联网。
 Smooth motion: %s of the game's routines given each frame's own share of time.=高帧率平滑动画：已接管 %s 项游戏例程。
 Cutscene Speed=过场动画倍速
 Normal Speed=正常速度

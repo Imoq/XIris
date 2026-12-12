@@ -214,6 +214,8 @@ std::vector<Row> display(const C &c) {
         choice("panel_lang", "Language", { { 0, "Auto (System)" }, { 1, "English" }, { 2, "Chinese (Simplified)" }, { 3, "Japanese" } },
             "Panel display language (saved per PC, kept across characters and Reset to Defaults). Auto follows Windows' "
             "display language. Custom overrides can be placed in xiris\\settings\\lang\\<code>.txt (also /xiris lang auto|en|zh|ja)."),
+        toggle("update_check", "Check for Updates", "Once each time the game starts, asks GitHub whether a newer XIris is "
+            "out, and says so at the foot of this panel. Off: XIris never goes online."),
         choice("cutscene_speed", "Cutscene Speed", { { 1, "Normal Speed" }, { 2, "2x Speed" }, { 3, "3x Speed" },
             { 4, "4x Speed" }, { 5, "5x Speed" }, { 6, "6x Speed" } }, "Plays cutscenes faster: walking, talking and their "
             "effects together. Their choice menus (answers, items shown, yes and no) stay at normal speed while open.").off(timing_off),
@@ -836,7 +838,7 @@ const std::unordered_map<std::string, std::vector<Section>> &layouts() {
             { "Path Tracing", { "traced_bounces", "traced_lamps", "traced_preset", "traced_regen" }, nullptr } } },
         { "display", {
             { "Screen", { "vsync", "show_fps", "fps_limit", ">fps_background", "world", "sharpen", "detail", "aniso", "cutscene_speed" }, nullptr },
-            { "Panel", { "panel_size", "panel_lang" }, nullptr } } },
+            { "Panel", { "panel_size", "panel_lang", "update_check" }, nullptr } } },
         { "dlss", {
             { "Upscaling", { "upscaler", "dlss", "dlss_effects" }, nullptr },
             { "Frame Generation", { "framegen", ">framegen_by" }, nullptr } } },
@@ -1094,11 +1096,11 @@ const std::vector<std::string> &order() {
         "glows_still", "glows", "lamp_halos", "sun_own",
         "sun_strength", "sun_darkness", "sun_characters_shade", "sun", "upscaler", "dlss", "vr_dlss", "vr_edge", "vr_spacewarp", "vr_ahead", "framegen_by",
         "framegen", "dlss5_preset", "dlss5_mix", "dlss5_model", "dlss5_passes", "dlss5_size", "dlss5_look", "dlss5_amount", "dlss5_tone", "dlss5_detail", "dlss5_automask", "dlss5_skin", "dlss5_keep", "dlss5_colors",
-        "dlss5_lights", "dlss5_brighten", "dlss5_darken", "dlss5_characters", "dlss5_effects", "dlss5_sky", "dlss5", "show_fps", "panel_size" };
+        "dlss5_lights", "dlss5_brighten", "dlss5_darken", "dlss5_characters", "dlss5_effects", "dlss5_sky", "dlss5", "show_fps", "panel_size", "update_check" };
     return list;
 }
 bool remembered(const std::string &key) { return std::find(order().begin(), order().end(), key) != order().end(); }
-bool local(const std::string &key) { return key == "show_fps" || key == "panel_size"; }   // the FPS counter (/xiris fps), the panel's size
+bool local(const std::string &key) { return key == "show_fps" || key == "panel_size" || key == "update_check"; }   // the FPS counter (/xiris fps), the panel's size and update note
 // What a settings code carries: the look. Left out: this PC's own (`own`: its frame rate, upscaling and VR settings, and
 // HDR's switch and two brightness values, which describe the player's screen; the two HDR look dials are shared).
 bool shared(const std::string &key) {
@@ -1134,7 +1136,12 @@ std::string from_code(const std::string &code) {
     }
     return out.rfind("format=", 0) == 0 ? out : std::string();
 }
-std::string local_start(const std::string &key) { return key == "panel_size" ? "100" : "0"; }
+std::string local_start(const std::string &key) { return key == "panel_size" ? "100" : key == "update_check" ? "1" : "0"; }
+bool newer(const std::string &tag, const std::string &mine) {
+    int a[3]{}, b[3]{};
+    if (std::sscanf(tag.c_str(), "v%d.%d.%d", &a[0], &a[1], &a[2]) != 3 || std::sscanf(mine.c_str(), "%d.%d.%d", &b[0], &b[1], &b[2]) != 3) return false;
+    return std::lexicographical_compare(b, b + 3, a, a + 3);
+}
 
 const Headset *headset(const std::string &key) {
     static const std::unordered_map<std::string, Headset> list = { { "headset_ui_dist", { "ui_dist", false } },

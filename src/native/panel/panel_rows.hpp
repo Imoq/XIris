@@ -69,7 +69,7 @@ std::vector<std::pair<std::string, std::string>> section_defaults(const Row &r, 
 std::string command(const std::string &key, const std::string &value);
 const std::vector<std::string> &order();   // what is saved, in the order it is sent at start
 bool remembered(const std::string &key);   // in order()
-bool local(const std::string &key);        // kept by the panel, never sent to the renderer (show_fps, panel_size)
+bool local(const std::string &key);        // kept by the panel, never sent to the renderer (show_fps, panel_size, update_check)
 // A settings code to post online: "XIris:format=3;key=value;..." with the look only, never this PC's own (frame rate,
 // upscaling, DLSS, frame generation, VR, the panel's). from_code gives its key=value lines (whitespace a post added
 // dropped), or "" when it is no code; only shared keys pass.
@@ -81,6 +81,8 @@ std::string from_code(const std::string &code);
 std::unordered_map<std::string, std::string> look_from(std::unordered_map<std::string, std::string> theirs,
                                                        const std::unordered_map<std::string, std::string> &mine);
 std::string local_start(const std::string &key);   // such a setting's start value
+// A release's tag ("v1.0.16") newer than this build's number ("1.0.15"): part by part, as numbers (1.0.10 after 1.0.9).
+bool newer(const std::string &tag, const std::string &mine);
 // The headset's own settings (the renderer's VR settings, kept in its vr-settings.ini): their name there and whether they
 // take whole numbers; nullptr for any other key.
 struct Headset { const char *name; bool whole; };

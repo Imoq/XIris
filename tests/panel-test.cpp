@@ -29,6 +29,12 @@ void log(const char *fmt, ...) {
 }
 }
 namespace xi12::native { void look_settings_panel(int (*)(const char *)) {} }
+namespace xi12::panel {   // (update_check.cpp: never online here)
+std::string this_version() { return "1.0.15"; }
+void check_for_update() {}
+std::string newer_release() { return {}; }
+void open_download() {}
+}
 
 // The stand-in renderer: its values, and every line it is sent ("defaults" puts the start values back). Of the quality
 // presets it has the sun's switch and one value they set (lamps_far), as look_preset does: Off only switches the sun off.
@@ -751,6 +757,11 @@ int main() {
     // Panel Size: the panel's own (never sent), 100% at start, saved with the character's settings; with no window, the
     // panel's size is the interface's own times it.
     CHECK(local("panel_size") && local_start("panel_size") == "100" && local_start("show_fps") == "0" && command("panel_size", "150").empty());
+    // Check for Updates: the panel's own, on at start, never in a settings code. A release is newer part by part, as numbers.
+    CHECK(local("update_check") && remembered("update_check") && local_start("update_check") == "1" && !shared("update_check"));
+    CHECK(newer("v1.0.16", "1.0.15") && newer("v1.0.10", "1.0.9") && newer("v2.0.0", "1.9.9") && newer("v1.1.0", "1.0.15"));
+    CHECK(!newer("v1.0.15", "1.0.15") && !newer("v1.0.9", "1.0.10") && !newer("", "1.0.15") && !newer("1.0.16", "1.0.15") &&
+          !newer("v1.0.16", "(version unknown)"));
     write(characters / L"Vast.txt", "show_fps=1\npanel_size=1000\n");   // (a size beyond the row's 200% is held to it)
     CHECK(command("character Vast") == 1);
     CHECK(frame() != nullptr && ImGui::GetStyle().FontScaleMain == 2.0f);
