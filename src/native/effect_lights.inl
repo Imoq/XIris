@@ -16,7 +16,10 @@
 // Weapon glows give light too, on their own dial (weapon_light): the glow a level-119 Relic, Mythic or Empyrean weapon
 // puts round its wielder is a copy of a generator in a directory named `aura` (`fr00`, `gp00` under `aura` in the
 // race's file), owned by a script with no action (status 0) that runs while the weapon is worn, one a character (issue
-// 135: Ragnarok, Bravura, Conqueror and Ukonvasara on the local client, December 9, 2026).
+// 135: Ragnarok, Bravura, Conqueror and Ukonvasara on the local client, December 9, 2026). A job emote (/jobemote) is
+// run the same way, from a job's folder in the race's emote file (`war0` under `hm_e`: effect_job_emote), and lights as
+// a glow does, on its own dial (emote_light; issue 221: Warrior, Monk, Scholar and Rune Fencer on the local client,
+// December 11, 2026). Unlike a weapon's glow it is still left out where painted onto the ground.
 // An element the game paints onto the zone's ground gives none (Stone's glow, Raise's circle, 61 animations of the census
 // of December 5, 2026): one class of element also draws the floor's collision triangles round it again, with
 // its picture, each floor piece from that piece's own place. Counted as pieces of the spell they lit rubble, steps and
@@ -181,7 +184,7 @@ std::vector<EffectLight> effect_lights_;          // this frame's, merged
 uint64_t effect_lights_frame_=UINT64_MAX;
 float effect_lights_eye_[3]{};                    // this frame's camera, in the world (the nearest lights are kept)
 uint32_t effect_light_kind_=0;                    // the group of the element being drawn (EffectGroup), where it gives light
-uintptr_t effect_light_source_=0;                 // ... for a weapon's glow, its script (group EffectGlows)
+uintptr_t effect_light_source_=0;                 // ... for a weapon's glow or a job emote, its script (EffectGlows, EffectEmotes)
 uintptr_t effect_light_actors_[2]{};              // ... its script's caster and target (actors), whose bodies may let its light through
 // What each data file's effect was, by the file's number, while its script ran: its group and whose (EffectWho), and the
 // frame last seen, so its pieces still fading once the script has ended (owner `ended`) light as it did.
@@ -233,7 +236,7 @@ float effect_group_dial(uint32_t group) const {
     switch(group) {
     case EffectSpells: return o.spell_light;   case EffectAbilities: return o.ability_light; case EffectSkills: return o.skill_light;
     case EffectMonsters: return o.monster_light; case EffectPets: return o.pet_light;     case EffectItems: return o.item_light;
-    case EffectCrafting: return o.craft_light; case EffectGlows: return o.weapon_light;
+    case EffectCrafting: return o.craft_light; case EffectGlows: return o.weapon_light;   case EffectEmotes: return o.emote_light;
     default: return 0.f;
     }
 }
@@ -262,7 +265,7 @@ EffectLightNow effect_light_enter(uintptr_t element) {
         const bool glow=!s.status && s.links>2 && s.chain[2]==effect_tag("aura");   // (lop0 < aura < the weapon's file)
         group=effect_group(s.action,s.chain,s.links,glow,!s.action && (pet(s.actors[0]) || pet(s.actors[1])));
         who=effect_who_of(s.actors[0]);
-        if(group==EffectGlows) effect_light_source_=s.script;
+        if(group==EffectGlows || group==EffectEmotes) effect_light_source_=s.script;   // (each character's its own light)
         if(group && s.file) {
             if(effect_leftovers_.size()>=512)   // (the long gone, now and then)
                 for(auto i=effect_leftovers_.begin(); i!=effect_leftovers_.end();) i=r_.frame-i->second.frame>=600 ? effect_leftovers_.erase(i) : std::next(i);

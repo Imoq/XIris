@@ -1443,6 +1443,10 @@ int main() {
         CHECK(LookOptions{}.weapon_light == 1.f && look_apply_command(w, "lamps weapons 0.5") && w.weapon_light == 0.5f &&
               !look_apply_command(w, "lamps weapons 4") && look_values(w).find("\nweapon_light=0.500\n") != std::string::npos &&
               look_apply_command(w, "lamps weapons 0") && w.weapon_light == 0.f && look_apply_command(w, "lamps weapons 1"));
+        // Job emotes' light (issue 221): the same, on its own dial.
+        CHECK(LookOptions{}.emote_light == 1.f && look_apply_command(w, "lamps emotes 0.5") && w.emote_light == 0.5f && w.weapon_light == 1.f &&
+              !look_apply_command(w, "lamps emotes 4") && look_values(w).find("\nemote_light=0.500\n") != std::string::npos &&
+              look_apply_command(w, "lamps emotes 0") && w.emote_light == 0.f && look_apply_command(w, "lamps emotes 1"));
         CHECK(LookOptions{}.spell_most == 512.f && look_apply_command(w, "lamps spellmost 128") && w.spell_most == 128.f &&
               !look_apply_command(w, "lamps spellmost 32") && !look_apply_command(w, "lamps spellmost 1024") &&
               look_values(w).find("\nspell_most=128.000\n") != std::string::npos && look_apply_command(w, "lamps spellmost 512"));

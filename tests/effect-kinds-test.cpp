@@ -35,6 +35,16 @@ int main() {
     CHECK(group(0, { effect_tag("p001"), effect_tag("damv") }) == EffectNone);
     CHECK(group(0, { effect_tag("umi1"), effect_tag("effe") }) == EffectNone);
     CHECK(effect_group(0, nullptr, 0, false, false) == EffectNone);
+    // A job emote (issue 221): a job's folder right under a race's emote file; nothing else in those files, and no job
+    // folder elsewhere.
+    const uint32_t war[]{ effect_tag("fl01"), effect_tag("war0"), effect_tag("hm_e") };
+    const uint32_t run[]{ effect_tag("cir1"), effect_tag("run0"), effect_tag("gl_e") };
+    const uint32_t bow[]{ effect_tag("p001"), effect_tag("bow0"), effect_tag("hm_e") };
+    const uint32_t elsewhere[]{ effect_tag("fl01"), effect_tag("war0"), effect_tag("syst") };
+    CHECK(effect_job_emote(war, 3) && effect_job_emote(run, 3));
+    CHECK(!effect_job_emote(bow, 3) && !effect_job_emote(elsewhere, 3) && !effect_job_emote(war, 1) && !effect_job_emote(nullptr, 0));
+    CHECK(effect_group(0, war, 3, false, false) == EffectEmotes && effect_group(0, bow, 3, false, false) == EffectNone);
+    CHECK(effect_group(4, war, 3, false, false) == EffectSpells);   // (an action decides first)
 
     // Whose: you at 0x412, players 0x400 to 0x6ff.
     CHECK(effect_who(0x412, 0x412, 0x400, 0x700) == WhoMine);
