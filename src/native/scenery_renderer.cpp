@@ -38,7 +38,8 @@ cbuffer Object : register(b0) {
  float4 closed;     // closed-in places (with bounce light): x the open sky's edge (bounce_closed; 0: off), y how much of the
                     // game's light is kept there (the indoor dial), w: the check view's open sky edge (0: off)
  float4 least;      // bounce light: the least light anywhere, a colour (minimum brightness; 0 none), meters or not
- float4 maps;       // material maps (material_maps.hpp): x their tilt's strength on this draw (0: none); y the check view:
+ float4 maps;       // material maps (material_maps.hpp): x their tilt's strength on this draw (0: none; below 0, the
+                    // pack's normals alone, its pack.ini saying it has no roughness: the finish as without maps); y the check view:
                     // 1 maps, 2 missing from pack, 3 + class for labelled scenery (class 0 unassigned). z: its label's
                     // roughness byte plus 256 times its kind (0: no label); w: its finish grid's tile (minus: clamped).
  float4 water;      // the zone's water (water_map.hpp): x, y the world x and z of the map's first square's corner; z 1: the
@@ -336,7 +337,7 @@ OwnOut ps_sun_own(OwnVertex o) {
  // strength, less its average tilt (its last level: ground tiles laid at different turns lit each tile apart, Vana's
  // checkerboard), and never past 72 degrees. Empty views (no maps) give none.
  const float3 dp1=ddx(o.at.xyz),dp2=ddy(o.at.xyz); const float2 du1=ddx(o.v.uv),du2=ddy(o.v.uv);
- float2 tilt=(mat_normal.Sample(sampler0,o.v.uv).rg-mat_normal.SampleLevel(sampler0,o.v.uv,16).rg)*2*maps.x;
+ float2 tilt=(mat_normal.Sample(sampler0,o.v.uv).rg-mat_normal.SampleLevel(sampler0,o.v.uv,16).rg)*2*abs(maps.x);
  if(dot(tilt,tilt)>.9025) tilt*=.95*rsqrt(dot(tilt,tilt));
  float map_rough=0;
  [branch] if(maps.x>0) map_rough=mat_rm.SampleGrad(sampler0,o.v.uv,du1,du2).r;
@@ -396,7 +397,7 @@ OwnOut ps_sun_own(OwnVertex o) {
  // The material maps' relief in our sun or moon: flat, the true face bent by the map lit as the true face is; round, the
  // game's rounded light by how much more or less the bent smooth normal faces the light (0 to twice). `rn` also goes to
  // the lamp surface, so path tracing's lamps, bounces, mirrors and grain remover take the relief. None: as before.
- const bool mapped=maps.x>0;
+ const bool mapped=maps.x!=0;
  const float3 fn=mapped ? bend(n,tilt,dp1,dp2,du1,du2) : n;
  float3 rn=mapped ? bend(sn,tilt,dp1,dp2,du1,du2) : sn;
  // A bump piece without our maps: the game's own bump map bends the smooth normal on the game's tangent frame, so our
@@ -461,7 +462,7 @@ OwnOut ps_sun_own(OwnVertex o) {
  // material maps, the finish grid or the label (1 to 63 in 63rds; 0: none, the dial's); its top 2: the material's kind
  // as the shine takes it (0 not known, 1 known, 2 metal), the grid's cell's or else the label's. A texture with a grid is
  // known throughout: its unassigned cells are matte by their roughness, which fades softly into their neighbours.
- const uint rough=mapped ? clamp(uint(map_rough*255+.5),1u,255u) : cell.x ? cell.x : uint(maps.z)&255;
+ const uint rough=maps.x>0 ? clamp(uint(map_rough*255+.5),1u,255u) : cell.x ? cell.x : uint(maps.z)&255;
  const uint kind=cell.y ? cell.y : uint(maps.z)>>8;
  const uint finish=(rough ? max((rough*63+127)/255,1u) : 0u)|(kind==3 ? 128u : kind!=0 || maps.w!=0 ? 64u : 0u);
  r.surface=uint2(asuint(o.at.w),(oct16(n)&0xFFF0FFF0u)|(finish&15)|((finish>>4)<<16));
@@ -557,7 +558,7 @@ struct Constants {
  XMFLOAT4 bounce; XMFLOAT4X4 view_to_world; XMFLOAT4 bounce_grid[3]; XMFLOAT4 bounce_middle;   // bounce light only (zero otherwise)
  XMFLOAT4 closed;   // ... and closed-in places
  XMFLOAT4 least;    // ... and the least light anywhere
- XMFLOAT4 maps;     // the material maps' strength on this draw (0: none)
+ XMFLOAT4 maps;     // the material maps' strength on this draw (0: none; below 0: their normals alone)
  XMFLOAT4 water,water_size,water_sheets;   // our own water on this draw (zero otherwise)
  XMFLOAT4 layer;              // a ground layer's surface draw (zero otherwise)
 };
@@ -1056,14 +1057,15 @@ bool SceneryRenderer::render(const SceneRegistry &scene,const SceneryTarget &tar
         const bool cut=o.alpha_mode==1 && s.texture;
         const bool labels=material_labels_ && (mappable(o,s) || cut) && !(s.blend && rigid) && !s.water && !s.water_sheet;
         // In the class view 3 means unassigned, 4 and up select the class colour.
-        // A contributing pack retains its roughness and its existing green check; the label still gives the kind.
-        const bool pack_finish=mapped && material_strength_>0;
+        // A contributing pack retains its roughness and its existing green check; the label still gives the kind. One
+        // whose pack.ini says it has no roughness gives its normals alone (maps.x below 0): the finish stays ours, as at 0 %.
+        const bool pack=mapped && material_strength_>0,pack_finish=pack && materials_.roughness();
         int tile=0;
         if(labels && !pack_finish && grids)
             tile=material_grid_tile(static_cast<Texture8 *>(s.texture.Get())->img);
         if(cut && !material_grid_has_metal(tile)) tile=0;
         if(tile) textures[3]=r_->srv_cpu.at(material_grids_.srv);
-        c.maps={mapped ? material_strength_ : 0.f,material_check_ && labels && !pack_finish && !cut ? 3.f+s.label.kind : check,
+        c.maps={mapped ? (materials_.roughness() ? material_strength_ : -material_strength_) : 0.f,material_check_ && labels && !pack && !cut ? 3.f+s.label.kind : check,
                 labels ? float(s.label.roughness+256u*s.label.kind) : 0.f,float(o.alpha_mode==2 ? -tile : tile)};
         if(!o.area_input || !o.area_input->ready) {complete=false;continue;}
         const auto &environment=*o.area_input;

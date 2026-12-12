@@ -287,6 +287,11 @@ int main() {
         look_read_ini(r, get, complain);
         CHECK(r.dlss5_tone == 2.5f && r.dlss5_detail == look_start().dlss5_detail && r.dlss5_skin == look_start().dlss5_skin && told.size() == 2);
         told.clear();
+        // Material Maps' top, 1.25 since December 2026 (3 before): a look saved above it comes in at the top, untold.
+        ini = {{"native.material_maps", "3"}};
+        r = look_start();
+        look_read_ini(r, get, complain);
+        CHECK(r.material_maps == 1.25f && told.empty());
         // The frame limit: the screen at start, live, in the values and the ini; the old test aid read where it is alone.
         LookOptions fl = look_start();
         CHECK(fl.fps_limit == 1 && fl.fps_background == 0 && look_values(fl).find("\nfps_limit=1\nfps_background=0\n") != std::string::npos);
@@ -1377,8 +1382,9 @@ int main() {
               look_values(w).find("\nhalos=0.500\n") != std::string::npos && look_apply_command(w, "lamps halos 0"));
         CHECK(start.traced_water == 0.f && look_apply_command(w, "traced water 0.7") && w.traced_water == 0.7f && !look_apply_command(w, "traced water 2") &&
               look_values(w).find("\ntraced_water=0.700\n") != std::string::npos && look_apply_command(w, "traced water 0"));
-        CHECK(start.material_maps == 0.f && look_apply_command(w, "traced maps 1.5") && w.material_maps == 1.5f && !look_apply_command(w, "traced maps 4") &&
-              look_values(w).find("\nmaterial_maps=1.500\n") != std::string::npos && look_apply_command(w, "traced maps 0"));
+        CHECK(start.material_maps == 0.f && look_apply_command(w, "traced maps 1.2") && w.material_maps == 1.2f && !look_apply_command(w, "traced maps -1") &&
+              look_apply_command(w, "traced maps 3") && w.material_maps == 1.25f &&   // (a look saved with the old top of 3: at the top)
+              look_values(w).find("\nmaterial_maps=1.250\n") != std::string::npos && look_apply_command(w, "traced maps 0"));
         CHECK(start.material_check == 0 && look_apply_command(w, "traced mapscheck on") && w.material_check == 1 &&
               look_values(w).find("\nmaterial_check=1\n") != std::string::npos && look_apply_command(w, "traced mapscheck off"));
         // The air by the game's fog range: off at start.
@@ -1628,7 +1634,7 @@ int main() {
                 good = {text_of(k.lo), text_of(k.hi)};
                 if (k.f) good.push_back(text_of((k.lo + k.hi) / 2));
                 bad = {"maybe", text_of(k.lo - 1)};
-                if (!k.own_command) bad.push_back(text_of(k.hi + 1));   // (DLSS 5's own dials take one above their top as the top)
+                if (!k.own_command && !k.cap_above) bad.push_back(text_of(k.hi + 1));   // (DLSS 5's own dials and a capped setting take one above their top as the top)
             }
             if (k.command) {
                 LookOptions o = start;

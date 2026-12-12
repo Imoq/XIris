@@ -143,6 +143,9 @@ void MaterialMaps::open(Renderer &r, const std::wstring &dir) {
         return;
     }
     log("native: material maps: %zu textures indexed in %s", index_.content.size(), narrow(dir.substr(dir.find_last_of(L"\\/") + 1)).c_str());
+    roughness_ = !material_read_file(dir + L"\\pack.ini", file) || material_pack_roughness(file);
+    if (!roughness_)
+        log("native: material maps: pack.ini says roughness = none: the pack's normals alone, our own roughness kept");
     if (material_read_file(dir + L"\\xiris-names.bin", file) && names_.read(file, "XMNM"))
         log("native: material maps: %zu texture names (for HD packs' textures)", names_.content.size());
     else
@@ -154,9 +157,10 @@ std::string MaterialMaps::state() const {
         return "off";
     if (!ready())
         return "no pack found in " + narrow(dir_);
-    char s[200];
-    snprintf(s, sizeof s, "on, %u of our textures with maps (%u by their names), %u without%s%s", known_, by_name_, unknown_,
-             names_.content.empty() ? " (no names file for HD packs)" : "", failed_ ? " (some maps could not be read)" : "");
+    char s[256];
+    snprintf(s, sizeof s, "on, %u of our textures with maps (%u by their names), %u without%s%s%s", known_, by_name_, unknown_,
+             names_.content.empty() ? " (no names file for HD packs)" : "", failed_ ? " (some maps could not be read)" : "",
+             roughness_ ? "" : "; roughness from XIris (the pack has none)");
     return s;
 }
 
@@ -319,7 +323,7 @@ void MaterialMaps::close(Renderer &r) {
     maps_.clear();
     index_ = {};
     names_ = {};
-    tried_ = false;
+    tried_ = false, roughness_ = true;
     known_ = by_name_ = unknown_ = failed_ = logged_ = 0;
 }
 } // namespace xi12::native
