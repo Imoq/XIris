@@ -32,6 +32,10 @@ public:
                      // and a made frame's shapes move along it. fresh: this frame's motion starts afresh (no history).
                      // share: a made frame of frame generation, its share of the way back to the frame before (0: real).
                      D3D12_CPU_DESCRIPTOR_HANDLE motion; bool has_motion, fresh; float share; };
+    // Other programs' outlines (actor_outlines.hpp): the rings' mask and its bodies' depth (LookMotion::rings, the
+    // window's size); the world depth (the world picture's real size, width x height) and the frame's camera shift it was
+    // drawn with (its pixels, y down); the largest ring asked for (pixels of the window, copies round the circle).
+    struct Ring { D3D12_CPU_DESCRIPTOR_HANDLE mask, body, depth; UINT width, height; float pixels, samples; float jitter[2]; };
     // A made frame's shapes (o.share): the real frame's depth and kinds, each pixel moved along its own motion by that
     // share, the nearest kept where two land, a gap filled from the background around it. They take the real ones' place
     // in `o`. False: none (no motion, no memory); `o` keeps the real frame's.
@@ -54,7 +58,7 @@ public:
                 const D3D12_CPU_DESCRIPTOR_HANDLE *layers = nullptr, const MovedNames *moved = nullptr,
                 const Outline *outline = nullptr,
                 const D3D12_CPU_DESCRIPTOR_HANDLE *body = nullptr,   // an Invisible body's layer: laid over, what is under it frosted
-                Picture *hdr = nullptr, float pq = 0.f, bool two_pass = false);
+                Picture *hdr = nullptr, float pq = 0.f, bool two_pass = false, const Ring *ring = nullptr);
     // DLSS's effects mask into `target` (R8): where `after` differs from `before` (both the world picture's size), times `gain`;
     // none where `depth` (the world's, of the size given; null: not asked) holds nothing: the sky.
     bool mask(D3D12_CPU_DESCRIPTOR_HANDLE target, UINT width, UINT height, D3D12_CPU_DESCRIPTOR_HANDLE after,
@@ -77,7 +81,8 @@ private:
               const D3D12_CPU_DESCRIPTOR_HANDLE *ink = nullptr,     // t7: Cel Shading's lines
               const D3D12_CPU_DESCRIPTOR_HANDLE *before = nullptr,  // t8: their history
               const D3D12_CPU_DESCRIPTOR_HANDLE *body = nullptr,    // t9: an Invisible body's layer (the window pass)
-              const D3D12_CPU_DESCRIPTOR_HANDLE *across = nullptr); // t10: the sharp shrink's rows (the window pass)
+              const D3D12_CPU_DESCRIPTOR_HANDLE *across = nullptr,
+              const D3D12_CPU_DESCRIPTOR_HANDLE *rings = nullptr);  // t11 and t12: the rings' mask, then its depth (the window pass) // t10: the sharp shrink's rows (the window pass)
     bool lines(const Outline &o, UINT w, UINT h, const float *constants, D3D12_CPU_DESCRIPTOR_HANDLE &out);
     Renderer *r_ = nullptr;
     Microsoft::WRL::ComPtr<ID3D12RootSignature> root_, move_root_;

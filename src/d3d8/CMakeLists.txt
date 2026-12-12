@@ -136,6 +136,7 @@ endif()
 set(XI12_FXC_HEADERS)
 foreach(program "look_motion vs_full vs_5_0 kMotionVsFull /O3" "look_motion ps_camera ps_5_0 kMotionPsCamera /O3"
     "look_motion vs_replay vs_5_0 kMotionVsReplay /O3" "look_motion ps_replay ps_5_0 kMotionPsReplay /O3"
+    "look_motion vs_rings vs_5_0 kMotionVsRings /O3" "look_motion ps_rings ps_5_0 kMotionPsRings /O3"
     "look_motion ps_view ps_5_0 kMotionPsView /O3" "look_motion cs_stats cs_5_0 kMotionCsStats /O3"
     "owned_actor_gpu_skin main cs_5_0 kGpuSkinCs /O3 /Ges"
     "distort_replay vs_fan vs_5_0 kReplayVsFan /O3" "distort_replay vs_copy vs_5_0 kReplayVsCopy /O3"
@@ -165,6 +166,8 @@ if(XI12_SCENE_DEBUG)
   target_include_directories(native-processor-tests PRIVATE ../front ../native source)
   target_compile_definitions(native-processor-tests PRIVATE _CRT_SECURE_NO_WARNINGS)
   add_executable(body-fade-tests ../../tests/body-fade-test.cpp)
+  add_executable(actor-outlines-tests ../../tests/actor-outlines-test.cpp)
+  target_include_directories(actor-outlines-tests PRIVATE ../native)
   add_executable(vr-camera-tests ../../tests/vr-camera-test.cpp)
   target_include_directories(vr-camera-tests PRIVATE ../native ../native/vr)
   add_executable(look-settings-tests ../../tests/look-settings-test.cpp ../native/look_settings.cpp ../native/vr/vr_settings.cpp ../native/panel/panel_i18n.cpp ../native/panel/panel_rows.cpp)
