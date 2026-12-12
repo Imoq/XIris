@@ -344,6 +344,7 @@ namespace xi12::native
 		bool init(D3DPRESENT_PARAMETERS8 *pp)
 		{
 			crash_record::install();
+			crash_record::watch_frames(unsigned((std::max)(0, cfg_int("native.freeze_record_s", 10))));   // (0: off)
 			// What an older version kept beside d3d8.dll goes into the xiris folder, before anything below reads it.
 			layout::carry_over(dll_dir(), [](const char *line) { log("native: files: %s", line); });
 			if (cfg_int("native.shutdown_diagnostics",0)) {
@@ -558,8 +559,10 @@ namespace xi12::native
 		ULONG STDMETHODCALLTYPE Release() override
 		{
 			const LONG n = InterlockedDecrement(&refs_);
-			if (n == 0)
+			if (n == 0) {
+				crash_record::frames_stop();
 				teardown();   // the Device shell stays; the swapchain goes so a new device can present to the window
+			}
 			return static_cast<ULONG>(n);
 		}
 
@@ -727,6 +730,7 @@ namespace xi12::native
 		HRESULT STDMETHODCALLTYPE Present(const RECT *, const RECT *, HWND, const RGNDATA *) override
 		{
 			actor_outlines().present();   // (a list not sent again since the last Present goes)
+			crash_record::frame_shown();   // (the freeze record: a frame came)
 #ifdef XI12_SCENE_DEBUG
 			if (dump_) fprintf(dump_, "present frame %llu look %u jitter %.6g %.6g bias %.6g\n", static_cast<unsigned long long>(r_.frame),
 				look_used_.look, jitter_now_[0], jitter_now_[1], mip_bias_now_);   // this frame's shift and bias
