@@ -458,8 +458,8 @@ std::vector<Row> lamps(const C &c) {
             "flame, glow and crystal, and the glass they hang in (Port Jeuno's wall lanterns go out at about 25 units, "
             "the room in plain sight). 100%: the game's distances.").any_card(),
         // Effect Lighting: its switch here, the rest in its own window (the "effect_lights" layout; panel.cpp's effects_window).
-        toggle("effect_light", "Effect Lighting", "Spells, abilities, weapon skills, monster moves, pets, items, crafting and "
-            "glowing weapons light what is around them, with shadows, while they show.").indent(1).off(off),
+        toggle("effect_light", "Effect Lighting", "Spells, abilities, weapon skills, monster moves, pets, items, crafting, "
+            "glowing weapons and job emotes light what is around them, with shadows, while they show.").indent(1).off(off),
         button("Customize Effect Lighting", "Each kind's strength, whose effects give light, how far it carries and how many "
             "at once, in a window of its own.", [](const Set &set, const Send &) { set("effect_window", "1"); })
             .indent(1).off(off || !c.on("effect_light")),
@@ -475,6 +475,8 @@ std::vector<Row> lamps(const C &c) {
             "item or a break.").off(fx_off),
         slider("weapon_light", "Weapon Glows", 0, 300, PCT, 100, "The glow of a Relic, Mythic or Empyrean weapon lights what "
             "is around its wielder, in the glow's own color, each character's its own.").off(fx_off),
+        slider("emote_light", "Job Emotes", 0, 300, PCT, 100, "The aura of a job emote (/jobemote) lights what is around "
+            "the character, in the aura's own color, each character's its own.").off(fx_off),
         toggle("effect_mine", "Your Effects", "What you use.").off(fx_off),
         toggle("effect_players", "Other Players' Effects", "What other players use.").off(fx_off),
         toggle("effect_others", "Monsters' & NPCs' Effects", "What monsters and NPCs use, on you or anyone.").off(fx_off),
@@ -816,7 +818,7 @@ const std::unordered_map<std::string, std::vector<Section>> &layouts() {
             { "Effect Lighting", { "effect_light" }, nullptr } } },
         { "effect_lights", {   // (Effect Lighting's own window: panel.cpp)
             { "Strength of Each Kind", { "spell_light", "ability_light", "skill_light", "monster_light", "pet_light", "item_light",
-                                         "craft_light", "weapon_light" }, "0% turns that kind's light off." },
+                                         "craft_light", "weapon_light", "emote_light" }, "0% turns that kind's light off." },
             { "Whose Effects Give Light", { "effect_mine", "effect_players", "effect_others" },
               "Pets' and trusts' effects give light while yours or other players' do." },
             { "Range & Limit", { "spell_reach", "spell_most" }, nullptr } } },
@@ -1087,7 +1089,7 @@ const std::vector<std::string> &order() {
         "lamps_own", "ao_strength", "ao_radius", "dlss_effects",
         "traced_bounces", "traced_bodies", "traced_lamps", "traced_preset", "traced_shine", "traced_rough",
         "traced", "effect_light", "spell_light", "ability_light", "skill_light", "monster_light", "pet_light", "item_light",
-        "craft_light", "weapon_light", "effect_mine", "effect_players", "effect_others", "spell_reach", "spell_most", "paint_shade", "air_fog", "streaks", "halos", "mist",
+        "craft_light", "weapon_light", "emote_light", "effect_mine", "effect_players", "effect_others", "spell_reach", "spell_most", "paint_shade", "air_fog", "streaks", "halos", "mist",
         "traced_surfaces", "traced_screen", "traced_water", "traced_regen", "material_maps", "ao", "shaft_strength", "shafts",
         "glows_still", "glows", "lamp_halos", "sun_own",
         "sun_strength", "sun_darkness", "sun_characters_shade", "sun", "upscaler", "dlss", "vr_dlss", "vr_edge", "vr_spacewarp", "vr_ahead", "framegen_by",

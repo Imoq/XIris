@@ -276,11 +276,11 @@ struct LookOptions {
     // `spell_light` spells (with casting circles), `ability_light` job abilities (Dancer's and Rune
     // Fencer's too), `skill_light` weapon skills, `monster_light` monsters' moves, `pet_light` pets', avatars' and trusts',
     // `item_light` items, `craft_light` synthesis, `weapon_light` the glow a level-119 Relic, Mythic or Empyrean weapon puts
-    // round its wielder (each character's its own light; issue 135). Whose light: `effect_mine` yours, `effect_players`
+    // round its wielder (each character's its own light; issue 135), `emote_light` a job emote's aura (the same, issue 221). Whose light: `effect_mine` yours, `effect_players`
     // other players', `effect_others` monsters' and NPCs'. `spell_reach` how far it carries, in units (3 to 15; values
     // kept from an earlier RTX Remix setup: strength 1, reach 7). `spell_most`: the most of those lights at once (64 to
     // 512), the farthest from the camera left out past it.
-    float spell_light = 1.f, spell_reach = 7.f, weapon_light = 1.f, spell_most = 512.f;
+    float spell_light = 1.f, spell_reach = 7.f, weapon_light = 1.f, emote_light = 1.f, spell_most = 512.f;
     float ability_light = 1.f, skill_light = 1.f, monster_light = 1.f, pet_light = 1.f, item_light = 1.f, craft_light = 1.f;
     uint32_t effect_light = 1, effect_mine = 1, effect_players = 1, effect_others = 1;
     // Light shafts, with the sun and moon shadows: the air glows where the
@@ -504,6 +504,7 @@ inline constexpr LookSetting kLookSettings[] = {
     look_number("spell_light", "lamps spells", "native.rt_spell_light", &LookOptions::spell_light, 0, 3),
     look_number("spell_reach", "lamps spellreach", "native.rt_spell_reach", &LookOptions::spell_reach, 3, 15),
     look_number("weapon_light", "lamps weapons", "native.rt_weapon_light", &LookOptions::weapon_light, 0, 3),
+    look_number("emote_light", "lamps emotes", "native.rt_emote_light", &LookOptions::emote_light, 0, 3),
     look_number("spell_most", "lamps spellmost", "native.rt_spell_most", &LookOptions::spell_most, 64, 512),
     look_number("traced_shine", "traced shine", "native.rt_traced_shine", &LookOptions::traced_shine, 0, 1),
     look_number("traced_rough", "traced rough", "native.rt_traced_rough", &LookOptions::traced_rough, 0.05f, 1),

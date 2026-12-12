@@ -349,7 +349,7 @@ float3 spot_light(float3 at, float3 facing, float3 colour, float t, uint2 fill) 
         if (d > stop + 0.05 && shaded(at + facing * (0.02 + 0.002 * t), way, d - stop)) continue;
         const float edge = d / reach, window = saturate(1 - edge * edge * edge * edge);
         float3 gives = lamp_colour[i].rgb * (toward_lamp * window * window / max(d2, 1e-2));
-        lamps += gives / max(1, max(gives.r, max(gives.g, gives.b)));   // (its own colour kept)
+        lamps += gives / max(1, max(gives.r, max(gives.g, gives.b)) / lamp_most(i));   // (its own colour kept, to its ceiling)
     }
     light += lamp_dial * lamps / max(1, max(lamps.r, max(lamps.g, lamps.b)) / 1.5);
     return max(colour * light + given, 0);

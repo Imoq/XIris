@@ -444,7 +444,7 @@ int main() {
             Values fx_off = v;
             fx_off["effect_light"] = "0";
             for (const char *k : { "spell_light", "ability_light", "skill_light", "monster_light", "pet_light", "item_light", "craft_light",
-                                   "weapon_light", "effect_mine", "effect_players", "effect_others", "spell_reach", "spell_most" }) {
+                                   "weapon_light", "emote_light", "effect_mine", "effect_players", "effect_others", "spell_reach", "spell_most" }) {
                 CHECK(has("effect_lights", v, k) && !find(rows("effect_lights", v), k).off && find(rows("effect_lights", fx_off), k).off);
                 CHECK(remembered(k) && !command(k, "1").empty());
             }

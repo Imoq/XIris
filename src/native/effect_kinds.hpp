@@ -13,18 +13,38 @@ constexpr uint32_t effect_tag(const char (&name)[5]) {
 }
 
 // Effect Lighting's groups, each with its own strength (LookOptions: spell_light, ability_light, skill_light,
-// monster_light, pet_light, item_light, craft_light, weapon_light).
+// monster_light, pet_light, item_light, craft_light, weapon_light, emote_light).
 enum EffectGroup : uint32_t { EffectNone, EffectSpells, EffectAbilities, EffectSkills, EffectMonsters, EffectPets, EffectItems,
-                              EffectCrafting, EffectGlows, EffectGroups };
+                              EffectCrafting, EffectGlows, EffectEmotes, EffectGroups };
 
 constexpr bool effect_chain_has(const uint32_t *chain, size_t links, uint32_t tag) {
     for (size_t i = 0; i < links; ++i) if (chain[i] == tag) return true;
     return false;
 }
+// A job emote's effect (/jobemote; issue 221): a folder named after the job (`war0` ... `run0`, the 22 jobs) right under
+// the top of a race's emote file (`hm_e`, `hf_e`, `em_e`, `ef_e`, `tm_e`, `tf_e`, `mt_e`, `gl_e`). It lights as a weapon's
+// glow does (its own light a character), on its own dial (EffectEmotes, emote_light).
+constexpr bool effect_job_emote(const uint32_t *chain, size_t links) {
+    if (links < 2) return false;
+    bool race = false;
+    for (const uint32_t top : { effect_tag("hm_e"), effect_tag("hf_e"), effect_tag("em_e"), effect_tag("ef_e"), effect_tag("tm_e"),
+                                effect_tag("tf_e"), effect_tag("mt_e"), effect_tag("gl_e") })
+        race = race || chain[links - 1] == top;
+    if (!race) return false;
+    const uint32_t job = chain[links - 2];
+    for (const uint32_t dir : { effect_tag("war0"), effect_tag("mnk0"), effect_tag("whm0"), effect_tag("blm0"), effect_tag("rdm0"),
+                                effect_tag("thf0"), effect_tag("pld0"), effect_tag("drk0"), effect_tag("bst0"), effect_tag("brd0"),
+                                effect_tag("rng0"), effect_tag("sam0"), effect_tag("nin0"), effect_tag("drg0"), effect_tag("smn0"),
+                                effect_tag("blu0"), effect_tag("cor0"), effect_tag("pup0"), effect_tag("dnc0"), effect_tag("sch0"),
+                                effect_tag("geo0"), effect_tag("run0") })
+        if (job == dir) return true;
+    return false;
+}
+
 // The group of an effect element: `action` its script's action kind (0: none or no script), `chain` the names from its
 // generator up to the top resource of its data file (the top last), `glow` a looping glow on gear (an `aura` folder in a
 // script without an action: Relic, Mythic and Empyrean weapons; the game's data has `aura` folders in weapon files only),
-// `pet` the script's caster or target a pet or trust.
+// `pet` the script's caster or target a pet or trust. A job emote has no action either (effect_job_emote).
 // The action kinds (the game's): weapon skills 3, magic 4, items 5, job abilities 6, monsters' moves 11, pets' abilities
 // 13, Dancer 14, Rune Fencer 15; melee 1 and ranged 2 give none. Without an action: a synthesis (its crystal effect's top,
 // `cris`, whatever the outcome), the circle under a caster before the spell's own script runs (`syst`'s casting
@@ -44,6 +64,7 @@ constexpr EffectGroup effect_group(uint32_t action, const uint32_t *chain, size_
     default: return EffectNone;
     }
     if (glow) return EffectGlows;
+    if (effect_job_emote(chain, links)) return EffectEmotes;
     if (top == effect_tag("syst"))
         for (const uint32_t dir : { effect_tag("neri"), effect_tag("ner3"), effect_tag("ner4"), effect_tag("ner5"), effect_tag("nrao"),
                                     effect_tag("fath"), effect_tag("geom") })
