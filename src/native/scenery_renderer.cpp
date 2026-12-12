@@ -335,9 +335,10 @@ struct OwnOut { float4 color:SV_Target0; float4 term:SV_Target1; float depth:SV_
 OwnOut ps_sun_own(OwnVertex o) {
  // The material maps' slopes and texels before any branch (they take derivatives): the map's tilt at the draw's
  // strength, less its average tilt (its last level: ground tiles laid at different turns lit each tile apart, Vana's
- // checkerboard), and never past 72 degrees. Empty views (no maps) give none.
+ // checkerboard), and never past 72 degrees. Empty views (no maps) give none. A bump piece (material.x) takes them at
+ // 100 % at least: below that its own bump map fades into them (below).
  const float3 dp1=ddx(o.at.xyz),dp2=ddy(o.at.xyz); const float2 du1=ddx(o.v.uv),du2=ddy(o.v.uv);
- float2 tilt=(mat_normal.Sample(sampler0,o.v.uv).rg-mat_normal.SampleLevel(sampler0,o.v.uv,16).rg)*2*abs(maps.x);
+ float2 tilt=(mat_normal.Sample(sampler0,o.v.uv).rg-mat_normal.SampleLevel(sampler0,o.v.uv,16).rg)*2*(material.x>.5 ? max(abs(maps.x),1) : abs(maps.x));
  if(dot(tilt,tilt)>.9025) tilt*=.95*rsqrt(dot(tilt,tilt));
  float map_rough=0;
  [branch] if(maps.x>0) map_rough=mat_rm.SampleGrad(sampler0,o.v.uv,du1,du2).r;
@@ -400,23 +401,31 @@ OwnOut ps_sun_own(OwnVertex o) {
  const bool mapped=maps.x!=0;
  const float3 fn=mapped ? bend(n,tilt,dp1,dp2,du1,du2) : n;
  float3 rn=mapped ? bend(sn,tilt,dp1,dp2,du1,du2) : sn;
- // A bump piece without our maps: the game's own bump map bends the smooth normal on the game's tangent frame, so our
- // light (the meters, lamps, bounces and grain remover) keeps the relief the game's own light, which ours replaces, drew.
- if(bump && !mapped) {
+ // A bump piece: the game's own bump map bends the smooth normal on the game's tangent frame, so our light (the meters,
+ // lamps, bounces and grain remover) keeps the relief the game's own light, which ours replaces, drew. With our maps
+ // below 100 % it fades into theirs (`fade`, their share): Material Maps 1 % shows the game's relief as 0 % does, where
+ // the maps alone at 1 % were all but flat (a stone floor became a mirror); from 100 % theirs alone, as before.
+ float3 game_rn=sn;
+ if(bump) {
   float3 t=o.tangent-sn*dot(sn,o.tangent);
   t=dot(t,t)>1e-12 ? normalize(t) : normalize(cross(sn,abs(sn.x)<.9 ? float3(1,0,0) : float3(0,1,0)));
   const float3 g=m.x*t+m.y*own.w*cross(sn,t)+m.z*sn;
-  if(dot(g,g)>1e-12) rn=normalize(g);
+  if(dot(g,g)>1e-12) game_rn=normalize(g);
  }
+ if(bump && !mapped) rn=game_rn;
+ const float fade=min(abs(maps.x),1);
  const float fndl=dot(fn,own.xyz),relief=mapped && !bump ? min(saturate(dot(rn,own.xyz))/max(dot(sn,own.xyz),.05),2) : 1;
  // A bump piece (the game's kind 3: much of the zones' ground and walls) with our maps takes them in place of the game's
- // own bump map (as Vana Client does), as a normal in the game's tangent frame: on the true face in the flat mode (as the
- // frame below), on the smooth normal in the round one (as its vertex light was made).
+ // own bump map from 100 % (as Vana Client does; below, faded in over it), as a normal in the game's tangent frame: on
+ // the true face in the flat mode (as the frame below), on the smooth normal in the round one (as its vertex light was
+ // made).
  if(bump && mapped) {
   const bool flat=own_view.y>.5; const float3 base=flat ? n : sn,bent=flat ? fn : rn;
   float3 t=o.tangent-base*dot(base,o.tangent);
   t=dot(t,t)>1e-12 ? normalize(t) : normalize(cross(base,abs(base.x)<.9 ? float3(1,0,0) : float3(0,1,0)));
-  m=float3(dot(bent,t),dot(bent,own.w*cross(base,t)),dot(bent,base));
+  const float3 theirs=float3(dot(bent,t),dot(bent,own.w*cross(base,t)),dot(bent,base));
+  m=fade<1 ? lerp(m,theirs,fade) : theirs;   // (from 100 %: theirs exactly, as before)
+  if(fade<1) rn=normalize(lerp(game_rn,rn,fade));
  }
  // Remix's soften (rtx.shadowTerminator.soften, after Chiang, Li and Burley 2019) on that facing: none from behind
  // it, whole within 2.9 to 8.6 degrees of it, the wider the more the normal map tilts.
