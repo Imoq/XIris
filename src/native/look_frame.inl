@@ -28,6 +28,8 @@ uint64_t look_proxy_by_[5]{}, look_proxy_skipped_=0;
 SceneryTarget names_target_{};
 bool final_copy_scope_=false, after_final_copy_=false, final_copy_seen_=false;
 bool names_scope_=false, names_drawn_=false, names_failed_=false, window_image_ready_=false, look_depth_warned_=false;
+bool flash_scope_=false;
+uint64_t flash_frame_=0;   // (the last frame the game's screen flash went into the names layer: its made frames move no names)
 uint64_t look_final_copies_=0, look_menu_copies_=0, look_name_draws_=0, look_tinted_copies_=0, look_proxy_refreshes_=0;
 static inline Device *look_device_=nullptr;
 static inline uintptr_t look_copy_original_=0;
@@ -274,7 +276,7 @@ static void name_anchor(void *owner, const float *world, bool seen) {
 }
 // A draw into the names layer (pretransformed: its positions are the game's screen pixels): the last name's rectangle grows.
 void look_name_bounds(const void *data, UINT stride, UINT first, UINT count) {
-    if (name_anchors_.empty() || !world_picture_ || !data || stride<8) return;
+    if (flash_scope_ || name_anchors_.empty() || !world_picture_ || !data || stride<8) return;
     float (&r)[4]=name_anchors_.back().rect;
     const float sx=look_scale(names_target_.width,world_picture_->width), sy=look_scale(names_target_.height,world_picture_->height);
     const uint8_t *v=static_cast<const uint8_t *>(data)+size_t(first)*stride;
@@ -293,15 +295,29 @@ void look_names_scope(bool begin) {
         independent_view_target_=nullptr; dirty_|=DIRTY_RT|DIRTY_VP|DIRTY_VSCOMMON;
     }
 }
+// The game's screen flash (effect_flash_draw) adds its colour into the world picture before the final copy, so our light was
+// cut into it (issue 227). In the flat view with the look on it goes into the names layer instead, over the finished light,
+// added there as the game adds it (pipeline: panel 2).
+void look_flash_scope(bool begin) {
+    flush_ui();
+    flash_scope_=begin && !stereo_.mode && look_used_.look && look_used_.names_after;
+    if (!begin && independent_view_target_==&names_target_) {
+        independent_view_target_=nullptr; dirty_|=DIRTY_RT|DIRTY_VP|DIRTY_VSCOMMON;
+    }
+}
 // In prepare, before bind_targets: a pretransformed name draw into the world picture goes to the names layer instead.
 void look_route_names(const VertexDecl &decl) {
-    const bool divert=names_scope_ && decl.rhw && rt_->img==world_picture_ && world_depth_ && ds_ && ds_->img==world_depth_ &&
-        begin_names_layer();
+    const bool divert=(names_scope_ || flash_scope_) && decl.rhw && rt_->img==world_picture_ && world_depth_ &&
+        (flash_scope_ || (ds_ && ds_->img==world_depth_)) && begin_names_layer();
     if (divert!=(independent_view_target_==&names_target_)) {
         independent_view_target_=divert ? &names_target_ : nullptr;
         dirty_|=DIRTY_RT|DIRTY_VP|DIRTY_VSCOMMON;
     }
     if (divert) ++look_name_draws_;
+    if (divert && flash_scope_) {
+        if (!flash_frame_) log("native: look: the game's screen flash goes over the finished light");
+        flash_frame_=r_.frame;
+    }
 }
 // Once per frame, at the first name draw: the layer cleared, and the names depth filled from the world depth.
 bool begin_names_layer() {

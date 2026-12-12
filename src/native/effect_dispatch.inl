@@ -114,14 +114,13 @@ static void __fastcall effect_flash_draw(uintptr_t stream,void *,unsigned type,u
     auto &d=*active_scenery_device;
     const bool prior=d.screen_flash_scope_;d.screen_flash_scope_=d.screen_copy_patch_.site!=0;
     d.native_flash_drawing_=d.flare_frame_==d.r_.frame && d.flare_enabled();
+    d.look_flash_scope(true);
     reinterpret_cast<void(__thiscall *)(uintptr_t,unsigned,unsigned,const void *,unsigned)>(d.effect_flash_original_)(stream,type,count,vertices,stride);
+    d.look_flash_scope(false);
     d.native_flash_drawing_=false;
     d.screen_flash_scope_=prior;
 }
-void install_effect_flash(const ClientText &t) {
-    bool needed=screen_copy_patch_.site!=0;
-    needed=needed || flare_draw_;
-    if(!needed)return;
+void install_effect_flash(const ClientText &t) {   // (always: the flat view's look lays the screen flash over its light too)
     const auto flash=t.find("6A 14 68 ?? ?? ?? ?? 6A 02 6A 05 E8 ?? ?? ?? ?? 8B 0D ?? ?? ?? ?? E8 ?? ?? ?? ?? 84 C0");
     const auto site=flash?flash+11:0,original=t.branch(site);
     bool valid=site && original && t.matches(original,"83 EC 08 8D 44 24 00 56 8B F1 8D 4C 24 08");

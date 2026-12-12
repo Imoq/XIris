@@ -4904,8 +4904,8 @@ namespace xi12::native
 			}
 			else
 				decl = fvf_decl(vs_);
-			if (names_scope_ || independent_view_target_ == &names_target_)
-				look_route_names(*decl);   // names after the copy
+			if (names_scope_ || flash_scope_ || independent_view_target_ == &names_target_)
+				look_route_names(*decl);   // names after the copy, and the game's screen flash
 			stereo_pso_ = nullptr;
 			panel_pso_ = nullptr;
             const bool independent_actor = independent_view_target_ != nullptr;
@@ -5212,6 +5212,8 @@ namespace xi12::native
 			}
 			if (independent_view_target_ == &names_target_ || label_layer_)
 				k.panel = 1;   // premultiplied: the names layer is laid over the world later, with the same result as today
+			if (independent_view_target_ == &names_target_ && flash_scope_ && k.blend && k.dst == D3DBLEND_ONE)
+				k.panel = 2;   // the game's screen flash, added: colour only, the layer's coverage kept (world + flash, as the game)
 			if (k.dsv != DXGI_FORMAT_UNKNOWN)
 			{
 				k.zenable = rs_[D3DRS_ZENABLE] ? 1 : 0;

@@ -2758,7 +2758,8 @@ bool framegen_vrr_reflex_=false;
 uint64_t framegen_names_moved_=0;
 bool framegen_name_steps(LookPasses::MovedNames &steps, UINT w, UINT h) const {
     steps.count=0;
-    if (name_anchors_.empty() || framegen_cut_ || motion_now_.frame!=r_.frame || motion_before_.frame+1!=r_.frame) return false;
+    // (a frame with the game's screen flash in the names layer: a name's box would cut its hole in the flash, so none move)
+    if (flash_frame_==r_.frame || name_anchors_.empty() || framegen_cut_ || motion_now_.frame!=r_.frame || motion_before_.frame+1!=r_.frame) return false;
     const auto project=[&](const DirectX::XMFLOAT4X4 &m, const float *p, float &x, float &y) {   // (row vectors)
         const float cx=p[0]*m._11+p[1]*m._21+p[2]*m._31+m._41, cy=p[0]*m._12+p[1]*m._22+p[2]*m._32+m._42;
         const float cw=p[0]*m._14+p[1]*m._24+p[2]*m._34+m._44;
