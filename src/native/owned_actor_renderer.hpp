@@ -1,5 +1,6 @@
 #pragma once
 #include "actor_handoff.hpp"
+#include "xiris_outline_api.h"
 #include "body_fade_math.hpp"
 #include "scene_registry.hpp"
 #include "scenery_renderer.hpp"
@@ -160,6 +161,7 @@ public:
 private:
     const SceneObject *prepare(const SceneRegistry &scene,bool main_view);   // false: an eye's view
     void record_motion(MotionSink &sink,const SceneRegistry &scene,unsigned bias);
+    void record_ring(MotionSink &sink,const XIrisActorOutline &ring,unsigned bias);
     void sync(const SceneRegistry &scene);
     OwnedActorRenderer *find_actor(uintptr_t actor) const;
     struct Entry {uint64_t generation;std::unique_ptr<OwnedActorRenderer> renderer;};

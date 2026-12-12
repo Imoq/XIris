@@ -182,7 +182,7 @@ bool look_copy_draw(D3DPRIMITIVETYPE type,UINT prims,const void *data,UINT strid
         if (look_used_.look && world_depth_) motion_frame();   // the world picture is complete here
         helper_handed_=helper_between_shown_=helper_between_made_=framegen_cut_=false; framegen_count_=0;
         if (look_used_.look && look_used_.helper) helper_round_trip();   // out to the helper and back
-        if (look_used_.look && (look_used_.resize || (look_used_.names_after && names_drawn_) || body_drawn_ || motion_view_srv_.ptr || look_used_.helper || look_used_.cel_outline>0.f || look_used_.cel_shade>0.f))
+        if (look_used_.look && (look_used_.resize || (look_used_.names_after && names_drawn_) || body_drawn_ || motion_view_srv_.ptr || look_used_.helper || look_used_.cel_outline>0.f || look_used_.cel_shade>0.f || rings_frame_==r_.frame))
             through_w=make_window_image();
         if (through_w) ++look_final_copies_;
     } else if (after_final_copy_ && window_image_ready_ && src==world_picture_ && rt_->img!=backbuffer_->img &&
@@ -222,6 +222,18 @@ bool cel_inputs(LookPasses::Outline &o, float share=0.f) {
     if (share>0.f) look_passes_.move_shapes(o);   // (failing that, the real frame's shapes)
     return true;
 }
+// Other programs' outlines this frame (actor_outlines.hpp): the rings' mask and the world depth, for the window pass. A
+// made frame of frame generation takes its real frame's (shortcut: the rings stay where the real frame had them, half a
+// frame behind a moving body; move them along the motion like Cel Shading's shapes if that shows).
+bool ring_inputs(LookPasses::Ring &ring) {
+    if (rings_frame_!=r_.frame || !world_depth_ || !world_depth_->res || format_info(world_depth_->format).dxgi!=DXGI_FORMAT_R24G8_TYPELESS ||
+        !motion_.rings_picture(ring.mask)) return false;
+    r_.transition(world_depth_->res,world_depth_->state,D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE|D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+    ring.depth=r_.srv_cpu.at(world_depth_->srv); ring.width=world_depth_->real_width(); ring.height=world_depth_->real_height();
+    ring.pixels=ring_pixels_; ring.samples=float(ring_samples_);
+    ring.jitter[0]=jitter_now_[0]; ring.jitter[1]=jitter_now_[1];
+    return true;
+}
 // W = the world picture at the bound target's size (the window), with the names layer over it. With the helper's
 // result this frame, W is made from that instead (the world picture's size at Stage 4).
 bool make_window_image() {
@@ -247,13 +259,15 @@ bool make_window_image() {
     const UINT source_h=helper_handed_ ? helper_result_[1] : world_picture_->real_height();
     LookPasses::Outline outline{};
     const bool outlined=!motion_view_srv_.ptr && cel_inputs(outline);
+    LookPasses::Ring ring{};
+    const bool ringed=!motion_view_srv_.ptr && ring_inputs(ring);
     D3D12_CPU_DESCRIPTOR_HANDLE body_view{};
     const D3D12_CPU_DESCRIPTOR_HANDLE *body=motion_view_srv_.ptr ? nullptr : body_layer_view(body_view);
     // An HDR world's light beside W (the helper's float result this frame, not a check view): to the screen at Present.
     const bool hdr=helper_handed_ && helper_hdr_ && !helper_between_shown_ && !motion_view_srv_.ptr;
     look_passes_.window(out.rtv_handle(this,0),w,h,world,source_w,source_h,layer ? &names : nullptr,look_used_.resize!=0,nullptr,
         motion_view_srv_.ptr ? 0.f : look_used_.sharpen,nullptr,nullptr,outlined ? &outline : nullptr,body,hdr ? &hdr_world_ : nullptr,   // (not a check view)
-        0.f,true);   // (a larger world picture: the sharp shrink in two passes)
+        0.f,true,ringed ? &ring : nullptr);   // (a larger world picture: the sharp shrink in two passes)
     if (hdr) hdr_world_frame_=r_.frame;
     if (r_.frame_times) { r_.ensure_open(); r_.frame_times->gpu_mark(r_.list,FrameTimes::WindowEnd); }
     if (helper_handed_) r_.transition(helper_out,helper_out_state,D3D12_RESOURCE_STATE_COMMON);

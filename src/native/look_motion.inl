@@ -15,6 +15,8 @@ bool motion_fresh_now_=false;                  // this frame's motion is zero: w
 double motion_step_[3]{};                      // last frame's camera step: turn (degrees), travel (units), field of view change
 D3D12_CPU_DESCRIPTOR_HANDLE motion_view_srv_{};   // this frame's check view, at the world picture's size
 uint64_t motion_kind_frame_=UINT64_MAX;
+uint64_t rings_frame_=UINT64_MAX;              // other programs' outlines: the frame the rings' mask was drawn in
+float ring_pixels_=0; uint32_t ring_samples_=0;   // and the largest ring asked for in it
 uint64_t motion_frames_=0, motion_fresh_frames_=0, motion_replayed_[MotionKinds]{};
 uint64_t motion_bodies_=0, motion_bodies_moved_=0, motion_bodies_unseen_=0, motion_bodies_cpu_=0;
 // "motion stats N": the next N frames measured; with them the camera's largest steps and the fresh frames.
@@ -160,6 +162,11 @@ void motion_frame() {
     for (const auto &d:motion_sink_.draws) ++replayed[d.kind];
     motion_.replay(motion_sink_.draws);
     motion_kind_frame_=r_.frame;   // (the kind picture is this frame's: the outlines read it)
+    // Other programs' outlines (actor_outlines.hpp): the bodies they asked for, into the rings' mask; W draws the rings.
+    if (motion_.rings(motion_sink_.rings,motion_now_.vp,r_.srv_cpu.at(world_depth_->srv))) {
+        rings_frame_=r_.frame; ring_pixels_=motion_sink_.ring_pixels; ring_samples_=motion_sink_.ring_samples;
+    }
+    motion_sink_.rings.clear();
     for (unsigned k=0;k<MotionKinds;++k) motion_replayed_[k]+=replayed[k];
     const bool priming=motion_stats_left_ && !motion_stats_primed_ && !motion_.kept() && !fresh;   // nothing to compare with yet
     motion_stats_primed_=motion_stats_primed_ || priming;

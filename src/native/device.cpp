@@ -25,6 +25,7 @@
 #include "imgui.h"
 #include "look_passes.hpp"
 #include "glow_pass.hpp"
+#include "actor_outlines.hpp"
 #include "look_motion.hpp"
 #include "zone_environment.hpp"
 #include "scene_wind.hpp"
@@ -671,6 +672,7 @@ namespace xi12::native
 
 		HRESULT STDMETHODCALLTYPE Reset(D3DPRESENT_PARAMETERS8 *pp) override
 		{
+			actor_outlines().clear();   // (other programs' outlines: a list is sent again each frame)
 			shutdown_diagnostics::checkpoint("reset-entry");
 			replay_flush();   // (spells' haze steps held: distort_replay.inl)
 			flush_ui();
@@ -724,6 +726,7 @@ namespace xi12::native
 
 		HRESULT STDMETHODCALLTYPE Present(const RECT *, const RECT *, HWND, const RGNDATA *) override
 		{
+			actor_outlines().present();   // (a list not sent again since the last Present goes)
 #ifdef XI12_SCENE_DEBUG
 			if (dump_) fprintf(dump_, "present frame %llu look %u jitter %.6g %.6g bias %.6g\n", static_cast<unsigned long long>(r_.frame),
 				look_used_.look, jitter_now_[0], jitter_now_[1], mip_bias_now_);   // this frame's shift and bias

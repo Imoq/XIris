@@ -146,6 +146,7 @@ To remove XIris, close the game and delete `d3d8.dll`, the `xiris` folder and th
 - [How it works](docs/HOW-IT-WORKS.md)
 - [XIris on Linux](docs/LINUX.md)
 - [Building from source](docs/BUILDING.md)
+- [For plugin authors: outlines around characters](docs/PLUGINS.md)
 - [Changelog](CHANGELOG.md)
 - [Report an issue](https://github.com/KraturLabs/XIris/issues)
 

@@ -63,6 +63,14 @@ Replay vs_replay(float3 p : POSITION, float3 q : PREVIOUS, float4 colour : COLOR
     o.pos.xy += float2(size.z, -size.w) * (1 + 2 * jitter.xy) * o.now.w;
     return o;
 }
+// Only where this surface is the one the world picture shows: the stored depth, less the draw's bias (steps toward the
+// camera), at this surface's distance, within a small share, three depth steps there and the surface's slope.
+bool shown(Replay v) {
+    const float w = v.now.w;
+    const float tolerance = max(0.002, 0.0005 * w) + 3 * w * w * view.w / abs(depth_map.x) + 0.5 * fwidth(w);
+    const float d = depth.Load(int3(v.pos.xy, 0));
+    return d < 1 && abs(view_w(d + draw.y * view.w) - w) <= tolerance;
+}
 struct Moved { float2 motion : SV_Target0; float kind : SV_Target1; };
 Moved ps_replay(Replay v) {
     // A cut-out surface covers only what its draw covered: the scenery shader's own rule (scenery_renderer.cpp ps_main).
@@ -70,16 +78,18 @@ Moved ps_replay(Replay v) {
         const float texel = draw.z > 1.5 ? 1 : cutout.Sample(cut_sampler, v.uv).a;
         clip(floor(saturate(4 * texel * v.alpha) * 255 + .5) - 96.5);
     }
-    // Only where this surface is the one the world picture shows: the stored depth, less the draw's bias (steps toward
-    // the camera), at this surface's distance, within a small share, three depth steps there and the surface's slope.
-    const float w = v.now.w;
-    const float tolerance = max(0.002, 0.0005 * w) + 3 * w * w * view.w / abs(depth_map.x) + 0.5 * fwidth(w);
-    const float d = depth.Load(int3(v.pos.xy, 0));
-    if (d >= 1 || v.before.w <= 0 || abs(view_w(d + draw.y * view.w) - w) > tolerance) discard;
+    if (!shown(v) || v.before.w <= 0) discard;
     Moved o;
     o.kind = draw.x;
     o.motion = (v.before.xy / v.before.w - v.now.xy / v.now.w) * float2(0.5, -0.5) * size.xy;
     return o;
+}
+// The rings' mask (other programs' outlines, actor_outlines.hpp): a body asked for, where it is the visible surface, its
+// outline's colour times its opacity, and the opacity. draw: the colour (0xRRGGBB, a whole number), bias, opacity.
+float4 ps_rings(Replay v) : SV_Target {
+    if (!shown(v)) discard;
+    const uint c = uint(draw.x);
+    return float4(float3((c >> 16) & 255, (c >> 8) & 255, c & 255) / 255 * draw.z, draw.z);
 }
 // Where last frame's picture showed the point this pixel shows, before any motion: the camera shifts differ.
 float2 still_at(float2 centre) { return centre + jitter.zw - jitter.xy; }

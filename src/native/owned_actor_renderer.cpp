@@ -1,6 +1,18 @@
 #include "owned_actor_renderer.hpp"
+#include "actor_outlines.hpp"
 #include "look_motion.hpp"
 #include "xi.hpp"
+#include <atomic>
+
+// Other programs' outlines (xiris_outline_api.h; exported by d3d8.def). The first few lists and refusals are logged.
+extern "C" void __cdecl XIrisSetActorOutlinesV1(const char *source,const XIrisActorOutline *entries,uint32_t count) {
+    using xi12::native::ActorOutlines;
+    const auto result=xi12::native::actor_outlines().set(source,entries,count);
+    static std::atomic<unsigned> logged{0};
+    if((result==ActorOutlines::Result::First || result==ActorOutlines::Result::Refused) && logged++<16)
+        xi12::log(result==ActorOutlines::Result::First ? "native: outlines: %.64s sent a list of %u characters"
+            : "native: outlines: a list from %.64s refused (%u entries; no name, too long, or too many callers)",source ? source : "(no name)",count);
+}
 
 namespace xi12::native {
 namespace {
@@ -210,6 +222,7 @@ bool OwnedActorRenderer::render(const SceneRegistry &scene,const SceneryTarget &
             unsigned bias=0;   // the material's D3D8 depth bias (ZBIAS), as the body's draws use it
             for(unsigned i=0;i<scene::RenderCount;++i) if(scene::render_states[i]==D3DRS_ZBIAS) bias=o->owned_materials->material.state[i]&0x1F;
             record_motion(*sink,scene,bias);
+            if(const auto ring=actor_outlines().find(uint32_t(o->actor),o->entity_id); ring.actor) record_ring(*sink,ring,bias);
         }
     }
     if (target.view_id<views_.size()) {
@@ -244,6 +257,24 @@ void OwnedActorRenderer::record_motion(MotionSink &sink,const SceneRegistry &sce
         }
     }
     shown_buffer_=current; shown_frame_=scene.frame;
+}
+// A body another program asked to outline (actor_outlines.hpp): its surfaces as the main view drew them, for the rings'
+// mask at the cut.
+void OwnedActorRenderer::record_ring(MotionSink &sink,const XIrisActorOutline &ring,unsigned bias) {
+    for(const auto &part:parts_) {
+        if(part.passes.empty()) continue;
+        const D3D12_INDEX_BUFFER_VIEW indices{part.indices->buf.gpu_address(device_),part.indices->buf.size,
+            part.indices->format==D3DFMT_INDEX16?DXGI_FORMAT_R16_UINT:DXGI_FORMAT_R32_UINT};
+        for(const auto &pass:part.passes) {
+            if(pass.type!=D3DPT_TRIANGLELIST && pass.type!=D3DPT_TRIANGLESTRIP) continue;
+            const auto now=part.streams[pass.mirror][0];
+            MotionDraw d{now,now,indices,pass.type==D3DPT_TRIANGLESTRIP?D3D_PRIMITIVE_TOPOLOGY_TRIANGLESTRIP:D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST,
+                pass.first,pass.count,identity,identity,MotionCharacter,float(bias),this};
+            d.ring=ring.argb;
+            sink.rings.push_back(d);
+        }
+    }
+    sink.ring_pixels=(std::max)(sink.ring_pixels,ring.pixels); sink.ring_samples=(std::max)(sink.ring_samples,ring.samples);
 }
 bool OwnedActorRenderer::render(const SceneRegistry &scene,Image &color,Image &depth,
     const DirectX::XMFLOAT4X4 &view,const DirectX::XMFLOAT4X4 &projection,unsigned view_id,const LookShift &shift) {

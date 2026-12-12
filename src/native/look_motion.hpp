@@ -34,6 +34,7 @@ struct MotionDraw {
     D3D12_VERTEX_BUFFER_VIEW attributes{};
     D3D12_CPU_DESCRIPTOR_HANDLE texture{};
     uint32_t cut = 0, clamp = 0;   // cut: 0 none, 1 the base map's alpha, 2 alpha 1 (a plain surface without a texture)
+    uint32_t ring = 0;   // the rings' mask (LookMotion::rings): the outline's colour, ARGB
 };
 
 // What the main view drew this frame that moved since it last showed it. Filled while the main view draws into the world
@@ -57,6 +58,9 @@ struct MotionSink {
     bool moving_ready = false, moving_still = false;
     float moving_travel = 0;   // how far the zone's origin moved since last frame (statistics)
     uint64_t bodies = 0, bodies_moved = 0, bodies_unseen = 0, bodies_cpu = 0;   // this frame's main-view bodies
+    // Bodies other programs asked to outline (actor_outlines.hpp), as drawn this frame, and the largest ring asked for.
+    std::vector<MotionDraw> rings;
+    float ring_pixels = 0; uint32_t ring_samples = 0;
     D3D12_SAMPLER_DESC cut_samplers[2]{};   // the scenery's base-map sampler, wrapping and clamped, for cut-outs
     // The piece's record for this frame. At its first surface this frame, the earlier frame becomes `before`.
     Shown &piece(uint64_t key, uint64_t generation, const void *asset, unsigned pose, const DirectX::XMFLOAT4X4 &world);
@@ -119,6 +123,11 @@ public:
     bool keep(ID3D12Resource *world, D3D12_RESOURCE_STATES &state, DXGI_FORMAT srv_format, const float (&jitter)[2]);
     // The kind picture (each pixel's MotionKind over 255, the world picture's real size) made readable. False: there is none.
     bool kind_picture(D3D12_CPU_DESCRIPTOR_HANDLE &out) { if (!kind_.res) return false; read(kind_); out = srv(kind_); return true; }
+    // Other programs' outlines (actor_outlines.hpp): the bodies asked for, where each is the visible surface, into the
+    // rings' mask at the world picture's size (premultiplied: the outline's colour times its opacity, and the opacity; 0
+    // elsewhere). After replay(), in the same frame. False: no mask this frame.
+    bool rings(const std::vector<MotionDraw> &draws, const DirectX::XMFLOAT4X4 &vp, D3D12_CPU_DESCRIPTOR_HANDLE depth);
+    bool rings_picture(D3D12_CPU_DESCRIPTOR_HANDLE &out) { if (!rings_.res) return false; read(rings_); out = srv(rings_); return true; }
     // The motion picture (each pixel's place last frame minus now, in its pixels, y down) made readable, the same way.
     bool motion_picture(D3D12_CPU_DESCRIPTOR_HANDLE &out) { if (!motion_.res) return false; read(motion_); out = srv(motion_); return true; }
     bool kept() const { return kept_; }
@@ -147,8 +156,8 @@ private:
     void bind(D3D12_GPU_VIRTUAL_ADDRESS frame, const D3D12_CPU_DESCRIPTOR_HANDLE (&table)[5], UINT width, UINT height);
     Renderer *r_ = nullptr;
     Microsoft::WRL::ComPtr<ID3D12RootSignature> root_, stats_root_;
-    Microsoft::WRL::ComPtr<ID3D12PipelineState> camera_pso_, replay_pso_, view_pso_, stats_pso_;
-    Picture motion_, kind_, depth_, view_, kept_picture_;
+    Microsoft::WRL::ComPtr<ID3D12PipelineState> camera_pso_, replay_pso_, view_pso_, stats_pso_, rings_pso_;
+    Picture motion_, kind_, depth_, view_, kept_picture_, rings_;
     bool kept_ = false;
     float kept_jitter_[2]{};
     D3D12_GPU_VIRTUAL_ADDRESS frame_constants_ = 0;

@@ -8,7 +8,7 @@
 namespace xi12::native {
 namespace {
 using Microsoft::WRL::ComPtr;
-constexpr UINT kConstants = 28;   // the passes' root constants (cbuffer C)
+constexpr UINT kConstants = 32;   // the passes' root constants (cbuffer C)
 // One full-screen triangle; constants: source size, target size, mode (0 bilinear, 1 sharp, 2 sharp from ps_across's
 // rows), names present, and a
 // colour the result is multiplied by (VR's eyes: the game's screen tint, fades; 1 everywhere else).
@@ -24,7 +24,10 @@ cbuffer C : register(b0) { float2 src_size; float2 dst_size; float sharp; float 
                            // share) x the motion. history_blend: the steady pass's weight of this frame's lines (0: no history).
                            float motion_step; float history_blend;
                            float pq;   // NVIDIA's made frames with an HDR world: their white over 10000 nits (0: none)
-                           float frosted; };   // the window pass: an Invisible body's layer (body_layer) is bound
+                           float frosted;   // the window pass: an Invisible body's layer (body_layer) is bound
+                           // Other programs' outlines (0 copies: none): the copies' distance (window pixels) and number,
+                           // and the camera shift the rings' mask was drawn with (its pixels, y down).
+                           float ring_pixels; float ring_samples; float2 ring_jitter; };
 // Frame generation's names (names_moved of them): each name's window rectangle in the names layer and where a made frame
 // moves it (xy).
 cbuffer Moved : register(b1) { float4 name_rect[64]; float4 name_shift[64]; };
@@ -39,6 +42,7 @@ Texture2D<float> ink_picture : register(t7);   // the window pass: the lines (0 
 Texture2D<float> ink_before : register(t8);    // the steady pass: the steadied lines of the last real frame
 Texture2D<float4> body_layer : register(t9);   // the window pass: an Invisible body, premultiplied (frosted)
 Texture2D<float4> rows : register(t10);        // the window pass, sharp 2: the world's rows weighed across (ps_across)
+Texture2D<float4> ring_mask : register(t11);   // the window pass: other programs' outlined bodies (look_motion.hlsl ps_rings)
 SamplerState lin : register(s0);
 )" XI12_HLSL_WHOLE_PICTURE R"(// Catmull-Rom (B = 0, C = 0.5): sharp, interpolating, the usual "sharp" resize kernel.
 float cr(float x) { x = abs(x); return x < 1 ? (1.5 * x - 2.5) * x * x + 1 : x < 2 ? ((-0.5 * x + 2.5) * x - 4) * x + 2 : 0; }
@@ -288,6 +292,24 @@ float ps_steady(float4 pos : SV_Position) : SV_Target {
     return lerp(clamp(ink_before_at(from), lo, top), ink, blend);
 }
 )" R"(   // (another literal: the compiler's limit for one)
+// Other programs' outlines (actor_outlines.hpp), as their own drawing makes them on the game's renderer: the outlined body
+// copied ring_pixels away in ring_samples directions, kept off the body itself and off anything nearer than the body (a
+// wall in front); premultiplied. The mask and the depth are the world picture's (depth_size), drawn with the camera shift.
+float4 ring_at(float2 pos) {
+    const float2 to_mask = depth_size / dst_size;
+    const int2 last = int2(depth_size) - 1;
+    const float4 here = ring_mask.SampleLevel(lin, (pos * to_mask + ring_jitter) / depth_size, 0);
+    const float d = world_depth.Load(int3(clamp(int2(pos * to_mask + ring_jitter), 0, last), 0));
+    float4 best = 0;
+    const uint n = uint(ring_samples);
+    [loop] for (uint i = 0; i < n; ++i) {
+        const float a = 6.2831853 * i / n;
+        const float2 from = (pos - ring_pixels * float2(cos(a), sin(a))) * to_mask + ring_jitter;
+        const float4 m = ring_mask.SampleLevel(lin, from / depth_size, 0);
+        if (m.a > best.a && d >= world_depth.Load(int3(clamp(int2(from), 0, last), 0)) - 1e-6) best = m;
+    }
+    return best.a > 0 ? best * saturate(1 - here.a / best.a) : 0;
+}
 // world: an HDR world's light (the helper's float result, above white kept), taken through the same multiplies as the
 // picture up to the game's interface (none in it: the screen pass shows it where the finished frame is that light as the
 // game copied it, a made frame's as its real frame's); the picture itself is the same as without it.
@@ -316,6 +338,11 @@ float4 window_colour(float4 pos, out float3 world) {
             above = lerp(above, sum_above / 13, blur) * (1 - b.a);
             c = float4(c.rgb * (1 - b.a) + b.rgb, c.a * (1 - b.a) + b.a);
         }
+    }
+    if (!one_to_one && ring_samples > 0) {   // other programs' outlines, under the names
+        const float4 r = ring_at(pos.xy);
+        c = float4(c.rgb * (1 - r.a) + r.rgb, c.a);
+        above *= 1 - r.a;
     }
     if (names != 0) {   // premultiplied names layer over the world, before the game's colour multiply (fades)
         float4 n = 0;
@@ -475,7 +502,7 @@ void cs_fill(uint3 id : SV_DispatchThreadID) {
 
 bool LookPasses::init(Renderer &r) {
     r_ = &r;
-    D3D12_DESCRIPTOR_RANGE range{D3D12_DESCRIPTOR_RANGE_TYPE_SRV, 11, 0, 0, 0};
+    D3D12_DESCRIPTOR_RANGE range{D3D12_DESCRIPTOR_RANGE_TYPE_SRV, 12, 0, 0, 0};
     D3D12_DESCRIPTOR_RANGE sampler{D3D12_DESCRIPTOR_RANGE_TYPE_SAMPLER, 1, 0, 0, 0};
     D3D12_ROOT_PARAMETER params[4]{};
     params[0].ParameterType = D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS;
@@ -589,7 +616,8 @@ void LookPasses::bind(UINT width, UINT height, D3D12_CPU_DESCRIPTOR_HANDLE first
                       const D3D12_CPU_DESCRIPTOR_HANDLE *more, const MovedNames *moved, const D3D12_CPU_DESCRIPTOR_HANDLE *depth,
                       const D3D12_CPU_DESCRIPTOR_HANDLE *kind, const D3D12_CPU_DESCRIPTOR_HANDLE *motion,
                       const D3D12_CPU_DESCRIPTOR_HANDLE *ink, const D3D12_CPU_DESCRIPTOR_HANDLE *before,
-                      const D3D12_CPU_DESCRIPTOR_HANDLE *body, const D3D12_CPU_DESCRIPTOR_HANDLE *across) {
+                      const D3D12_CPU_DESCRIPTOR_HANDLE *body, const D3D12_CPU_DESCRIPTOR_HANDLE *across,
+                      const D3D12_CPU_DESCRIPTOR_HANDLE *rings) {
     // (b1 always set: the moved names, or zeros nothing reads)
     const UploadAlloc names = r_->upload(moved ? sizeof(MovedNames) : 256, 256);
     if (names.cpu) {
@@ -600,12 +628,12 @@ void LookPasses::bind(UINT width, UINT height, D3D12_CPU_DESCRIPTOR_HANDLE first
     l->SetGraphicsRootSignature(root_.Get());
     l->SetGraphicsRoot32BitConstants(0, kConstants, constants, 0);
     l->SetGraphicsRootConstantBufferView(3, names.gpu);
-    const D3D12_CPU_DESCRIPTOR_HANDLE table[11]{first, second, more ? more[0] : r_->null_srv_2d, more ? more[1] : r_->null_srv_2d,
+    const D3D12_CPU_DESCRIPTOR_HANDLE table[12]{first, second, more ? more[0] : r_->null_srv_2d, more ? more[1] : r_->null_srv_2d,
                                                depth ? *depth : r_->null_srv_2d, kind ? *kind : r_->null_srv_2d,
                                                motion ? *motion : r_->null_srv_2d, ink ? *ink : r_->null_srv_2d,
                                                before ? *before : r_->null_srv_2d, body ? *body : r_->null_srv_2d,
-                                               across ? *across : r_->null_srv_2d};
-    l->SetGraphicsRootDescriptorTable(1, r_->gpu_srv_table(table, 11));
+                                               across ? *across : r_->null_srv_2d, rings ? *rings : r_->null_srv_2d};
+    l->SetGraphicsRootDescriptorTable(1, r_->gpu_srv_table(table, 12));
     D3D12_SAMPLER_DESC sd{};
     sd.Filter = D3D12_FILTER_MIN_MAG_MIP_LINEAR;
     sd.AddressU = sd.AddressV = sd.AddressW = D3D12_TEXTURE_ADDRESS_MODE_CLAMP;
@@ -645,7 +673,7 @@ bool LookPasses::lay_interface(D3D12_CPU_DESCRIPTOR_HANDLE target, UINT width, U
 void LookPasses::window(D3D12_CPU_DESCRIPTOR_HANDLE target, UINT width, UINT height, D3D12_CPU_DESCRIPTOR_HANDLE world,
                         UINT world_width, UINT world_height, const D3D12_CPU_DESCRIPTOR_HANDLE *names, bool sharp, const float *tint,
                         float sharpen, const D3D12_CPU_DESCRIPTOR_HANDLE *layers, const MovedNames *moved, const Outline *outline,
-                        const D3D12_CPU_DESCRIPTOR_HANDLE *body, Picture *hdr, float pq, bool two_pass) {
+                        const D3D12_CPU_DESCRIPTOR_HANDLE *body, Picture *hdr, float pq, bool two_pass, const Ring *ring) {
     const bool move = names && moved && moved->count;
     float c[kConstants]{float(world_width), float(world_height), float(width), float(height), sharp ? 1.f : 0.f, names ? 1.f : 0.f,
                       sharpen, layers ? 1.f : 0.f, tint ? tint[0] : 1.f, tint ? tint[1] : 1.f, tint ? tint[2] : 1.f,
@@ -657,6 +685,10 @@ void LookPasses::window(D3D12_CPU_DESCRIPTOR_HANDLE target, UINT width, UINT hei
                       outline ? outline->depth_map[0] : 0.f, outline ? outline->depth_map[1] : 0.f, outline ? outline->depth_map[2] : 0.f,
                       outline ? outline->cel_bands : 0.f};
     c[27] = body ? 1.f : 0.f;   // (frosted)
+    if (ring) {
+        c[28] = ring->pixels; c[29] = ring->samples; c[30] = ring->jitter[0]; c[31] = ring->jitter[1];
+        c[14] = float(ring->width); c[15] = float(ring->height);   // (depth_size: the same world depth as Cel Shading's)
+    }
     // Cel Shading's pictures are dropped when it is off (at 5120 x 2160 with frame generation they come to about 130 MB).
     if (!outline || outline->strength <= 0.f)
         for (Picture *p : {&ink_, &steady_[0], &steady_[1]}) drop(*p);
@@ -686,10 +718,10 @@ void LookPasses::window(D3D12_CPU_DESCRIPTOR_HANDLE target, UINT width, UINT hei
     if (hdr) r_->transition(hdr->res.Get(), hdr->state, D3D12_RESOURCE_STATE_RENDER_TARGET);
     const D3D12_CPU_DESCRIPTOR_HANDLE targets[2]{target, hdr ? r_->rtv_cpu.at(hdr->view) : target};
     r_->list->OMSetRenderTargets(hdr ? 2 : 1, targets, FALSE, nullptr);
-    bind(width, height, world, names ? *names : r_->null_srv_2d, c, layers, move ? moved : nullptr, outline ? &outline->depth : nullptr,
-         outline && outline->has_kind ? &outline->kind : nullptr, nullptr, ink.ptr ? &ink : nullptr, nullptr, body,
-         across.ptr ? &across : nullptr);
-    const bool same = width == world_width && height == world_height && !pq && !outline && !body && same_pso_;
+    bind(width, height, world, names ? *names : r_->null_srv_2d, c, layers, move ? moved : nullptr,
+         outline ? &outline->depth : ring ? &ring->depth : nullptr, outline && outline->has_kind ? &outline->kind : nullptr, nullptr,
+         ink.ptr ? &ink : nullptr, nullptr, body, across.ptr ? &across : nullptr, ring ? &ring->mask : nullptr);
+    const bool same = width == world_width && height == world_height && !pq && !outline && !body && !ring && same_pso_;
     r_->list->SetPipelineState(hdr ? window_hdr_pso_.Get() : same ? same_pso_.Get() : window_pso_.Get());
     r_->list->DrawInstanced(3, 1, 0, 0);
 }

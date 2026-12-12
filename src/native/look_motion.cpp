@@ -6,6 +6,7 @@
 #include "kMotionPsCamera.h"
 #include "kMotionVsReplay.h"
 #include "kMotionPsReplay.h"
+#include "kMotionPsRings.h"
 #include "kMotionPsView.h"
 #include "kMotionCsStats.h"
 #include <algorithm>
@@ -53,10 +54,11 @@ void MotionSink::moving(const XMFLOAT4X4 &now) {
     moving_now = now; moving_frame = frame;
 }
 void MotionSink::forget(const void *owner) {
-    draws.erase(std::remove_if(draws.begin(), draws.end(), [&](const MotionDraw &d) { return d.owner == owner; }), draws.end());
+    for (auto *list : {&draws, &rings})
+        list->erase(std::remove_if(list->begin(), list->end(), [&](const MotionDraw &d) { return d.owner == owner; }), list->end());
 }
 void MotionSink::begin(uint64_t f) {
-    frame = f; draws.clear();
+    frame = f; draws.clear(); rings.clear(); ring_pixels = 0; ring_samples = 0;
     bodies = bodies_moved = bodies_unseen = bodies_cpu = 0;
     if (f % 600 == 0)   // pieces not shown for a while hold nothing a later frame can use
         for (auto i = shown.begin(); i != shown.end();) i = i->second.frame + 2 < f ? shown.erase(i) : std::next(i);
@@ -121,13 +123,16 @@ bool LookMotion::init(Renderer &r) {
     p.InputLayout = {layout, 4};
     p.BlendState.RenderTarget[2].RenderTargetWriteMask = 0;   // the depth copy stays the camera pass's
     ok = ok && SUCCEEDED(r.dev->CreateGraphicsPipelineState(&p, IID_PPV_ARGS(&replay_pso_)));
+    p.PS = {kMotionPsRings, sizeof kMotionPsRings};   // the rings' mask: the replay's surfaces into one picture of colour
+    p.NumRenderTargets = 1;
+    p.RTVFormats[0] = DXGI_FORMAT_R8G8B8A8_UNORM;
+    p.RTVFormats[1] = p.RTVFormats[2] = DXGI_FORMAT_UNKNOWN;
+    p.BlendState.IndependentBlendEnable = FALSE;
+    ok = ok && SUCCEEDED(r.dev->CreateGraphicsPipelineState(&p, IID_PPV_ARGS(&rings_pso_)));
     p.VS = {kMotionVsFull, sizeof kMotionVsFull};
     p.PS = {kMotionPsView, sizeof kMotionPsView};
     p.InputLayout = {};
-    p.NumRenderTargets = 1;
     p.RTVFormats[0] = DXGI_FORMAT_B8G8R8A8_UNORM;
-    p.RTVFormats[1] = p.RTVFormats[2] = DXGI_FORMAT_UNKNOWN;
-    p.BlendState.IndependentBlendEnable = FALSE;
     ok = ok && SUCCEEDED(r.dev->CreateGraphicsPipelineState(&p, IID_PPV_ARGS(&view_pso_)));
     D3D12_COMPUTE_PIPELINE_STATE_DESC c{};
     c.pRootSignature = stats_root_.Get();
@@ -141,11 +146,11 @@ void LookMotion::shutdown() {
     if (!r_) return;
     release();
     const auto later = [&](auto &object) { if (object) r_->release_later(object.Detach()); };
-    later(camera_pso_); later(replay_pso_); later(view_pso_); later(stats_pso_); later(root_); later(stats_root_);
+    later(camera_pso_); later(replay_pso_); later(view_pso_); later(stats_pso_); later(rings_pso_); later(root_); later(stats_root_);
 }
 void LookMotion::release() {
     if (!r_) return;
-    drop(motion_); drop(kind_); drop(depth_); drop(view_); drop(kept_picture_); kept_ = false;
+    drop(motion_); drop(kind_); drop(depth_); drop(view_); drop(kept_picture_); drop(rings_); kept_ = false;
     if (totals_) r_->release_later(totals_.Detach());
     for (auto &p : pending_) r_->release_later(p.readback.Detach());
     for (auto &s : spare_readbacks_) r_->release_later(s.Detach());
@@ -306,6 +311,53 @@ size_t LookMotion::replay(const std::vector<MotionDraw> &draws) {
         l->DrawIndexedInstanced(d.count, 1, d.first, 0, 0);
     }
     return draws.size();
+}
+
+bool LookMotion::rings(const std::vector<MotionDraw> &draws, const XMFLOAT4X4 &vp, D3D12_CPU_DESCRIPTOR_HANDLE depth) {
+    if (draws.empty() || !rings_pso_ || !kind_.res) return false;
+    if ((rings_.width != kind_.width || rings_.height != kind_.height || !rings_.res) &&
+        !make(rings_, kind_.width, kind_.height, DXGI_FORMAT_R8G8B8A8_UNORM, DXGI_FORMAT_R8G8B8A8_UNORM, true)) return false;
+    // Uploads first (one may submit the list): a block per run of surfaces with the same colour and bias (one body's).
+    size_t blocks = 0;
+    for (size_t i = 0; i < draws.size(); ++i) blocks += !i || draws[i].ring != draws[i - 1].ring || draws[i].bias != draws[i - 1].bias;
+    const auto up = r_->upload(256 * blocks, 256);
+    if (!up.cpu) return false;
+    std::vector<D3D12_GPU_VIRTUAL_ADDRESS> constants(draws.size());
+    const auto clip = XMLoadFloat4x4(&vp);
+    for (size_t i = 0, at = 0; i < draws.size(); ++i) {
+        const auto &d = draws[i];
+        if (i && d.ring == draws[i - 1].ring && d.bias == draws[i - 1].bias) { constants[i] = constants[i - 1]; continue; }
+        DrawConstants c{};
+        XMStoreFloat4x4(&c.clip, XMLoadFloat4x4(&d.world) * clip);
+        c.previous_clip = c.clip;
+        c.draw[0] = float(d.ring & 0xFFFFFF); c.draw[1] = d.bias; c.draw[2] = float(d.ring >> 24) / 255.f;   // (ps_rings)
+        memcpy(up.cpu + 256 * at, &c, sizeof c);
+        constants[i] = up.gpu + 256 * at++;
+    }
+    auto *l = r_->list;
+    r_->ensure_open();
+    r_->transition(rings_.res.Get(), rings_.state, D3D12_RESOURCE_STATE_RENDER_TARGET);
+    const D3D12_CPU_DESCRIPTOR_HANDLE target = r_->rtv_cpu.at(rings_.rtv);
+    const float none[4]{};
+    l->ClearRenderTargetView(target, none, 0, nullptr);
+    l->OMSetRenderTargets(1, &target, FALSE, nullptr);
+    const D3D12_CPU_DESCRIPTOR_HANDLE table[5]{depth, r_->null_srv_2d, r_->null_srv_2d, r_->null_srv_2d, r_->null_srv_2d};
+    bind(frame_constants_, table, rings_.width, rings_.height);
+    l->SetGraphicsRootDescriptorTable(3, no_texture_);
+    l->SetGraphicsRootDescriptorTable(4, cut_samplers_[0]);
+    l->SetPipelineState(rings_pso_.Get());
+    D3D_PRIMITIVE_TOPOLOGY topology = D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST;
+    D3D12_GPU_VIRTUAL_ADDRESS bound = 0;
+    for (size_t i = 0; i < draws.size(); ++i) {
+        const auto &d = draws[i];
+        if (constants[i] != bound) { bound = constants[i]; l->SetGraphicsRootConstantBufferView(1, bound); }
+        if (d.topology != topology) { topology = d.topology; l->IASetPrimitiveTopology(topology); }
+        const D3D12_VERTEX_BUFFER_VIEW streams[3]{d.current, d.current, no_attributes_};
+        l->IASetVertexBuffers(0, 3, streams);
+        l->IASetIndexBuffer(&d.indices);
+        l->DrawIndexedInstanced(d.count, 1, d.first, 0, 0);
+    }
+    return true;
 }
 
 D3D12_CPU_DESCRIPTOR_HANDLE LookMotion::view(const MotionFrame &f, D3D12_CPU_DESCRIPTOR_HANDLE world) {
