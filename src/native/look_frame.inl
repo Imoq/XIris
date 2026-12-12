@@ -222,12 +222,13 @@ bool cel_inputs(LookPasses::Outline &o, float share=0.f) {
     if (share>0.f) look_passes_.move_shapes(o);   // (failing that, the real frame's shapes)
     return true;
 }
-// Other programs' outlines this frame (actor_outlines.hpp): the rings' mask and the world depth, for the window pass. A
+// Other programs' outlines this frame (actor_outlines.hpp): the rings' mask (the window's size) and the world depth, for
+// the window pass. A
 // made frame of frame generation takes its real frame's (shortcut: the rings stay where the real frame had them, half a
 // frame behind a moving body; move them along the motion like Cel Shading's shapes if that shows).
-bool ring_inputs(LookPasses::Ring &ring) {
+bool ring_inputs(LookPasses::Ring &ring,UINT w,UINT h) {   // (w x h: the window pass's target)
     if (rings_frame_!=r_.frame || !world_depth_ || !world_depth_->res || format_info(world_depth_->format).dxgi!=DXGI_FORMAT_R24G8_TYPELESS ||
-        !motion_.rings_picture(ring.mask)) return false;
+        !motion_.rings_pictures(ring.mask,ring.body,w,h)) return false;
     r_.transition(world_depth_->res,world_depth_->state,D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE|D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
     ring.depth=r_.srv_cpu.at(world_depth_->srv); ring.width=world_depth_->real_width(); ring.height=world_depth_->real_height();
     ring.pixels=ring_pixels_; ring.samples=float(ring_samples_);
@@ -260,7 +261,7 @@ bool make_window_image() {
     LookPasses::Outline outline{};
     const bool outlined=!motion_view_srv_.ptr && cel_inputs(outline);
     LookPasses::Ring ring{};
-    const bool ringed=!motion_view_srv_.ptr && ring_inputs(ring);
+    const bool ringed=!motion_view_srv_.ptr && ring_inputs(ring,w,h);
     D3D12_CPU_DESCRIPTOR_HANDLE body_view{};
     const D3D12_CPU_DESCRIPTOR_HANDLE *body=motion_view_srv_.ptr ? nullptr : body_layer_view(body_view);
     // An HDR world's light beside W (the helper's float result this frame, not a check view): to the screen at Present.

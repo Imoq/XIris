@@ -136,7 +136,7 @@ endif()
 set(XI12_FXC_HEADERS)
 foreach(program "look_motion vs_full vs_5_0 kMotionVsFull /O3" "look_motion ps_camera ps_5_0 kMotionPsCamera /O3"
     "look_motion vs_replay vs_5_0 kMotionVsReplay /O3" "look_motion ps_replay ps_5_0 kMotionPsReplay /O3"
-    "look_motion ps_rings ps_5_0 kMotionPsRings /O3"
+    "look_motion vs_rings vs_5_0 kMotionVsRings /O3" "look_motion ps_rings ps_5_0 kMotionPsRings /O3"
     "look_motion ps_view ps_5_0 kMotionPsView /O3" "look_motion cs_stats cs_5_0 kMotionCsStats /O3"
     "owned_actor_gpu_skin main cs_5_0 kGpuSkinCs /O3 /Ges"
     "distort_replay vs_fan vs_5_0 kReplayVsFan /O3" "distort_replay vs_copy vs_5_0 kReplayVsCopy /O3"

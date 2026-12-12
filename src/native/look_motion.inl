@@ -163,7 +163,7 @@ void motion_frame() {
     motion_.replay(motion_sink_.draws);
     motion_kind_frame_=r_.frame;   // (the kind picture is this frame's: the outlines read it)
     // Other programs' outlines (actor_outlines.hpp): the bodies they asked for, into the rings' mask; W draws the rings.
-    if (motion_.rings(motion_sink_.rings,motion_now_.vp,r_.srv_cpu.at(world_depth_->srv))) {
+    if (motion_.rings(motion_sink_.rings,motion_now_.vp,r_.srv_cpu.at(world_depth_->srv),backbuffer_->width(),backbuffer_->height())) {
         rings_frame_=r_.frame; ring_pixels_=motion_sink_.ring_pixels; ring_samples_=motion_sink_.ring_samples;
     }
     motion_sink_.rings.clear();

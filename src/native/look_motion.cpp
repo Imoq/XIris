@@ -6,6 +6,7 @@
 #include "kMotionPsCamera.h"
 #include "kMotionVsReplay.h"
 #include "kMotionPsReplay.h"
+#include "kMotionVsRings.h"
 #include "kMotionPsRings.h"
 #include "kMotionPsView.h"
 #include "kMotionCsStats.h"
@@ -123,16 +124,28 @@ bool LookMotion::init(Renderer &r) {
     p.InputLayout = {layout, 4};
     p.BlendState.RenderTarget[2].RenderTargetWriteMask = 0;   // the depth copy stays the camera pass's
     ok = ok && SUCCEEDED(r.dev->CreateGraphicsPipelineState(&p, IID_PPV_ARGS(&replay_pso_)));
-    p.PS = {kMotionPsRings, sizeof kMotionPsRings};   // the rings' mask: the replay's surfaces into one picture of colour
-    p.NumRenderTargets = 1;
+    // The rings' mask: colour and the body's depth, the nearest outlined body kept (a depth test of its own).
+    p.VS = {kMotionVsRings, sizeof kMotionVsRings};
+    p.PS = {kMotionPsRings, sizeof kMotionPsRings};
+    p.NumRenderTargets = 2;
     p.RTVFormats[0] = DXGI_FORMAT_R8G8B8A8_UNORM;
-    p.RTVFormats[1] = p.RTVFormats[2] = DXGI_FORMAT_UNKNOWN;
-    p.BlendState.IndependentBlendEnable = FALSE;
+    p.RTVFormats[1] = DXGI_FORMAT_R32_FLOAT;
+    p.RTVFormats[2] = DXGI_FORMAT_UNKNOWN;
+    p.BlendState.RenderTarget[1].RenderTargetWriteMask = D3D12_COLOR_WRITE_ENABLE_ALL;
+    p.DSVFormat = DXGI_FORMAT_D32_FLOAT;
+    p.DepthStencilState.DepthEnable = TRUE;
+    p.DepthStencilState.DepthWriteMask = D3D12_DEPTH_WRITE_MASK_ALL;
+    p.DepthStencilState.DepthFunc = D3D12_COMPARISON_FUNC_LESS;
     ok = ok && SUCCEEDED(r.dev->CreateGraphicsPipelineState(&p, IID_PPV_ARGS(&rings_pso_)));
+    p.DSVFormat = DXGI_FORMAT_UNKNOWN;
+    p.DepthStencilState = {};
     p.VS = {kMotionVsFull, sizeof kMotionVsFull};
     p.PS = {kMotionPsView, sizeof kMotionPsView};
     p.InputLayout = {};
+    p.NumRenderTargets = 1;
     p.RTVFormats[0] = DXGI_FORMAT_B8G8R8A8_UNORM;
+    p.RTVFormats[1] = DXGI_FORMAT_UNKNOWN;
+    p.BlendState.IndependentBlendEnable = FALSE;
     ok = ok && SUCCEEDED(r.dev->CreateGraphicsPipelineState(&p, IID_PPV_ARGS(&view_pso_)));
     D3D12_COMPUTE_PIPELINE_STATE_DESC c{};
     c.pRootSignature = stats_root_.Get();
@@ -150,7 +163,7 @@ void LookMotion::shutdown() {
 }
 void LookMotion::release() {
     if (!r_) return;
-    drop(motion_); drop(kind_); drop(depth_); drop(view_); drop(kept_picture_); drop(rings_); kept_ = false;
+    drop(motion_); drop(kind_); drop(depth_); drop(view_); drop(kept_picture_); release_rings(); kept_ = false;
     if (totals_) r_->release_later(totals_.Detach());
     for (auto &p : pending_) r_->release_later(p.readback.Detach());
     for (auto &s : spare_readbacks_) r_->release_later(s.Detach());
@@ -252,7 +265,7 @@ bool LookMotion::prepare(const MotionFrame &f, const std::vector<MotionDraw> &dr
     memset(up.cpu + 256 * (1 + blocks), 0, 256);
     no_attributes_ = {up.gpu + 256 * (1 + blocks), 256, 0};
     memcpy(up.cpu, &f, sizeof f);
-    frame_constants_ = up.gpu;
+    frame_constants_ = up.gpu; frame_ = f;
     draw_constants_.resize(draws.size());
     const auto clip_now = XMLoadFloat4x4(&vp), clip_before = XMLoadFloat4x4(&previous_vp);
     size_t at = 0;
@@ -313,18 +326,38 @@ size_t LookMotion::replay(const std::vector<MotionDraw> &draws) {
     return draws.size();
 }
 
-bool LookMotion::rings(const std::vector<MotionDraw> &draws, const XMFLOAT4X4 &vp, D3D12_CPU_DESCRIPTOR_HANDLE depth) {
-    if (draws.empty() || !rings_pso_ || !kind_.res) return false;
-    if ((rings_.width != kind_.width || rings_.height != kind_.height || !rings_.res) &&
-        !make(rings_, kind_.width, kind_.height, DXGI_FORMAT_R8G8B8A8_UNORM, DXGI_FORMAT_R8G8B8A8_UNORM, true)) return false;
-    // Uploads first (one may submit the list): a block per run of surfaces with the same colour and bias (one body's).
+bool LookMotion::rings(const std::vector<MotionDraw> &draws, const XMFLOAT4X4 &vp, D3D12_CPU_DESCRIPTOR_HANDLE depth,
+                       UINT w, UINT h) {
+    if (draws.empty() || !rings_pso_ || !w || !h) return false;
+    if (!rings_.res || rings_.width != w || rings_.height != h) {
+        release_rings();
+        if (!make(rings_, w, h, DXGI_FORMAT_R8G8B8A8_UNORM, DXGI_FORMAT_R8G8B8A8_UNORM, true) ||
+            !make(rings_depth_, w, h, DXGI_FORMAT_R32_FLOAT, DXGI_FORMAT_R32_FLOAT, true)) { release_rings(); return false; }
+        D3D12_HEAP_PROPERTIES heap{}; heap.Type = D3D12_HEAP_TYPE_DEFAULT;
+        D3D12_RESOURCE_DESC d{};
+        d.Dimension = D3D12_RESOURCE_DIMENSION_TEXTURE2D; d.Width = w; d.Height = h; d.DepthOrArraySize = 1; d.MipLevels = 1;
+        d.Format = DXGI_FORMAT_D32_FLOAT; d.SampleDesc.Count = 1; d.Flags = D3D12_RESOURCE_FLAG_ALLOW_DEPTH_STENCIL;
+        D3D12_CLEAR_VALUE cleared{}; cleared.Format = DXGI_FORMAT_D32_FLOAT; cleared.DepthStencil.Depth = 1;
+        if (FAILED(r_->dev->CreateCommittedResource(&heap, D3D12_HEAP_FLAG_NONE, &d, D3D12_RESOURCE_STATE_DEPTH_WRITE, &cleared, IID_PPV_ARGS(&rings_z_)))) {
+            log("native: outlines: the rings' depth %ux%u could not be made", w, h);
+            release_rings(); return false;
+        }
+        rings_dsv_ = r_->dsv_cpu.alloc();
+        r_->dev->CreateDepthStencilView(rings_z_.Get(), nullptr, r_->dsv_cpu.at(rings_dsv_));
+    }
+    // Uploads first (one may submit the list): this frame's constants with the window's size in jitter.zw (the kept
+    // picture's shift, which the rings do not read: look_motion.hlsl vs_rings), then a block per run of surfaces with the
+    // same colour and bias (one body's).
     size_t blocks = 0;
     for (size_t i = 0; i < draws.size(); ++i) blocks += !i || draws[i].ring != draws[i - 1].ring || draws[i].bias != draws[i - 1].bias;
-    const auto up = r_->upload(256 * blocks, 256);
+    const auto up = r_->upload(256 * (1 + blocks), 256);
     if (!up.cpu) return false;
+    MotionFrame f = frame_;
+    f.jitter[2] = float(w); f.jitter[3] = float(h);
+    memcpy(up.cpu, &f, sizeof f);
     std::vector<D3D12_GPU_VIRTUAL_ADDRESS> constants(draws.size());
     const auto clip = XMLoadFloat4x4(&vp);
-    for (size_t i = 0, at = 0; i < draws.size(); ++i) {
+    for (size_t i = 0, at = 1; i < draws.size(); ++i) {
         const auto &d = draws[i];
         if (i && d.ring == draws[i - 1].ring && d.bias == draws[i - 1].bias) { constants[i] = constants[i - 1]; continue; }
         DrawConstants c{};
@@ -336,13 +369,15 @@ bool LookMotion::rings(const std::vector<MotionDraw> &draws, const XMFLOAT4X4 &v
     }
     auto *l = r_->list;
     r_->ensure_open();
-    r_->transition(rings_.res.Get(), rings_.state, D3D12_RESOURCE_STATE_RENDER_TARGET);
-    const D3D12_CPU_DESCRIPTOR_HANDLE target = r_->rtv_cpu.at(rings_.rtv);
+    for (Picture *p : {&rings_, &rings_depth_}) r_->transition(p->res.Get(), p->state, D3D12_RESOURCE_STATE_RENDER_TARGET);
+    const D3D12_CPU_DESCRIPTOR_HANDLE targets[2]{r_->rtv_cpu.at(rings_.rtv), r_->rtv_cpu.at(rings_depth_.rtv)};
+    const D3D12_CPU_DESCRIPTOR_HANDLE z = r_->dsv_cpu.at(rings_dsv_);
     const float none[4]{};
-    l->ClearRenderTargetView(target, none, 0, nullptr);
-    l->OMSetRenderTargets(1, &target, FALSE, nullptr);
+    for (const auto &t : targets) l->ClearRenderTargetView(t, none, 0, nullptr);
+    l->ClearDepthStencilView(z, D3D12_CLEAR_FLAG_DEPTH, 1.f, 0, 0, nullptr);
+    l->OMSetRenderTargets(2, targets, FALSE, &z);
     const D3D12_CPU_DESCRIPTOR_HANDLE table[5]{depth, r_->null_srv_2d, r_->null_srv_2d, r_->null_srv_2d, r_->null_srv_2d};
-    bind(frame_constants_, table, rings_.width, rings_.height);
+    bind(up.gpu, table, w, h);
     l->SetGraphicsRootDescriptorTable(3, no_texture_);
     l->SetGraphicsRootDescriptorTable(4, cut_samplers_[0]);
     l->SetPipelineState(rings_pso_.Get());
@@ -358,6 +393,11 @@ bool LookMotion::rings(const std::vector<MotionDraw> &draws, const XMFLOAT4X4 &v
         l->DrawIndexedInstanced(d.count, 1, d.first, 0, 0);
     }
     return true;
+}
+void LookMotion::release_rings() {
+    drop(rings_); drop(rings_depth_);
+    if (rings_z_) r_->release_later(rings_z_.Detach());
+    if (rings_dsv_ != UINT_MAX) { r_->dsv_cpu.release(rings_dsv_); rings_dsv_ = UINT_MAX; }
 }
 
 D3D12_CPU_DESCRIPTOR_HANDLE LookMotion::view(const MotionFrame &f, D3D12_CPU_DESCRIPTOR_HANDLE world) {

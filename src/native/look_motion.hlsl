@@ -84,12 +84,31 @@ Moved ps_replay(Replay v) {
     o.motion = (v.before.xy / v.before.w - v.now.xy / v.now.w) * float2(0.5, -0.5) * size.xy;
     return o;
 }
-// The rings' mask (other programs' outlines, actor_outlines.hpp): a body asked for, where it is the visible surface, its
-// outline's colour times its opacity, and the opacity. draw: the colour (0xRRGGBB, a whole number), bias, opacity.
-float4 ps_rings(Replay v) : SV_Target {
-    if (!shown(v)) discard;
+// The rings' mask (other programs' outlines, actor_outlines.hpp; LookMotion::rings): at the window's size (jitter.zw
+// here) and without the frame's camera shift, only the game's half pixel, so the rings stand still under DLSS and FSR.
+Replay vs_rings(float3 p : POSITION, float3 q : PREVIOUS, float4 colour : COLOR, float2 uv : TEXCOORD) {
+    Replay o;
+    o.uv = uv; o.alpha = colour.a;
+    o.now = mul(float4(p, 1), to_clip);
+    o.before = o.now;
+    o.pos = o.now;
+    o.pos.xy += float2(1, -1) / jitter.zw * o.now.w;
+    return o;
+}
+// A body asked for: its outline's colour times its opacity, and the opacity; its depth. Not where the world depth (the
+// world picture's pixel there, with the camera shift) holds something nearer than the body by more than a small share
+// of its distance: a wall, another character. draw: the colour (0xRRGGBB, a whole number), bias, opacity.
+struct Ringed { float4 colour : SV_Target0; float depth : SV_Target1; };
+Ringed ps_rings(Replay v) {
+    const float2 at = v.pos.xy * size.xy / jitter.zw + jitter.xy;
+    const float d = depth.Load(int3(clamp(int2(at), 0, int2(size.xy) - 1), 0));
+    const float w = v.now.w;
+    if (d < 1 && view_w(d + draw.y * view.w) < w - max(0.05, 0.02 * w)) discard;
     const uint c = uint(draw.x);
-    return float4(float3((c >> 16) & 255, (c >> 8) & 255, c & 255) / 255 * draw.z, draw.z);
+    Ringed o;
+    o.colour = float4(float3((c >> 16) & 255, (c >> 8) & 255, c & 255) / 255 * draw.z, draw.z);
+    o.depth = v.pos.z;
+    return o;
 }
 // Where last frame's picture showed the point this pixel shows, before any motion: the camera shifts differ.
 float2 still_at(float2 centre) { return centre + jitter.zw - jitter.xy; }

@@ -123,11 +123,16 @@ public:
     bool keep(ID3D12Resource *world, D3D12_RESOURCE_STATES &state, DXGI_FORMAT srv_format, const float (&jitter)[2]);
     // The kind picture (each pixel's MotionKind over 255, the world picture's real size) made readable. False: there is none.
     bool kind_picture(D3D12_CPU_DESCRIPTOR_HANDLE &out) { if (!kind_.res) return false; read(kind_); out = srv(kind_); return true; }
-    // Other programs' outlines (actor_outlines.hpp): the bodies asked for, where each is the visible surface, into the
-    // rings' mask at the world picture's size (premultiplied: the outline's colour times its opacity, and the opacity; 0
-    // elsewhere). After replay(), in the same frame. False: no mask this frame.
-    bool rings(const std::vector<MotionDraw> &draws, const DirectX::XMFLOAT4X4 &vp, D3D12_CPU_DESCRIPTOR_HANDLE depth);
-    bool rings_picture(D3D12_CPU_DESCRIPTOR_HANDLE &out) { if (!rings_.res) return false; read(rings_); out = srv(rings_); return true; }
+    // Other programs' outlines (actor_outlines.hpp): the bodies asked for, where nothing nearer stands in front of them
+    // (the world depth), into the rings' mask at the window's size and without the frame's camera shift, so the rings
+    // stand still under DLSS and FSR: the outline's colour times its opacity, and the opacity (0 elsewhere), and the
+    // body's depth. After replay(), in the same frame. False: no mask this frame.
+    bool rings(const std::vector<MotionDraw> &draws, const DirectX::XMFLOAT4X4 &vp, D3D12_CPU_DESCRIPTOR_HANDLE depth,
+               UINT window_width, UINT window_height);
+    bool rings_pictures(D3D12_CPU_DESCRIPTOR_HANDLE &mask, D3D12_CPU_DESCRIPTOR_HANDLE &depth, UINT w, UINT h) {
+        if (!rings_.res || !rings_depth_.res || rings_.width != w || rings_.height != h) return false;
+        read(rings_); read(rings_depth_); mask = srv(rings_); depth = srv(rings_depth_); return true;
+    }
     // The motion picture (each pixel's place last frame minus now, in its pixels, y down) made readable, the same way.
     bool motion_picture(D3D12_CPU_DESCRIPTOR_HANDLE &out) { if (!motion_.res) return false; read(motion_); out = srv(motion_); return true; }
     bool kept() const { return kept_; }
@@ -148,6 +153,7 @@ private:
         bool shared = false;   // the look helper's (size's in place), not made here
     };
     bool make(Picture &p, UINT w, UINT h, DXGI_FORMAT format, DXGI_FORMAT srv_format, bool target);
+    void release_rings();
     bool take(Picture &p, ID3D12Resource *res, UINT w, UINT h, DXGI_FORMAT format);
     void drop(Picture &p);
     void read(Picture &p);
@@ -157,7 +163,10 @@ private:
     Renderer *r_ = nullptr;
     Microsoft::WRL::ComPtr<ID3D12RootSignature> root_, stats_root_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> camera_pso_, replay_pso_, view_pso_, stats_pso_, rings_pso_;
-    Picture motion_, kind_, depth_, view_, kept_picture_, rings_;
+    Picture motion_, kind_, depth_, view_, kept_picture_, rings_, rings_depth_;
+    Microsoft::WRL::ComPtr<ID3D12Resource> rings_z_;   // the rings' depth test (the nearest outlined body), and its view
+    UINT rings_dsv_ = UINT_MAX;
+    MotionFrame frame_{};   // this frame's, as prepare() uploaded it
     bool kept_ = false;
     float kept_jitter_[2]{};
     D3D12_GPU_VIRTUAL_ADDRESS frame_constants_ = 0;

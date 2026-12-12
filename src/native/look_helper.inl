@@ -2855,7 +2855,7 @@ void framegen_present(Image *bb, VrProducer *producer) {
             D3D12_CPU_DESCRIPTOR_HANDLE body_view{};
             const D3D12_CPU_DESCRIPTOR_HANDLE *body=body_layer_view(body_view);   // (an Invisible body stays where it was)
             LookPasses::Ring ring{};
-            const bool ringed=ring_inputs(ring);   // (the real frame's: ring_inputs)
+            const bool ringed=ring_inputs(ring,w,h);   // (the real frame's: ring_inputs)
             look_passes_.window(made.rtv_handle(this,0),w,h,r_.srv_cpu.at(between_srv[i]),helper_result_[0],helper_result_[1],
                 layer ? &names : nullptr,look_used_.resize!=0,nullptr,look_used_.sharpen,layers ? over : nullptr,moving ? &moved : nullptr,
                 outlined ? &outline : nullptr,body,hdr ? &worlds[i] : nullptr,look::between_pq(helper_traced_key_) ? look::between_pq_white/10000.f : 0.f,

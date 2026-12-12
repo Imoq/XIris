@@ -43,6 +43,7 @@ Texture2D<float> ink_before : register(t8);    // the steady pass: the steadied 
 Texture2D<float4> body_layer : register(t9);   // the window pass: an Invisible body, premultiplied (frosted)
 Texture2D<float4> rows : register(t10);        // the window pass, sharp 2: the world's rows weighed across (ps_across)
 Texture2D<float4> ring_mask : register(t11);   // the window pass: other programs' outlined bodies (look_motion.hlsl ps_rings)
+Texture2D<float> ring_depth : register(t12);   // and their depth (both the window's size)
 SamplerState lin : register(s0);
 )" XI12_HLSL_WHOLE_PICTURE R"(// Catmull-Rom (B = 0, C = 0.5): sharp, interpolating, the usual "sharp" resize kernel.
 float cr(float x) { x = abs(x); return x < 1 ? (1.5 * x - 2.5) * x * x + 1 : x < 2 ? ((-0.5 * x + 2.5) * x - 4) * x + 2 : 0; }
@@ -294,21 +295,22 @@ float ps_steady(float4 pos : SV_Position) : SV_Target {
 )" R"(   // (another literal: the compiler's limit for one)
 // Other programs' outlines (actor_outlines.hpp), as their own drawing makes them on the game's renderer: the outlined body
 // copied ring_pixels away in ring_samples directions, kept off the body itself and off anything nearer than the body (a
-// wall in front); premultiplied. The mask and the depth are the world picture's (depth_size), drawn with the camera shift.
+// wall in front); premultiplied. The mask is the window's; the world depth the world picture's (depth_size), drawn with
+// the camera shift. (The slack: a body's depth bias, up to 31 steps of a 24-bit depth.)
 float4 ring_at(float2 pos) {
-    const float2 to_mask = depth_size / dst_size;
-    const int2 last = int2(depth_size) - 1;
-    const float4 here = ring_mask.SampleLevel(lin, (pos * to_mask + ring_jitter) / depth_size, 0);
-    const float d = world_depth.Load(int3(clamp(int2(pos * to_mask + ring_jitter), 0, last), 0));
+    const int2 last = int2(dst_size) - 1;
+    if (ring_mask.Load(int3(pos, 0)).a > 0) return 0;
+    const float d = world_depth.Load(int3(clamp(int2(pos * depth_size / dst_size + ring_jitter), 0, int2(depth_size) - 1), 0));
     float4 best = 0;
     const uint n = uint(ring_samples);
     [loop] for (uint i = 0; i < n; ++i) {
         const float a = 6.2831853 * i / n;
-        const float2 from = (pos - ring_pixels * float2(cos(a), sin(a))) * to_mask + ring_jitter;
-        const float4 m = ring_mask.SampleLevel(lin, from / depth_size, 0);
-        if (m.a > best.a && d >= world_depth.Load(int3(clamp(int2(from), 0, last), 0)) - 1e-6) best = m;
+        const int2 from = int2(floor(pos - ring_pixels * float2(cos(a), sin(a))));
+        if (any(from < 0) || any(from > last)) continue;
+        const float4 m = ring_mask.Load(int3(from, 0));
+        if (m.a > best.a && d >= ring_depth.Load(int3(from, 0)) - 4e-6) best = m;
     }
-    return best.a > 0 ? best * saturate(1 - here.a / best.a) : 0;
+    return best;
 }
 // world: an HDR world's light (the helper's float result, above white kept), taken through the same multiplies as the
 // picture up to the game's interface (none in it: the screen pass shows it where the finished frame is that light as the
@@ -502,7 +504,7 @@ void cs_fill(uint3 id : SV_DispatchThreadID) {
 
 bool LookPasses::init(Renderer &r) {
     r_ = &r;
-    D3D12_DESCRIPTOR_RANGE range{D3D12_DESCRIPTOR_RANGE_TYPE_SRV, 12, 0, 0, 0};
+    D3D12_DESCRIPTOR_RANGE range{D3D12_DESCRIPTOR_RANGE_TYPE_SRV, 13, 0, 0, 0};
     D3D12_DESCRIPTOR_RANGE sampler{D3D12_DESCRIPTOR_RANGE_TYPE_SAMPLER, 1, 0, 0, 0};
     D3D12_ROOT_PARAMETER params[4]{};
     params[0].ParameterType = D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS;
@@ -628,12 +630,13 @@ void LookPasses::bind(UINT width, UINT height, D3D12_CPU_DESCRIPTOR_HANDLE first
     l->SetGraphicsRootSignature(root_.Get());
     l->SetGraphicsRoot32BitConstants(0, kConstants, constants, 0);
     l->SetGraphicsRootConstantBufferView(3, names.gpu);
-    const D3D12_CPU_DESCRIPTOR_HANDLE table[12]{first, second, more ? more[0] : r_->null_srv_2d, more ? more[1] : r_->null_srv_2d,
+    const D3D12_CPU_DESCRIPTOR_HANDLE table[13]{first, second, more ? more[0] : r_->null_srv_2d, more ? more[1] : r_->null_srv_2d,
                                                depth ? *depth : r_->null_srv_2d, kind ? *kind : r_->null_srv_2d,
                                                motion ? *motion : r_->null_srv_2d, ink ? *ink : r_->null_srv_2d,
                                                before ? *before : r_->null_srv_2d, body ? *body : r_->null_srv_2d,
-                                               across ? *across : r_->null_srv_2d, rings ? *rings : r_->null_srv_2d};
-    l->SetGraphicsRootDescriptorTable(1, r_->gpu_srv_table(table, 12));
+                                               across ? *across : r_->null_srv_2d, rings ? rings[0] : r_->null_srv_2d,
+                                               rings ? rings[1] : r_->null_srv_2d};
+    l->SetGraphicsRootDescriptorTable(1, r_->gpu_srv_table(table, 13));
     D3D12_SAMPLER_DESC sd{};
     sd.Filter = D3D12_FILTER_MIN_MAG_MIP_LINEAR;
     sd.AddressU = sd.AddressV = sd.AddressW = D3D12_TEXTURE_ADDRESS_MODE_CLAMP;
@@ -718,9 +721,10 @@ void LookPasses::window(D3D12_CPU_DESCRIPTOR_HANDLE target, UINT width, UINT hei
     if (hdr) r_->transition(hdr->res.Get(), hdr->state, D3D12_RESOURCE_STATE_RENDER_TARGET);
     const D3D12_CPU_DESCRIPTOR_HANDLE targets[2]{target, hdr ? r_->rtv_cpu.at(hdr->view) : target};
     r_->list->OMSetRenderTargets(hdr ? 2 : 1, targets, FALSE, nullptr);
+    const D3D12_CPU_DESCRIPTOR_HANDLE rings[2]{ring ? ring->mask : D3D12_CPU_DESCRIPTOR_HANDLE{}, ring ? ring->body : D3D12_CPU_DESCRIPTOR_HANDLE{}};
     bind(width, height, world, names ? *names : r_->null_srv_2d, c, layers, move ? moved : nullptr,
          outline ? &outline->depth : ring ? &ring->depth : nullptr, outline && outline->has_kind ? &outline->kind : nullptr, nullptr,
-         ink.ptr ? &ink : nullptr, nullptr, body, across.ptr ? &across : nullptr, ring ? &ring->mask : nullptr);
+         ink.ptr ? &ink : nullptr, nullptr, body, across.ptr ? &across : nullptr, ring ? rings : nullptr);
     const bool same = width == world_width && height == world_height && !pq && !outline && !body && !ring && same_pso_;
     r_->list->SetPipelineState(hdr ? window_hdr_pso_.Get() : same ? same_pso_.Get() : window_pso_.Get());
     r_->list->DrawInstanced(3, 1, 0, 0);
