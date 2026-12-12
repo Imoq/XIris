@@ -1236,7 +1236,7 @@ void look_lamps_frame(bool own) {
                 // The small still pieces of the scene, each as its box in the world, and a lamp's light placed by them (see FlameLamp).
                 struct SmallPiece { DirectX::XMFLOAT3 lo,hi; };
                 static thread_local std::vector<SmallPiece> boxes;   // (`small` is a macro of windows.h)
-                struct NamedPiece { DirectX::XMFLOAT3 lo,hi; const char *name; };
+                struct NamedPiece { DirectX::XMFLOAT3 lo,hi; const char *name[3]; };
                 static thread_local std::vector<NamedPiece> pieces;   // (every still piece: a lamp's holder, see FlameLamp)
                 constexpr float kSmall=3.2f,kAtFace=0.3f,kOnFace=0.1f,kMiddleNear=1.f,kPlacedAnew=0.05f;
                 const auto place=[&](FlameLamp &l,const DirectX::XMFLOAT3 &own) {
@@ -1292,7 +1292,11 @@ void look_lamps_frame(bool own) {
                             p.hi={(std::max)(p.hi.x,w.x),(std::max)(p.hi.y,w.y),(std::max)(p.hi.z,w.z)};
                         }
                         if ((std::max)(p.hi.x-p.lo.x,(std::max)(p.hi.y-p.lo.y,p.hi.z-p.lo.z))<=kSmall) boxes.push_back(p);   // (also not one that is no number)
-                        pieces.push_back({p.lo,p.hi,a->name});
+                        // (by each of its detail levels' names: the zone's file names one, the game's farthest level may be
+                        // another, Ranguemont's gate lamps' gate_f1_plt_m and _l)
+                        NamedPiece named{p.lo,p.hi,{}};
+                        for (unsigned k=0;k<3;++k) named.name[k]=o->lods[k] ? o->lods[k]->name : nullptr;
+                        pieces.push_back(named);
                     }
                     // Each lamp's kind, by the smallest piece whose box holds its first flame (by volume, each side at least
                     // 0.05 units: as the census measured them), and the light that kind gives.
@@ -1311,8 +1315,16 @@ void look_lamps_frame(bool own) {
                         l.holder=nullptr; l.table_reach=l.table_power=0;
                         if (!best) { ++unknown["(none)"]; continue; }
                         const float side=(std::max)(best->hi.x-best->lo.x,(std::max)(best->hi.y-best->lo.y,best->hi.z-best->lo.z));
-                        if ((l.holder=lamp_kind_of(best->name,side))) { lamp_of_kind(*l.holder,l.table_reach,l.table_power); ++with_kind; }
-                        else { char n[40]; snprintf(n,sizeof n,"%.16s",best->name); for (char *e=n+strlen(n);e>n && e[-1]==' ';) *--e=0; snprintf(n+strlen(n),8," %.1f",side); ++unknown[n]; }
+                        for (const char *name:best->name) if (name && !l.holder) l.holder=lamp_kind_of(name,side);
+                        if (l.holder) { lamp_of_kind(*l.holder,l.table_reach,l.table_power); ++with_kind; }
+                        else {   // (its detail levels' names, each once, and its largest side)
+                            std::string n;
+                            for (const char *name:best->name) if (name) {
+                                std::string one(name,strnlen(name,16)); one.erase(one.find_last_not_of(' ')+1);
+                                if (n.find(one)==std::string::npos) n+=(n.empty() ? "" : "/")+one;
+                            }
+                            char side_text[16]; snprintf(side_text,sizeof side_text," %.1f",side); ++unknown[n+side_text];
+                        }
                     }
                     std::vector<std::pair<uint32_t,std::string>> most;
                     for (const auto &[n,c]:unknown) most.push_back({c,n});
