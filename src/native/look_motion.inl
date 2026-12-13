@@ -26,6 +26,11 @@ uint64_t motion_stats_unmeasured_=0, motion_stats_fresh_=0, motion_stats_bodies_
 double motion_stats_steps_[3]{}, motion_stats_moving_=0;   // and the moving zone's largest travel in a frame
 bool motion_stats_open_=false;
 MotionStats motion_stats_{};
+// The look helper's finished picture, measured in the same frames (make_window_image): after the light, DLSS, FSR and
+// path tracing's smoothing, so its ghosting and flicker count. This frame's constants, for it.
+MotionStats motion_stats_finished_{};
+uint64_t motion_stats_frame_=UINT64_MAX, motion_stats_finished_unmeasured_=0;
+MotionFrame motion_stats_constants_{};
 
 bool motion_on() const { return look_used_.look && look_used_.motion; }
 MotionSink *motion_sink_now() { return motion_recording_ ? &motion_sink_ : nullptr; }
@@ -170,6 +175,7 @@ void motion_frame() {
     for (unsigned k=0;k<MotionKinds;++k) motion_replayed_[k]+=replayed[k];
     const bool priming=motion_stats_left_ && !motion_stats_primed_ && !motion_.kept() && !fresh;   // nothing to compare with yet
     motion_stats_primed_=motion_stats_primed_ || priming;
+    if (motion_stats_left_) { motion_stats_frame_=r_.frame; motion_stats_constants_=f; }
     if (motion_stats_left_ && !priming) {
         --motion_stats_left_;
         if (fresh || !motion_.kept() || !motion_.measure(f,world)) ++motion_stats_unmeasured_;
@@ -205,24 +211,47 @@ void motion_stats_request(uint32_t frames) {
         return;
     }
     motion_.drop_measures(); motion_stats_primed_=false;
+    motion_.forget_finished(); motion_stats_finished_={}; motion_stats_finished_unmeasured_=0;
     motion_stats_={}; motion_stats_left_=frames; motion_stats_open_=true; motion_stats_unmeasured_=motion_stats_fresh_=0;
     memset(motion_stats_bodies_,0,sizeof motion_stats_bodies_); memset(motion_stats_replayed_,0,sizeof motion_stats_replayed_);
     memset(motion_stats_steps_,0,sizeof motion_stats_steps_); motion_stats_moving_=0;
     log("native: motion stats: measuring the next %u frames",frames);
 }
+// In make_window_image, a frame the statistics run took: the helper's finished picture (readable) against the last one kept.
+void motion_finished_measure(ID3D12Resource *picture,D3D12_RESOURCE_STATES &state,D3D12_CPU_DESCRIPTOR_HANDLE srv,UINT w,UINT h) {
+    if (motion_stats_frame_!=r_.frame) return;
+    r_.ensure_open();
+    r_.transition(picture,state,D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE|D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+    MotionFrame f=motion_stats_constants_;
+    f.finished[0]=float(w); f.finished[1]=float(h); f.finished[2]=float(w)/f.size[0]; f.finished[3]=float(h)/f.size[1];
+    if (!motion_stats_primed_ || !motion_.measure_finished(f,srv)) ++motion_stats_finished_unmeasured_;
+    motion_.keep_finished(picture,state);
+}
 void motion_stats_report() {
-    const auto &t=motion_stats_;
+    motion_stats_report_of(motion_stats_,"");
+    if (motion_stats_finished_.frames || motion_stats_finished_unmeasured_)
+        log("native: motion stats (finished picture): %llu frames measured, %llu not (the helper's picture after the light,"
+            " DLSS, FSR and path tracing's smoothing, at its size; the same measures):",static_cast<unsigned long long>(motion_stats_finished_.frames),
+            static_cast<unsigned long long>(motion_stats_finished_unmeasured_));
+    if (motion_stats_finished_.frames) motion_stats_report_of(motion_stats_finished_," (finished picture)");
+    else log("native: motion stats (finished picture): none: %s",motion_stats_finished_unmeasured_ ? "no picture kept to compare with"
+             : "no finished picture from the look helper in these frames (the game's own look, or the helper off)");
+    motion_stats_tail();
+}
+// One statistics run's lines: the overall one (world picture only), then one per kind and class. `tag` after "motion stats".
+void motion_stats_report_of(const MotionStats &t,const char *tag) {
+    const bool world=!*tag;
     static const char *names[MotionKinds]{"camera only","characters","moving scenery","wind"};
     static const char *classes[MotionStats::classes]{"no own motion","own motion under 0.25 pixels","own motion 0.25 to 0.5 pixels",
         "own motion 0.5 to 1 pixel","own motion 1 pixel or more"};
     const double frames=t.frames ? double(t.frames) : 1;
-    log("native: motion stats: %llu frames measured, %llu not (%llu starting fresh); largest colour channel difference to last"
+    if (world) log("native: motion stats: %llu frames measured, %llu not (%llu starting fresh); largest colour channel difference to last"
         " frame's picture, in 8-bit steps, average (99th percentile, root mean square), at the place our motion / the camera's"
         " motion alone / no motion / our motion with its own part reversed says each pixel came from:",static_cast<unsigned long long>(t.frames),
         static_cast<unsigned long long>(motion_stats_unmeasured_),static_cast<unsigned long long>(motion_stats_fresh_));
     if (t.skipped)   // only with the camera shift on: its edge has no history in last frame's picture
-        log("native: motion stats: left out: %.0f pixels a frame whose place in last frame's picture was outside it (the camera shift's edge)",
-            4.0*double(t.skipped)/frames);
+        log("native: motion stats%s: left out: %.0f pixels a frame whose place in last frame's picture was outside it (the camera shift's edge)",
+            tag,4.0*double(t.skipped)/frames);
     // One line per kind (all its pixels), then for what moves on its own one line per class of its own motion.
     const auto line=[&](unsigned k,int from,int to,const char *label) {
         uint64_t pixels=0,sums[MotionStats::measures]{},bins[MotionStats::measures][MotionStats::bins]{};
@@ -235,7 +264,7 @@ void motion_stats_report() {
         }
         if (!pixels) return;
         const uint64_t all=[&]{ uint64_t a=0; for (int c=0;c<int(MotionStats::classes);++c) a+=t.pixels[k][c]; return a; }();
-        char text[700]; int at=snprintf(text,sizeof text,"native: motion stats: %s%s%s: %.0f pixels a frame (%.0f %%):",names[k],label?", ":"",label?label:"",
+        char text[700]; int at=snprintf(text,sizeof text,"native: motion stats%s: %s%s%s: %.0f pixels a frame (%.0f %%):",tag,names[k],label?", ":"",label?label:"",
             4.0*pixels/frames,100.0*pixels/(all ? all : 1));
         for (unsigned m=0;m<MotionStats::measures && at<int(sizeof text)-60;++m) {
             uint64_t seen=0; unsigned p99=MotionStats::bin_top(MotionStats::bins-1); double squares=0;
@@ -251,6 +280,10 @@ void motion_stats_report() {
         line(k,0,MotionStats::classes,nullptr);
         if (k) for (unsigned c=0;c<MotionStats::classes;++c) line(k,c,c+1,classes[c]);
     }
+}
+// The run's last line: what was drawn again, and the camera's steps (the report's end: tools wait for it).
+void motion_stats_tail() {
+    const auto &t=motion_stats_;
     const double all=double(t.frames+motion_stats_unmeasured_ ? t.frames+motion_stats_unmeasured_ : 1);
     log("native: motion stats: a frame on average: surfaces drawn again %.1f characters, %.1f moving scenery, %.1f wind; bodies %.1f shown,"
         " %.1f moved, %.1f not shown the frame before, %.1f skinned on the CPU (camera only); the camera's largest step in a frame:"
@@ -269,7 +302,7 @@ void motion_frame_end(const LookOptions &want) {
         motion_stats_left_=0;
     }
     if (motion_stats_open_) {
-        motion_.collect(motion_stats_);
+        motion_.collect(motion_stats_,motion_stats_finished_);
         if (!motion_stats_left_ && !motion_.measuring()) { motion_stats_open_=false; motion_stats_report(); }
     }
     motion_sink_.draws.clear();
