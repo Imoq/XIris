@@ -80,6 +80,9 @@ struct MotionFrame {
     // the camera shift this frame's world draws took (xy) and the one the kept previous picture took (zw), in
     // real pixels of the world picture, x right, y down. The motion itself stays unshifted (DLSS's convention).
     float jitter[4];
+    // The finished picture's measure (measure with `finished`): its width and height, and those over the world picture's;
+    // zero for every other pass.
+    float finished[4];
 };
 static_assert(sizeof(MotionFrame) <= 256, "the frame constants share one 256-byte block with nothing else");
 
@@ -140,7 +143,13 @@ public:
     void forget_kept() { kept_ = false; }
     // One frame of statistics (read back without waiting); collect adds what the GPU has finished.
     bool measure(const MotionFrame &f, D3D12_CPU_DESCRIPTOR_HANDLE world);   // false: nothing measured this frame
-    void collect(MotionStats &totals);
+    // The same for the look helper's finished picture (f.finished set: its size), against the one keep_finished kept last.
+    bool measure_finished(const MotionFrame &f, D3D12_CPU_DESCRIPTOR_HANDLE picture);
+    // The finished picture kept for the next frame's measure (false: none kept).
+    bool keep_finished(ID3D12Resource *picture, D3D12_RESOURCE_STATES &state);
+    bool finished_kept() const { return finished_kept_; }
+    void forget_finished() { finished_kept_ = false; }
+    void collect(MotionStats &totals, MotionStats &finished);
     size_t measuring() const { return pending_.size(); }
     // A new run: earlier read-backs still in flight are kept for reuse (their copies finish before any later one).
     void drop_measures() { for (auto &p : pending_) spare_readbacks_.push_back(std::move(p.readback)); pending_.clear(); }
@@ -163,11 +172,11 @@ private:
     Renderer *r_ = nullptr;
     Microsoft::WRL::ComPtr<ID3D12RootSignature> root_, stats_root_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> camera_pso_, replay_pso_, view_pso_, stats_pso_, rings_pso_;
-    Picture motion_, kind_, depth_, view_, kept_picture_, rings_, rings_depth_;
+    Picture motion_, kind_, depth_, view_, kept_picture_, kept_finished_, rings_, rings_depth_;
     Microsoft::WRL::ComPtr<ID3D12Resource> rings_z_;   // the rings' depth test (the nearest outlined body), and its view
     UINT rings_dsv_ = UINT_MAX;
     MotionFrame frame_{};   // this frame's, as prepare() uploaded it
-    bool kept_ = false;
+    bool kept_ = false, finished_kept_ = false;
     float kept_jitter_[2]{};
     D3D12_GPU_VIRTUAL_ADDRESS frame_constants_ = 0;
     std::vector<D3D12_GPU_VIRTUAL_ADDRESS> draw_constants_;   // per replayed draw (repeated when the matrices repeat)
@@ -176,7 +185,8 @@ private:
     D3D12_VERTEX_BUFFER_VIEW no_attributes_{};   // zeros, for surfaces without an attribute stream (bodies)
     Microsoft::WRL::ComPtr<ID3D12Resource> totals_;
     D3D12_RESOURCE_STATES totals_state_ = D3D12_RESOURCE_STATE_COMMON;
-    struct Pending { Microsoft::WRL::ComPtr<ID3D12Resource> readback; uint64_t fence; };
+    struct Pending { Microsoft::WRL::ComPtr<ID3D12Resource> readback; uint64_t fence; bool finished = false; };
+    bool measure_into(const MotionFrame &f, D3D12_CPU_DESCRIPTOR_HANDLE world, Picture &previous, UINT w, UINT h, bool finished);
     std::vector<Pending> pending_;
     std::vector<Microsoft::WRL::ComPtr<ID3D12Resource>> spare_readbacks_;
 };

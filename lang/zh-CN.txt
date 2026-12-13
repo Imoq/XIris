@@ -420,7 +420,7 @@ The scenery and characters reflect what is around them. 0%: matte, as the game d
 Surface Roughness=表面粗糙度
 How blurred reflections are: 5% a mirror, 100% matte.=控制反射清晰度：5% 接近镜面，100% 完全哑光。
 Reflections by Surface=按材质区分反射
-Each surface reflects by its material: stone, metal, ice and ceramic the most (metal in its own color), wood and snow less, leaves a soft sheen, sand, soil, cloth and paper hardly; surfaces without a known material not at all. Floors take the full strength, walls a quarter. Off: every surface alike.=按材质反射：石、金属、冰、陶瓷最强（金属以自身颜色反射），木材和雪稍弱，树叶有柔和光泽，沙、土、布、纸几乎不反射；材质未知的表面不反射。地面全强度，墙面 1/4。关闭则所有表面一视同仁。
+Each surface reflects by its material: stone, metal, ice and ceramic the most (metal in its own color), wood and snow less, leaves a soft sheen, sand, soil, cloth and paper hardly; surfaces without a known material not at all. Metal, ice, ceramic and polished palace floors stay sharp at any Surface Roughness. Floors take the full strength, walls a quarter. Off: every surface alike.=按材质反射：石、金属、冰、陶瓷最强（金属以自身颜色反射），木材和雪稍弱，树叶有柔和光泽，沙、土、布、纸几乎不反射；材质未知的表面不反射。金属、冰、陶瓷和抛光的宫殿地板无论表面粗糙度如何都保持清晰。地面全强度，墙面 1/4。关闭则所有表面一视同仁。
 Water Reflections=水面实时反射
 Water reflects the sky, the shore and buildings, more the flatter you look across it. Not on all water yet: Water (Trial), on the Experimental tab, reaches more of it. With Ray Tracing it needs Global Illumination and Ray-Traced Lamps (Light tab).=水面反射天空、岸边与建筑，掠射角度下更明显。尚未覆盖所有水面：实验功能标签页的“水面（试验）”可覆盖更多水域。光线追踪下需要全局光照 (GI) 和光追灯具（光线标签页）。
 Detailed Characters in Reflections=反射中显示精细角色

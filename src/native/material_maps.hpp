@@ -34,6 +34,12 @@ struct MaterialIndex {
     bool find(uint64_t content_key, uint64_t &map_key) const;
     bool find_surface(uint64_t identity, const char (&model)[17], uint64_t &kind) const;
 };
+// pack.ini beside index.bin (optional): `key = value` lines; lines starting with `;` or `#`, and unknown keys, ignored.
+// `roughness = none`: the pack's roughness channel is only filler (Texture Foundry writes a flat 0.42 there for XIris
+// 1.0.14 and older), so its textures keep our own finish, as at Material Maps 0 % (the finish grid, the label, the
+// Surface Roughness dial), and take the pack's normals alone. False for that line; true without one, or with any other
+// value: the pack's roughness wins, as before.
+bool material_pack_roughness(const std::vector<uint8_t> &ini);
 // Built-in scenery finish, resolved once when the texture is identified. Zero uses the renderer's surface guess.
 struct MaterialLabel { uint8_t kind = 0, roughness = 0; };
 MaterialLabel material_label(uint64_t identity, const char (&model)[17]);
@@ -101,6 +107,7 @@ class MaterialMaps {
     // without a pack is not looked at again.
     void open(Renderer &r, const std::wstring &dir);
     bool ready() const { return !index_.content.empty(); }
+    bool roughness() const { return roughness_; }   // false: its pack.ini says it has none (material_pack_roughness)
     // What the panel shows: the pack's state, and the textures drawn with maps so far.
     std::string state() const;
     // At the start of a colour pass, where a submission is safe: the maps the reader has read are put on the GPU, as far
@@ -126,7 +133,7 @@ class MaterialMaps {
     void drop(Renderer &r, Map &m);
     MaterialIndex index_, names_;
     std::wstring dir_;
-    bool tried_ = false;
+    bool tried_ = false, roughness_ = true;
     std::unordered_map<uint64_t, Map> maps_;
     MaterialReader reader_;
     std::unordered_set<uint64_t> asked_, bad_;   // maps asked of the reader and not back yet; maps that could not be had

@@ -420,7 +420,7 @@ The scenery and characters reflect what is around them. 0%: matte, as the game d
 Surface Roughness=表面の粗さ
 How blurred reflections are: 5% a mirror, 100% matte.=反射のにじみ具合。5% で鏡面、100% で完全マット。
 Reflections by Surface=表面ごとの反射調整
-Each surface reflects by its material: stone, metal, ice and ceramic the most (metal in its own color), wood and snow less, leaves a soft sheen, sand, soil, cloth and paper hardly; surfaces without a known material not at all. Floors take the full strength, walls a quarter. Off: every surface alike.=素材ごとに反射します：石・金属・氷・陶器が最も強く（金属は自身の色で反射）、木と雪はやや弱く、葉はやわらかな光沢、砂・土・布・紙はごくわずか。素材が不明な表面は反射しません。床は全強度、壁は 1/4。オフ：すべての表面が同じ。
+Each surface reflects by its material: stone, metal, ice and ceramic the most (metal in its own color), wood and snow less, leaves a soft sheen, sand, soil, cloth and paper hardly; surfaces without a known material not at all. Metal, ice, ceramic and polished palace floors stay sharp at any Surface Roughness. Floors take the full strength, walls a quarter. Off: every surface alike.=素材ごとに反射します：石・金属・氷・陶器が最も強く（金属は自身の色で反射）、木と雪はやや弱く、葉はやわらかな光沢、砂・土・布・紙はごくわずか。素材が不明な表面は反射しません。金属・氷・陶器と磨かれた宮殿の床は表面の粗さに関わらずくっきり映ります。床は全強度、壁は 1/4。オフ：すべての表面が同じ。
 Water Reflections=水面反射
 Water reflects the sky, the shore and buildings, more the flatter you look across it. Not on all water yet: Water (Trial), on the Experimental tab, reaches more of it. With Ray Tracing it needs Global Illumination and Ray-Traced Lamps (Light tab).=水面に空や建物が映り込みます。まだすべての水には対応していません。試験機能タブの「水面（試験）」でより多くの水に広がります。レイトレーシングでは大域照明 (GI) とレイトレースランプ（ライトタブ）が必要です。
 Detailed Characters in Reflections=反射内の詳細キャラクター

@@ -265,7 +265,8 @@ struct LookOptions {
     // Material maps (material_maps.hpp, Vana Client-compatible material pack read from `native.material_pack`): with our own light,
     // our scenery's textures take the pack's relief in the sun and moon, and its bent normal goes to path tracing's lamps,
     // bounces, mirrors and grain remover; with surface shine, each texel's roughness makes its mirror sharper or blurrier,
-    // stronger or weaker. Their tilt: 0 none (the start), 1 as the pack made it, to 3.
+    // stronger or weaker. Their tilt: 0 none (the start), 1 as the pack made it, to 1.25 (3 before December 2026: more
+    // only overdid the look; a saved value above comes in at 1.25).
     float material_maps = 0.f;
     // ... and their check (not remembered by the add-on): green over our scenery where its texture has maps, red where the
     // pack has none for it; the textures are looked up with the dial at 0 too.
@@ -387,7 +388,8 @@ constexpr float look_dlss5_top = 8.f, look_dlss5_tone_top = 3.f, look_dlss5_deta
 // number, 0 off and anything else on), a number its range (typed and in the ini) and its digits in the values. The values,
 // operator==, look_read_ini, look_apply_command and the panels' commands walk it. A setting with code of its own says so:
 // `own`, its typed command is look_apply_command's own (a choice of words, a top of its own, a side effect), the panels
-// still send it as the line says; no command or ini key, its own code reads it there (or it has none); a key alone,
+// still send it as the line says; `capped`, a number above its top comes in at the top, never refused (a top lowered
+// after looks were saved with more); no command or ini key, its own code reads it there (or it has none); a key alone,
 // worked out for the values. Not here: the order the panels send them in and the rows they show (panel_rows.cpp), the
 // start values (look_start), the presets, and the words in the log (look_describe).
 struct LookSetting {
@@ -397,8 +399,9 @@ struct LookSetting {
     const char *off = nullptr, *on = nullptr;
     float lo = 0, hi = 0;
     int digits = 3;
-    bool whole_ini = false, own_command = false;
+    bool whole_ini = false, own_command = false, cap_above = false;
     constexpr LookSetting whole() const { LookSetting s = *this; s.whole_ini = true; return s; }
+    constexpr LookSetting capped() const { LookSetting s = *this; s.cap_above = true; return s; }
     constexpr LookSetting own() const { LookSetting s = *this; s.own_command = true; return s; }
 };
 constexpr LookSetting look_switch(const char *key, const char *command, const char *ini, uint32_t LookOptions::*u,
@@ -534,7 +537,7 @@ inline constexpr LookSetting kLookSettings[] = {
     look_number("pet_light", "lamps pets", "native.rt_pet_light", &LookOptions::pet_light, 0, 3),
     look_number("item_light", "lamps items", "native.rt_item_light", &LookOptions::item_light, 0, 3),
     look_number("craft_light", "lamps crafting", "native.rt_craft_light", &LookOptions::craft_light, 0, 3),
-    look_number("material_maps", "traced maps", "native.material_maps", &LookOptions::material_maps, 0, 3),
+    look_number("material_maps", "traced maps", "native.material_maps", &LookOptions::material_maps, 0, 1.25f).capped(),
     look_switch("material_check", "traced mapscheck", nullptr, &LookOptions::material_check),
     look_choice("fps_limit", &LookOptions::fps_limit),   // off, screen or 20 to 1000 (and native.max_fps)
     look_choice("fps_background", &LookOptions::fps_background),   // "fps background off|5 to 1000"

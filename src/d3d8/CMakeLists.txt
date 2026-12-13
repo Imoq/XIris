@@ -230,6 +230,9 @@ if(XI12_SCENE_DEBUG)
   #: the logs' size limit (past 10 MB, the newest 8 MB kept in the same file), offline.
   add_executable(log-trim-tests ../../tests/log-trim-test.cpp)
   target_include_directories(log-trim-tests PRIVATE ../front)
+  #: the game's thread in single x87 precision unless D3DCREATE_FPU_PRESERVE, as Windows' d3d8 (issue 245), offline.
+  add_executable(game-fpu-tests ../../tests/game-fpu-test.cpp)
+  target_include_directories(game-fpu-tests PRIVATE ../native)
   #: the headset program's view read mid-write: the last view kept up to 100 ms, then none (flat), offline.
   add_executable(vr-host-read-tests ../../tests/vr-host-read-test.cpp)
   target_include_directories(vr-host-read-tests PRIVATE ../native/vr)
