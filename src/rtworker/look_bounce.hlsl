@@ -1127,11 +1127,17 @@ Shine truth_shine_at(Look s, float3 toward) {
     h.face = card_metal ? h.n : s.face;
     // With a roughness of its own (its material's, or the material maps' texel), the dial is the roughness of the pack's
     // typical texel (0.42, its median) and the surface's own makes it blurrier or sharper, and a smoother surface mirrors
-    // more than a rougher one (as much as the dial at the median, none at 1): worn stone against its cracks.
+    // more than a rougher one (as much as the dial at the median, none at 1): worn stone against its cracks. By surface, a
+    // smooth one (metal, ice, ceramic, a character's shiny gear as metal: under stone's 0.42, fading in from 0.40 to
+    // 0.33) takes the dial at most at 15 %, so it stays sharp however blurred the rest: metal at the sharpest (0.05), ice
+    // 0.07, ceramic 0.11.
     h.rough = clamp(traced_dials.w, 0.05, 1);
     float gloss = 1;
+    const bool by_surface = (true_job.w & 128) != 0;
+    if (by_surface && s.gear > 0) s.map_rough = kCharacterRough[3] / 255.0;
     if (s.map_rough > 0) {
-        h.rough = clamp(h.rough * s.map_rough / 0.42, 0.05, 1);
+        const float dial = by_surface ? min(h.rough, lerp(0.15, 1, smoothstep(0.33, 0.40, s.map_rough))) : h.rough;
+        h.rough = clamp(dial * s.map_rough / 0.42, 0.05, 1);
         gloss = saturate((1 - s.map_rough) / 0.58);
     }
     // (a character's gear: four times the game's strength, its usual 32 of 255 half the dial; a cut-out only as metal)
