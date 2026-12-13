@@ -18,6 +18,13 @@ namespace xi12::native
 		switch (x87 & _MCW_PC) { case _PC_24: return 24; case _PC_53: return 53; default: return 64; }
 	}
 
+	// The same from an x87 control word as the unit holds it (bits 8-9; another thread's, read from its context); 0: the
+	// reserved value.
+	inline unsigned x87_precision_of_word(unsigned long word)
+	{
+		switch ((word >> 8) & 3) { case 0: return 24; case 2: return 53; case 3: return 64; default: return 0; }
+	}
+
 	// Call on the thread that called CreateDevice (the game's), as Windows' d3d8 does.
 	inline void game_fpu_like_d3d8(unsigned long behavior)
 	{
