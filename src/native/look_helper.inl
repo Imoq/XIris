@@ -27,7 +27,14 @@ FramePresenter presenter_;
 Microsoft::WRL::ComPtr<IDirect3DTexture8> framegen_real_[FramePresenter::kSlots], framegen_made_[FramePresenter::kSlots][look::max_between];
 // With an HDR world: each set's made frames' own (window pass) and its real frame's (a copy), the made ones then the real one.
 LookPasses::Picture framegen_world_[FramePresenter::kSlots][FramePresenter::kMade+1];
-void framegen_worlds_drop() { for (auto &set:framegen_world_) for (auto &p:set) look_passes_.drop(p); }
+// They go only once the presenter has shown every set that may hold them (its queue reads them after ours is done).
+void framegen_worlds_drop() {
+    bool held=false;
+    for (auto &set:framegen_world_) for (auto &p:set) held=held || p.res;
+    if (!held) return;   // (dropped already: no wait each frame)
+    presenter_.drain();
+    for (auto &set:framegen_world_) for (auto &p:set) look_passes_.drop(p);
+}
 bool framegen_failed_=false;        // the presenter could not start: not tried again until the setting changes
 unsigned framegen_made_frame_=0;    // the made frames the last frame showed (the limit holds the game at 1 / (this + 1) then)
 int window_place_=0;                // the game's window at the last Present: 0 in front, 1 behind another, 2 minimised (changes logged: issue 56)
@@ -2702,6 +2709,8 @@ void framegen_control() {
                 static_cast<unsigned long long>(framegen_mask_frames_),static_cast<unsigned long long>(framegen_names_moved_));
             presenter_.stop();
             framegen_worlds_drop();
+            for (auto &t:framegen_real_) t.Reset();   // (its pictures too: made again when it comes back on)
+            for (auto &set:framegen_made_) for (auto &t:set) t.Reset();
             framegen_made_frame_=false;
             for (auto &l:framegen_layer_) framegen_layer_free(l);
             for (auto &l:framegen_menu_layer_) framegen_layer_free(l);
@@ -2812,7 +2821,8 @@ void framegen_present(Image *bb, VrProducer *producer) {
     Image *copied=window_image_ready_ && window_image_ ? &static_cast<Texture8 *>(window_image_.Get())->img : nullptr;
     const UINT between_srv[look::max_between]{helper_between_srv_,helper_between_more_srv_[0],helper_between_more_srv_[1]};
     D3D12_RESOURCE_STATES *between_state[look::max_between]{&helper_between_state_,&helper_between_more_state_[0],&helper_between_more_state_[1]};
-    bool with_made=helper_between_made_ && count && !look_used_.view && copied && copied->width==w && copied->height==h;
+    // (a cut, the frame's motion started afresh, has nothing to show between: no made frame finished for it)
+    bool with_made=!framegen_cut_ && helper_between_made_ && count && !look_used_.view && copied && copied->width==w && copied->height==h;
     for (unsigned i=0;i<count;++i) with_made=with_made && between_srv[i]!=UINT_MAX && helper_tex_.made(i);
     ID3D12Resource *made_res[look::max_between]{};
     // An HDR world this frame (the window pass wrote it): each made frame's own beside it, as the real frame's.
@@ -2878,9 +2888,8 @@ void framegen_present(Image *bb, VrProducer *producer) {
         invalidate_owned_state();
     }
     // NVIDIA's "do not show the made frames" for this hand-off (its queue waited for the answer above), read by the presenter
-    // once our queue is past this frame; and our own: a cut (the frame's motion starts afresh) has nothing to show between.
-    const volatile uint8_t *skip=with_made && !framegen_cut_ ? framegen_skip_copy(k) : nullptr;
-    if (framegen_cut_) with_made=false;
+    // once our queue is past this frame.
+    const volatile uint8_t *skip=with_made ? framegen_skip_copy(k) : nullptr;
     r_.transition(bb->res,bb->state,D3D12_RESOURCE_STATE_COPY_SOURCE);
     r_.transition(real.res,real.state,D3D12_RESOURCE_STATE_COPY_DEST);
     r_.list->CopyResource(real.res,bb->res);

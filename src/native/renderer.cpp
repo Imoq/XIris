@@ -1091,7 +1091,8 @@ namespace xi12::native
 				const D3D12_CPU_DESCRIPTOR_HANDLE view = srv_cpu.at(screen_srv_);
 				dev->CreateShaderResourceView(backbuffer, nullptr, view);
 				const D3D12_GPU_DESCRIPTOR_HANDLE picture = gpu_srv_table(&view, 1);
-				to_screen(list, target, rtv_cpu.at(screen_rtv_), picture, hdr_world.ptr ? gpu_srv_table(&hdr_world, 1) : D3D12_GPU_DESCRIPTOR_HANDLE{});
+				to_screen(list, target, rtv_cpu.at(screen_rtv_), picture, hdr_world.ptr ? gpu_srv_table(&hdr_world, 1) : D3D12_GPU_DESCRIPTOR_HANDLE{},
+				          hdr_tint, hdr_white, hdr_peak);
 			} else {
 				transition(backbuffer, bb_state, D3D12_RESOURCE_STATE_COPY_SOURCE);
 				transition(target, target_state, D3D12_RESOURCE_STATE_COPY_DEST);
