@@ -30,6 +30,20 @@ int main() {
         CHECK(most - least <= 1);             // never 0 then 2: as even as whole 60ths can be
         CHECK(std::fabs(s.smooth - 60 / rate) < 1e-9);
     }
+    // Behind other windows at the panel's lowest choices (5 and 10 FPS): the world still keeps its own speed. Below 3 a second a
+    // frame is longer than the 20 60ths a step may be, so the world would fall behind the wall clock (1 FPS: a third of its speed).
+    for (const double rate : {10.0, 5.0}) {
+        GameStep s;
+        double total = 0;
+        for (int frame = 0; frame < int(rate) * 60; ++frame) total += s.next(1 / rate);
+        CHECK(std::fabs(total - 3600) <= 1);   // a minute: 3600 60ths
+    }
+    {
+        GameStep s;
+        double total = 0;
+        for (int frame = 0; frame < 60; ++frame) total += s.next(1.0);
+        CHECK(std::fabs(total - 1200) <= 1);   // 1 FPS: a minute of wall clock is 20 seconds of the world
+    }
     // At exactly 60 every frame is one 60th, as the game itself counts.
     {
         GameStep s;
