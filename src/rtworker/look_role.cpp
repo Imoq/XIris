@@ -220,8 +220,9 @@ struct SunJob {
     float streaks;                      // screen streaks from the sun (its `shafts` program): 0 none
     float halos;                        // halos round lamps and torches (`shafts`): their strength, 0 none
     float reach;                        // the shadows' reach (Slot::sun_reach; 0: no limit)
+    float walk_rays;                    // the walk's sun rays (`shafts`): 1 where shafts or mist can show them, 0 skipped
 };
-static_assert(sizeof(SunJob) == 192, "look_sun.hlsl's job; the root signature holds it as constants (64 values at most with its other parameters)");
+static_assert(sizeof(SunJob) == 196, "look_sun.hlsl's job; the root signature holds it as constants (64 values at most with its other parameters)");
 // Soft shadow edges' constants (look_soft.hlsl `job`).
 struct SoftJob {
     float depth_map[4], size[4], soft[4], pixel[4];
@@ -325,6 +326,12 @@ float hdr_dials(const Generation &g, const Slot &slot) {
 void hdr_dials(const Generation &g, const Slot &slot, float (&to)[4]) {
     to[0] = hdr_dial(g, slot.hdr_sun), to[1] = hdr_dial(g, slot.hdr_sky), to[2] = to[3] = 0.f;
 }
+// The walk's sun rays show only as shaft glow (the shafts' dial times their colour) or lit mist (its dial times that
+// colour): with halos or streaks alone (a cave: look_helper.inl sends shafts and mist at 0 there) nothing reads them.
+bool air_walk(const Slot &slot) {
+    const bool colour = (slot.shaft_colour[0] > 0.f || slot.shaft_colour[1] > 0.f || slot.shaft_colour[2] > 0.f);
+    return colour && (slot.shaft_strength > 0.f || slot.mist > 0.f);
+}
 void air_steps(const Slot &slot, const SunJob &j, const SoftJob &sj, ComposeSteps &steps) {
     SoftJob hj = sj;
     hj.depth_map[2] = 1.f / j.projection[0];
@@ -365,6 +372,10 @@ static_assert(bounce_count[0][2] % bounce_arrivals == 0 && bounce_count[1][2] % 
 // counts would be the right eye's alone), of which a pass outside the view clears and reads back the first kSunPassCounts.
 constexpr UINT64 kSunPassCounts = 32, kSunCounts = kSunPassCounts + 4 * (sun_classes + 4);
 static_assert(kSunCounts == 96, "the counts of a pass in the check view");
+// Water's mirror is wanted: its dial up and water in reach (pieces, or our own water's depth). The dial alone draws nothing.
+bool water_mirror(const Slot &slot) {
+    return slot.water > 0.f && (slot.water_count || (slot.traced_flags & TracedWaterDepth));
+}
 // A 4 x 4 matrix's inverse (row-major), by cofactors, in double; false when it has none.
 bool invert4(const float *m, float *out) {
     double a[16], inv[16];
@@ -1924,6 +1935,7 @@ bool Helper::sun_pass(ID3D12GraphicsCommandList2 *list, Opened &g, const Slot &s
     j.streaks = shafts && slot.streaks > 0.f ? 1.f : 0.f;
     j.halos = shafts && halos ? (slot.halos < 1.f ? slot.halos : 1.f) : 0.f;
     j.reach = slot.sun_reach > 0.f ? slot.sun_reach : 0.f;
+    j.walk_rays = shafts && air_walk(slot) ? 1.f : 0.f;
     if (air_wanted != shaft_said_ && (shaft_said_ = air_wanted, log())) {
         fprintf(log_, "sun: the air's walk (light shafts %.2f, ground mist %.2f, thickness %.2f) %s from hand-off %llu\n",
                 double(slot.shaft_strength), double(slot.mist), double(slot.air_thick), air_wanted ? "on" : "off",
@@ -2738,7 +2750,7 @@ bool Helper::bounce_pass(ID3D12GraphicsCommandList2 *list, const Slot &slot, uns
         j.traced_dials[2] = shine > 0.f ? (shine < 1.f ? shine : 1.f) : 0.f;
         j.traced_dials[3] = rough >= 0.05f && rough <= 1.f ? rough : 0.35f;
     }
-    if (slot.water > 0.f && (slot.water_count || (slot.traced_flags & TracedWaterDepth))) {   // water's mirror: on the pieces, on our own water
+    if (water_mirror(slot)) {   // water's mirror: on the pieces, on our own water
         const uint32_t count = slot.water_count < 16 ? slot.water_count : 16;
         std::memcpy(j.water_box, slot.water_box, sizeof j.water_box);
         std::memcpy(j.water_height, slot.water_height, sizeof j.water_height);
@@ -3087,6 +3099,7 @@ bool Helper::traced_air(ID3D12GraphicsCommandList2 *list, Opened &g, const Slot 
     j.casters[0] = tlas != 0, j.casters[1] = bodies != 0;
     j.casters[3] = slot.sun_own != 0;
     j.streaks = slot.streaks > 0.f ? 1.f : 0.f;
+    j.walk_rays = air_walk(slot) ? 1.f : 0.f;
     if (halos) {   // (the sun pass, which copies the job's lamps to its block, does not run under path tracing)
         j.halos = slot.halos < 1.f ? slot.halos : 1.f;
         std::memcpy(lamp_constant_values_ + r * kLampBlock, &lamp_block_, sizeof lamp_block_);
@@ -3154,8 +3167,7 @@ bool Helper::clean_pass(ID3D12GraphicsCommandList2 *list, Opened &g, const Slot 
     j.step[1] = fresh;
     ++g.clean_frames;
     // (as the job's constants switch them on: surface shine's dial, or water's mirror where the frame has water)
-    const bool mirrors = slot.traced_set[TracedShine] > 0.f ||
-                         (slot.water > 0.f && (slot.water_count || (slot.traced_flags & TracedWaterDepth)));
+    const bool mirrors = slot.traced_set[TracedShine] > 0.f || water_mirror(slot);
     const uint32_t mirror_fresh = fresh || !g.clean_mirror ? 1u : 0u;
     g.clean_mirror = mirrors;
     const uint32_t effects = g.before && (slot.traced_flags & TracedBefore) ? 2u : 0u;
@@ -4203,7 +4215,7 @@ void Helper::view_job(ID3D12GraphicsCommandList2 *list, Opened &g, const Slot *s
     if (!traced && slot && slot->sun && g.desc.sun) {
         // Ray tracing's reflections (Slot::water and surface shine: look_helper.inl sends them where they are wanted) over the sun pass's
         // picture, under the air, which traced_air then lays on as path tracing's.
-        const char *why = !(slot->water > 0.f || slot->traced_set[TracedShine] > 0.f) ? "off" : slot->sun_maps ? "not under shadow maps" : slot->sun_view || slot->bounce_view ?
+        const char *why = !(water_mirror(*slot) || slot->traced_set[TracedShine] > 0.f) ? "off" : slot->sun_maps ? "not under shadow maps" : slot->sun_view || slot->bounce_view ?
                           "not in a check view" : !bounce_done ? "waiting: the light meters did not run" : !g.soft_heap ? "waiting: no table for the air" : "on";
         if (strcmp(why, mirror_why_) && (mirror_why_ = why, log()))
             fprintf(log_, "mirrors: %s (hand-off %llu)\n", why, static_cast<unsigned long long>(slot->n)), fflush(log_);

@@ -103,6 +103,7 @@ cbuffer job : register(b0) {
     float streaks;           // screen streaks from the sun (`shafts`; flat play): 0 none, else gathered
     float halos;             // halos round lamps and torches (`shafts`): their strength, 0 none
     float reach;             // Distant Lighting off: the shadows' reach in units (Slot::sun_reach; 0: no limit)
+    float walk_rays;         // the walk's sun rays (`shafts`): 1 wanted, 0 skipped (halos or streaks alone read none)
 };
 // How much of a shadow at view distance `w` fades out by `reach`: none to all over its last 15 % (1: not traced at all).
 float far_fade(float w) { return reach > 0 ? saturate((w - 0.85 * reach) / (0.15 * reach)) : 0; }
@@ -1010,7 +1011,7 @@ void shafts(uint3 id : SV_DispatchThreadID) {
     uint candidates = 0, body_rays = 0;
     float reached = 0, mist = 0, mist_lit = 0;
     const uint stops = edge_block(uint2(px)) ? kShaftStops / 2 : kShaftStops;   // lens-edge lighting: half beyond its angle
-    for (uint i = 0; i < stops; ++i) {
+    for (uint i = 0; i < stops && walk_rays > 0; ++i) {
         const float t = (i + start) / stops * walk;
         ray.Origin = eye + way * t;
         const float thick = exp(-0.05 * clamp(3 + eye.y - ray.Origin.y, -40, 400));
@@ -1038,7 +1039,7 @@ void shafts(uint3 id : SV_DispatchThreadID) {
             streak *= 0.1 * saturate(10 * (w - 0.05));   // (32 steps' weights add up to 12.9: about 1 with open sky all the way)
         }
     }
-    shaft_out[uint3(id.xy, 0)] = float4(reached / stops * walk / kShaftFar, walk, mist_lit / mist, streak);
+    shaft_out[uint3(id.xy, 0)] = float4(reached / stops * walk / kShaftFar, walk, mist > 0 ? mist_lit / mist : 0, streak);
     float3 halo = 0;
     if (halos > 0) {
         for (uint i = 0; i < lamp_set.x; ++i) {
