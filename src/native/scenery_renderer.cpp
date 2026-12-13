@@ -136,7 +136,11 @@ struct Vertex { float4 p:SV_Position; float4 color:COLOR; float2 uv:TEXCOORD0; f
 Vertex vs_main(Input v) {
  Vertex o; o.p=mul(float4(v.p,1),world_to_clip); o.color=v.color.bgra; o.uv=v.uv;
  float fd=material.x>.5 ? o.p.w : abs(mul(float4(v.p,1),world_to_view).z);
- o.fog=fog_params.z>.5 ? saturate((fog_params.y-fd)/(fog_params.y-fog_params.x)) : 1;
+ // The game's fog, from fog_params.x to .y; .z: 0 no fog, else where it is whole. Beyond .y (Draw Distance (Trial)): the
+ // game's own ramp to 80 % fog, then on from there to whole fog at .z, so far land shows through it and fades at the edge.
+ float fog=saturate((fog_params.y-fd)/(fog_params.y-fog_params.x));
+ if(fog_params.z>fog_params.y && fog<.2) { float knee=fog_params.y-.2*(fog_params.y-fog_params.x); fog=.2*saturate((fog_params.z-fd)/(fog_params.z-knee)); }
+ o.fog=fog_params.z>0 ? fog : 1;
  float3 local=0;
  float3 point_position=material.x>.5 ? v.p : mul(float4(v.p,1),world_to_view).xyz;
  float3 point_normal=material.x>.5 ? v.n : mul(float4(v.n,0),normal_matrix).xyz;
@@ -1101,7 +1105,7 @@ bool SceneryRenderer::render(const SceneRegistry &scene,const SceneryTarget &tar
             for(unsigned i=0;i<fog_count_ && !fog_index;++i) if(fog_table_[i]==rgb) fog_index=i+1;
             if(!fog_index && fog_count_<3) { fog_table_[fog_count_]=rgb; fog_index=++fog_count_; }
         }
-        c.fog_color=unpack_color(environment.fog_color); fog_end_=environment.fog_end; fog_seen_ok_=fog_enabled_; c.fog_params={environment.fog_start,environment.fog_end,fog_enabled_?1.f:0.f,o.normalize_normals?1.f:0.f};
+        c.fog_color=unpack_color(environment.fog_color); fog_end_=environment.fog_end; fog_seen_ok_=fog_enabled_; c.fog_params={environment.fog_start,environment.fog_end,fog_enabled_?(std::max)(environment.fog_end,scene.far_distance):0.f,o.normalize_normals?1.f:0.f};
         const bool eye=target.view_id==1 || target.view_id==2 || independent_view_;
         const auto &lights=eye?o.eye_local_lights:o.local_lights;
         // (The game's own light off, or made ours: none of its lights. And lamps and torches as our own lights: none of

@@ -96,14 +96,6 @@ class RtAssets {
     std::vector<Missing> missing_;
     std::vector<uint32_t> missing_order_;
     std::vector<float> select_scratch_;
-    // The zone's stand-ins (find_stand_ins): by placement, the pieces left out of the rays for the camera's list; which
-    // lists hold each placement (list_words_ words a placement, once a zone); what they were found for.
-    void find_stand_ins(const SceneRegistry &scene, uint32_t list, size_t pieces);
-    std::vector<uint8_t> stand_in_;
-    std::vector<uint64_t> lists_of_;
-    size_t list_words_ = 0, stand_in_pieces_ = 0;
-    uint64_t lists_epoch_ = UINT64_MAX, stand_in_epoch_ = UINT64_MAX;
-    uint32_t stand_in_list_ = 0;
     uint64_t epoch_ = UINT64_MAX;
     DWORD worker_ = 0;
 };

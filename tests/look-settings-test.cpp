@@ -838,6 +838,13 @@ int main() {
                 LookOptions before = lf; CHECK(!look_apply_command(lf, bad) && lf == before);
             }
         }
+        // Draw Distance, a trial: off (0) at first; typed in units, 0 to 2000 (more is refused).
+        {
+            LookOptions d = s;
+            CHECK(LookOptions{}.draw_distance == 0.f && look_start().draw_distance == 0.f &&
+                  look_apply_command(d, "draw distance 800") && d.draw_distance == 800.f && look_values(d).find("\ndraw_distance=800\n") != npos &&
+                  !look_apply_command(d, "draw distance 5000") && d.draw_distance == 800.f);
+        }
         // The game's water, a trial: off at first and from XIris's start; its command, saved value and description.
         CHECK(LookOptions{}.water == 0 && look_start().water == 0 && look_values(LookOptions{}).find("\nwater=0\n") != npos);
         {

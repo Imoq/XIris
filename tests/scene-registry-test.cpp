@@ -1211,6 +1211,15 @@ int main(int argc,char **argv) {
             selected.view_pool=UINT32_MAX;CHECK(audit.view_admits_distance(selected,audit.view_main_eye,limit) && limit==FLT_MAX);
             selected.view_pool=0;selected.view_own_distance=true;selected.view_distance_squared=200;selected.admission=SceneryAdmission::Fixed;
         }
+        {   // Draw Distance (Trial): a piece list 1 leaves out, beyond its own limit, is admitted between kFarNear and far_distance.
+            SceneObject away{};away.admission=SceneryAdmission::Ordinary;away.view_pool=0;away.view_own_distance=true;away.view_index=1;away.view_distance_squared=1;away.view_origin={0,-2,150};
+            CHECK(!audit.view_admits(away,1,audit.view_main_eye));
+            audit.far_distance=200;CHECK(audit.view_admits(away,1,audit.view_main_eye) && audit.view_radius()>=200);
+            away.view_origin={0,-2,250};CHECK(!audit.view_admits(away,1,audit.view_main_eye));   // beyond the draw distance
+            away.view_origin={0,-2,50};CHECK(!audit.view_admits(away,1,audit.view_main_eye));    // near: the game's rules alone
+            away.view_origin={0,-2,150};away.admission=SceneryAdmission::Fixed;CHECK(!audit.view_admits(away,1,audit.view_main_eye));   // doors keep theirs
+            audit.far_distance=0;
+        }
         selected.view_index=2;CHECK(!audit.selected_for_view(selected,0));audit.record_view_selection(selected,1);
         CHECK(audit.selected_for_view(selected,1) && !audit.selected_for_view(selected,0));
         wchar_t audit_dir[MAX_PATH],audit_file[MAX_PATH];GetTempPathW(MAX_PATH,audit_dir);GetTempFileNameW(audit_dir,L"m1q",0,audit_file);

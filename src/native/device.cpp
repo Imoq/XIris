@@ -2632,6 +2632,11 @@ namespace xi12::native
 			view_box_all=view_box && view_box_mode!=0 && stereo_.mode;
 			effect_lamp_far=look_used_.look ? look_used_.lamps_far : 1.f;
 			scenery_->registry.lamp_pieces=effect_lamp_far>1.f;
+			scenery_->registry.far_distance=look_used_.look ? look_used_.draw_distance : 0.f;   // (Draw Distance (Trial))
+			if(static float said_far=0.f; scenery_->registry.far_distance!=said_far) {   // (the game's camera cuts off at its far plane: past it, nothing shows)
+				said_far=scenery_->registry.far_distance;
+				log("native: draw distance %.0f units (0: the game's own); the game's camera reaches %.0f",double(said_far),double(camera_far_));
+			}
 			scenery_->registry.lamp_glass_on=look_used_.look && look_used_.lamps_own && look_used_.lamps_body;   // (lamps_body: a lantern's glass lit evenly)
 #ifdef XI12_SCENE_DEBUG
 			if(scenery_ && scenery_->inspection.effect_generators>=0)
