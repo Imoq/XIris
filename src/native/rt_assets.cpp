@@ -15,37 +15,6 @@ using Microsoft::WRL::ComPtr;
 namespace {
 constexpr uint32_t kAllPoses = UINT32_MAX;   // the sun's key: one shape holds every pose of a model
 uint32_t model_poses(const SceneryAsset &asset) { return (std::max)(1u, uint32_t(asset.surfaces.front().poses.size())); }
-// The game's own light on a piece (Placement::fill and fill_light): what the game gives it where it invents light (a
-// closed room, a cave), for the light meters to carry instead of the game drawing it: its area's
-// flat fill, and its directional lights as one light (their colours summed, the way toward them weighted by brightness).
-void game_fill(const SceneObject &o, uint32_t &fill, uint32_t &fill_light) {
-    fill = fill_light = 0u;
-    if (!o.area_input || !o.area_input->ready) return;
-    const SceneryInputs &e = *o.area_input;
-    const float a[3]{float((e.ambient >> 16) & 255) / 255, float((e.ambient >> 8) & 255) / 255, float(e.ambient & 255) / 255};
-    for (unsigned k = 0; k < 3; ++k) fill |= uint32_t((std::min)((std::max)(a[k] * 127.5f + 0.5f, 0.f), 255.f)) << (8 * k);
-    float c[3]{}, way[3]{};
-    for (unsigned i = 0; i < e.light_count && i < 2; ++i) {
-        const D3DLIGHT8 &l = e.directional[i];
-        const float len = std::sqrt(l.Direction.x * l.Direction.x + l.Direction.y * l.Direction.y + l.Direction.z * l.Direction.z);
-        if (!(len > 0)) continue;
-        const float bright = 0.299f * l.Diffuse.r + 0.587f * l.Diffuse.g + 0.114f * l.Diffuse.b;
-        if (!(bright > 0)) continue;
-        c[0] += l.Diffuse.r; c[1] += l.Diffuse.g; c[2] += l.Diffuse.b;
-        way[0] -= bright * l.Direction.x / len; way[1] -= bright * l.Direction.y / len; way[2] -= bright * l.Direction.z / len;
-    }
-    const float sum = std::fabs(way[0]) + std::fabs(way[1]) + std::fabs(way[2]);
-    if (!(sum > 0)) return;
-    float ox = way[0] / sum, oy = way[1] / sum;   // octahedral, as look_bounce_read.hlsli's bounce_oct
-    if (way[2] < 0) {
-        const float x = ox, y = oy;
-        ox = (1 - std::fabs(y)) * (x >= 0 ? 1.f : -1.f);
-        oy = (1 - std::fabs(x)) * (y >= 0 ? 1.f : -1.f);
-    }
-    const auto unit = [](float v, float most) { return uint32_t((std::min)((std::max)(v + 0.5f, 0.f), most)); };
-    fill_light = unit((ox * 0.5f + 0.5f) * 255, 255) | unit((oy * 0.5f + 0.5f) * 255, 255) << 8 |
-                 unit(c[0] * 0.5f * 31, 31) << 16 | unit(c[1] * 0.5f * 63, 63) << 21 | unit(c[2] * 0.5f * 31, 31) << 27;
-}
 }
 void RtAssets::release(Shared &s) {
     if (s.buffer_handle)
@@ -395,7 +364,7 @@ RtAssets::SunStats RtAssets::publish_sun(const SceneRegistry &scene, RtService &
         if (!m.cast)
             continue;
         const float dx = o.origin.x - eye.x, dy = o.origin.y - eye.y, dz = o.origin.z - eye.z;
-        casters_.push_back({dx * dx + dy * dy + dz * dz, cutout, pose, m.shared, m.missing, identity, &o});
+        casters_.push_back({dx * dx + dy * dy + dz * dz, cutout, pose, m.shared, m.missing, &o});
         ++(cutout ? stats.cutouts : stats.opaque);
     }
     stats.overflow = unsigned(keep_sun_casters(casters_, rt::max_placements, select_scratch_));
@@ -473,16 +442,12 @@ RtAssets::SunStats RtAssets::publish_sun(const SceneRegistry &scene, RtService &
         const SceneObject &o = *c.object;
         auto &record = frame->placements[frame->count++];
         record = {};
-        record.identity = c.identity;
-        record.generation = o.generation;
-        record.asset_generation = o.asset_generation;
-        record.pose_generation = o.pose_version;
-        record.material_generation = o.material_version;
         record.flags = o.reverse_cull ? 1u : 0u;
         record.asset_serial = shared->serial;
         record.pose = c.pose;
         record.fade = 255;   // a cut-out's shadow strength: full
-        game_fill(o, record.fill, record.fill_light);
+        if (o.area_input)   // its area's light, packed when the area was read (scenery_assets.cpp pack_fill)
+            record.fill = o.area_input->fill, record.fill_light = o.area_input->fill_light;
         memcpy(record.world, &o.world, sizeof record.world);
         stats.sent_cutouts += c.cutout;
     }

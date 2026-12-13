@@ -76,7 +76,6 @@ class RtAssets {
         uint32_t pose;
         Shared *shared;            // its model's, as Model has them
         uint32_t missing;
-        uint64_t identity;
         const SceneObject *object;
     };
     Model &model(const std::shared_ptr<SceneryAsset> &asset, bool alpha, SunStats &stats);

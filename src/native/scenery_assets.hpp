@@ -34,6 +34,7 @@ struct SceneryInputs {
     DWORD ambient = 0, fog_color = 0;
     float fog_start = 0, fog_end = 0;
     unsigned light_count = 0;
+    uint32_t fill = 0, fill_light = 0;   // the above packed for the helper (rt::Placement::fill, fill_light), 0 until ready
     bool ready = false;
 };
 const char *discover_scenery_inputs(ClientText text, const SceneryLayout &scenery, SceneryInputLayout &out);
