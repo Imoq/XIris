@@ -17,6 +17,8 @@ Replaces %s's look with the chosen character's, at once and at every login. %s's
 Replace %s's settings with %s's?=%s の設定を %s の設定に置き換えますか？
 Copy Settings=設定をコピー
 Share=共有
+XIris %s is out.=XIris %s が公開されています。
+Download=ダウンロード
 Puts a settings code for your look on the clipboard, to post for others. Frame rate, upscaling, DLSS, frame generation and VR settings are left out, and so are HDR's switch and its two brightness values, which are your screen's.=現在の見た目の設定コードをクリップボードにコピーし、他の人に共有できます。フレームレート、アップスケーリング、DLSS、フレーム生成、VR の設定は含まれません。HDR のオン／オフと 2 つの明るさの値も、お使いの画面のものなので含まれません。
 Import=インポート
 Takes a settings code someone posted: copy it, press Import, then Paste. Your frame rate, upscaling, DLSS, frame generation and VR settings are kept, and so are HDR's switch and its two brightness values.=共有された設定コードを読み込みます。コードをコピーし、インポート、貼り付けの順に押してください。フレームレート、アップスケーリング、DLSS、フレーム生成、VR の設定は保持されます。HDR のオン／オフと 2 つの明るさの値も保持されます。
@@ -92,6 +94,8 @@ Auto (System)=自動（システム言語）
 Chinese (Simplified)=简体中文 (Chinese Simplified)
 Japanese=日本語 (Japanese)
 Panel display language (saved per PC, kept across characters and Reset to Defaults). Auto follows Windows' display language. Custom overrides can be placed in xiris\\settings\\lang\\<code>.txt (also /xiris lang auto|en|zh|ja).=設定パネルの表示言語（PC 全体で保存され、キャラ切替や初期値リセットでも維持）。自動は Windows の表示言語に従います。xiris\\settings\\lang\\<code>.txt で上書き可（/xiris lang auto|en|zh|ja）。
+Check for Updates=アップデートの確認
+Once each time the game starts, asks GitHub whether a newer XIris is out, and says so at the foot of this panel. Off: XIris never goes online.=ゲームを起動するたびに一度、新しい XIris が公開されているか GitHub に確認し、このパネルの一番下でお知らせします。オフ: XIris はインターネットに接続しません。
 Smooth motion: %s of the game's routines given each frame's own share of time.=スムーズモーション：%s 個のゲームルーチンに各フレーム時間を適用中。
 Cutscene Speed=カットシーン速度
 Normal Speed=通常速度

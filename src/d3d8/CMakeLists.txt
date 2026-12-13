@@ -43,6 +43,7 @@ set(D3D8TO9_SOURCE
   ../native/panel/panel.cpp
   ../native/panel/panel_i18n.cpp
   ../native/panel/panel_rows.cpp
+  ../native/panel/update_check.cpp
   ../../third_party/imgui/imgui.cpp
   ../../third_party/imgui/imgui_draw.cpp
   ../../third_party/imgui/imgui_tables.cpp
@@ -151,7 +152,7 @@ foreach(program "look_motion vs_full vs_5_0 kMotionVsFull /O3" "look_motion ps_c
 endforeach()
 target_sources(d3d8to9 PRIVATE ${XI12_FXC_HEADERS})
 target_compile_definitions(d3d8to9 PRIVATE _CRT_SECURE_NO_WARNINGS)
-target_link_libraries(d3d8to9 d3d12 dxgi d3dcompiler psapi dxguid version)
+target_link_libraries(d3d8to9 d3d12 dxgi d3dcompiler psapi dxguid version winhttp)
 
 option(XI12_SCENE_DEBUG "Build M1 registry inspection and detached flat camera" OFF)
 if(XI12_SCENE_DEBUG)

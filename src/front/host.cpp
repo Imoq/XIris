@@ -32,7 +32,7 @@ namespace xi12
 	}
 
 	// The release's number from our own version resource (res/d3d8to9.rc), so a log names the files it came from.
-	static std::string dll_version()
+	std::string dll_version()
 	{
 		const std::wstring path = dll_path();
 		std::vector<char> info(GetFileVersionInfoSizeW(path.c_str(), nullptr));
