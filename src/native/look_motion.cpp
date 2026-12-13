@@ -163,7 +163,7 @@ void LookMotion::shutdown() {
 }
 void LookMotion::release() {
     if (!r_) return;
-    drop(motion_); drop(kind_); drop(depth_); drop(view_); drop(kept_picture_); release_rings(); kept_ = false;
+    drop(motion_); drop(kind_); drop(depth_); drop(view_); drop(kept_picture_); drop(kept_finished_); release_rings(); kept_ = finished_kept_ = false;
     if (totals_) r_->release_later(totals_.Detach());
     for (auto &p : pending_) r_->release_later(p.readback.Detach());
     for (auto &s : spare_readbacks_) r_->release_later(s.Detach());
@@ -436,8 +436,29 @@ bool LookMotion::keep(ID3D12Resource *world, D3D12_RESOURCE_STATES &state, DXGI_
     return true;
 }
 
+bool LookMotion::keep_finished(ID3D12Resource *picture, D3D12_RESOURCE_STATES &state) {
+    const auto d = picture->GetDesc();
+    if ((!kept_finished_.res || kept_finished_.width != d.Width || kept_finished_.height != d.Height || kept_finished_.format != d.Format) &&
+        !make(kept_finished_, UINT(d.Width), d.Height, d.Format, d.Format, false)) { finished_kept_ = false; return false; }
+    r_->transition(picture, state, D3D12_RESOURCE_STATE_COPY_SOURCE);
+    r_->transition(kept_finished_.res.Get(), kept_finished_.state, D3D12_RESOURCE_STATE_COPY_DEST);
+    r_->list->CopyResource(kept_finished_.res.Get(), picture);
+    read(kept_finished_);
+    finished_kept_ = true;
+    return true;
+}
+
 bool LookMotion::measure(const MotionFrame &f, D3D12_CPU_DESCRIPTOR_HANDLE world) {
-    if (!kept_ || !motion_.res) return false;
+    return kept_ && measure_into(f, world, kept_picture_, UINT(f.size[0]), UINT(f.size[1]), false);
+}
+
+bool LookMotion::measure_finished(const MotionFrame &f, D3D12_CPU_DESCRIPTOR_HANDLE picture) {
+    return finished_kept_ && f.finished[0] > 0 && UINT(f.finished[0]) == kept_finished_.width && UINT(f.finished[1]) == kept_finished_.height &&
+           measure_into(f, picture, kept_finished_, UINT(f.finished[0]), UINT(f.finished[1]), true);
+}
+
+bool LookMotion::measure_into(const MotionFrame &f, D3D12_CPU_DESCRIPTOR_HANDLE world, Picture &previous, UINT w, UINT h, bool finished) {
+    if (!motion_.res) return false;
     const UINT64 bytes = totals_count * 4;
     if (!totals_ && !buffer(r_->dev, bytes, D3D12_HEAP_TYPE_DEFAULT, D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS,
                             D3D12_RESOURCE_STATE_COMMON, totals_)) return false;
@@ -453,22 +474,21 @@ bool LookMotion::measure(const MotionFrame &f, D3D12_CPU_DESCRIPTOR_HANDLE world
     r_->transition(totals_.Get(), totals_state_, D3D12_RESOURCE_STATE_COPY_DEST);
     l->CopyBufferRegion(totals_.Get(), 0, zeros.res, zeros.offset, bytes);
     r_->transition(totals_.Get(), totals_state_, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
-    read(motion_); read(kind_); read(depth_); read(kept_picture_);
+    read(motion_); read(kind_); read(depth_); read(previous);
     l->SetComputeRootSignature(stats_root_.Get());
     l->SetPipelineState(stats_pso_.Get());
     l->SetComputeRootConstantBufferView(0, constants.gpu);
-    const D3D12_CPU_DESCRIPTOR_HANDLE table[5]{srv(depth_), srv(motion_), srv(kind_), world, srv(kept_picture_)};
+    const D3D12_CPU_DESCRIPTOR_HANDLE table[5]{srv(depth_), srv(motion_), srv(kind_), world, srv(previous)};
     l->SetComputeRootDescriptorTable(1, r_->gpu_srv_table(table, 5));
     l->SetComputeRootUnorderedAccessView(2, totals_->GetGPUVirtualAddress());
-    const UINT w = UINT(f.size[0]), h = UINT(f.size[1]);
     l->Dispatch(((w + 1) / 2 + 15) / 16, ((h + 1) / 2 + 15) / 16, 1);
     r_->transition(totals_.Get(), totals_state_, D3D12_RESOURCE_STATE_COPY_SOURCE);
     l->CopyBufferRegion(readback.Get(), 0, totals_.Get(), 0, bytes);
-    pending_.push_back({std::move(readback), r_->pending_value()});
+    pending_.push_back({std::move(readback), r_->pending_value(), finished});
     return true;
 }
 
-void LookMotion::collect(MotionStats &t) {
+void LookMotion::collect(MotionStats &world, MotionStats &finished) {
     if (!r_ || pending_.empty()) return;
     const uint64_t done = r_->completed();
     for (auto i = pending_.begin(); i != pending_.end();) {
@@ -477,6 +497,7 @@ void LookMotion::collect(MotionStats &t) {
         void *p = nullptr;
         if (SUCCEEDED(i->readback->Map(0, &range, &p))) {
             const auto *v = static_cast<const uint32_t *>(p);
+            MotionStats &t = i->finished ? finished : world;
             ++t.frames;
             for (unsigned k = 0; k < MotionKinds; ++k)
                 for (unsigned c = 0; c < MotionStats::classes; ++c) {

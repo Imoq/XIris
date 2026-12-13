@@ -270,6 +270,10 @@ bool make_window_image() {
         motion_view_srv_.ptr ? 0.f : look_used_.sharpen,nullptr,nullptr,outlined ? &outline : nullptr,body,hdr ? &hdr_world_ : nullptr,   // (not a check view)
         0.f,true,ringed ? &ring : nullptr);   // (a larger world picture: the sharp shrink in two passes)
     if (hdr) hdr_world_frame_=r_.frame;
+    if (helper_handed_ && motion_stats_frame_==r_.frame) {   // a motion statistics frame: the finished picture too
+        if (helper_between_shown_) motion_.forget_finished();   // (a made frame in its place: start again from the next)
+        else motion_finished_measure(helper_out,helper_out_state,r_.srv_cpu.at(helper_result_srv_),helper_result_[0],helper_result_[1]);
+    }
     if (r_.frame_times) { r_.ensure_open(); r_.frame_times->gpu_mark(r_.list,FrameTimes::WindowEnd); }
     if (helper_handed_) r_.transition(helper_out,helper_out_state,D3D12_RESOURCE_STATE_COMMON);
     invalidate_owned_state();

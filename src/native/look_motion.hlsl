@@ -8,6 +8,7 @@ cbuffer Frame : register(b0) {
     row_major float4x4 previous_projection;
     float4 view;          // check view, motion made, previous picture kept, one step of the world depth
     float4 jitter;        // Stage 3: this frame's camera shift (xy), the kept previous picture's (zw); real pixels, y down
+    float4 finished;      // the finished picture's measure: its width, height, and its size over the world picture's; else 0
 };
 cbuffer Draw : register(b1) { row_major float4x4 to_clip; row_major float4x4 previous_to_clip; float4 draw; };   // kind/255, bias, cut-out
 Texture2D cutout : register(t5);        // a cut-out surface's base texture
@@ -18,6 +19,7 @@ Texture2D<float> kind : register(t2);
 Texture2D<float4> world : register(t3);
 Texture2D<float4> previous : register(t4);
 SamplerState lin : register(s0);
+float2 picture_size() { return finished.x > 0 ? finished.xy : size.xy; }   // world, previous: this size
 
 // The distance along the view (clip w) of a depth: d = P._34*P._33 + P._43 / w.
 float view_w(float d) { return depth_map.x / (d - depth_map.y); }
@@ -114,13 +116,13 @@ Ringed ps_rings(Replay v) {
 // Where last frame's picture showed the point this pixel shows, before any motion: the camera shifts differ.
 float2 still_at(float2 centre) { return centre + jitter.zw - jitter.xy; }
 // A place outside last frame's picture has no history (the camera shift's edge): left out, not clamped.
-bool outside(float2 at) { return any(at < 0.5) || any(at > size.xy - 0.5); }
+bool outside(float2 at) { return any(at < 0.5) || any(at > picture_size() - 0.5); }
 // Last frame's picture at a position in pixels, re-sampled with Catmull-Rom: sharp, and exact when the position falls
 // on a pixel centre, so the error of a sub-pixel motion is not inflated by a bilinear blur of fine detail.
 float3 previous_at(float2 pos) {
     const float2 p = pos - 0.5, b = floor(p), t = p - b;
     const float2 w[4] = { t * (-0.5 + t * (1 - 0.5 * t)), 1 + t * t * (-2.5 + 1.5 * t), t * (0.5 + t * (2 - 1.5 * t)), t * t * (-0.5 + 0.5 * t) };
-    const int2 last = int2(size.xy) - 1;
+    const int2 last = int2(picture_size()) - 1;
     float3 s = 0;
     [unroll] for (int y = 0; y < 4; ++y)
         [unroll] for (int x = 0; x < 4; ++x)
@@ -172,14 +174,21 @@ void cs_stats(uint3 id : SV_DispatchThreadID, uint gi : SV_GroupIndex) {
     if (gi == 0) local_skipped = 0;
     GroupMemoryBarrierWithGroupSync();
     const int2 px = int2(id.xy) * 2;   // every other pixel each way
-    const float2 still = still_at(float2(px) + 0.5);   // with the shift off: the pixel centre itself
-    if (px.x < int(size.x) && px.y < int(size.y) && outside(still)) InterlockedAdd(local_skipped, 1);
-    else if (px.x < int(size.x) && px.y < int(size.y)) {
-        const uint k = min(uint(kind.Load(int3(px, 0)) * 255 + 0.5), 3);
-        const float3 c = world.Load(int3(px, 0)).rgb;
-        const float2 m = motion.Load(int3(px, 0));
+    // The finished picture (finished.x > 0): unshifted, at its own size; kind, motion and depth read at the world picture's
+    // pixel under it, the motion scaled to the finished picture's pixels.
+    const bool done = finished.x > 0;
+    const float2 scale = done ? finished.zw : float2(1, 1);
+    const int2 mp = done ? min(int2((float2(px) + 0.5) / scale), int2(size.xy) - 1) : px;
+    const float2 still = done ? float2(px) + 0.5 : still_at(float2(px) + 0.5);   // with the shift off: the pixel centre itself
+    const int2 top = int2(picture_size());
+    if (px.x < top.x && px.y < top.y && outside(still)) InterlockedAdd(local_skipped, 1);
+    else if (px.x < top.x && px.y < top.y) {
+        const uint k = min(uint(kind.Load(int3(mp, 0)) * 255 + 0.5), 3);
+        const float4 seen = world.Load(int3(px, 0));
+        const float3 c = done ? saturate(seen.rgb) : seen.rgb;   // (an HDR world's finished light: as previous_at, to white)
+        const float2 m = motion.Load(int3(mp, 0)) * scale;
         // The camera's motion as the 16-bit motion picture would hold it, so storage rounding is not counted as motion.
-        const float2 cam = f16tof32(f32tof16(camera_motion(float2(px) - jitter.xy, depth.Load(int3(px, 0)))));
+        const float2 cam = f16tof32(f32tof16(camera_motion(float2(mp) - jitter.xy, depth.Load(int3(mp, 0))))) * scale;
         // The pixel's own motion (ours less the camera's), beyond what 16 bits can resolve: its class. Camera-only pixels
         // have none by definition.
         const float own = k ? max(0, length(m - cam) - exp2(-10) * max(length(m), length(cam))) : 0;
