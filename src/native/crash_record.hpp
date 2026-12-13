@@ -15,7 +15,9 @@ void describe(const EXCEPTION_RECORD &record, uintptr_t stack, uintptr_t stack_e
 // The freeze record (KraturLabs/XIris#237: a game that stops answering ends xiris.log without a word, as a crash did
 // before the crash record). After install(), a watcher thread looks once a second at when the game last showed a frame
 // (frame_shown, from Present); once no frame has come for `seconds` (0: no watcher), one line names where the game's
-// thread stands, and when frames come again, another says after how long. Once per freeze.
+// thread stands, its x87 precision and the processor time it used since its last frame (nearly all: a loop; nearly none:
+// a wait); as long again later a second line says the same and whether it stands where it stood; when frames come again,
+// another says after how long. Once per freeze.
 void watch_frames(unsigned seconds);
 void frame_shown();
 void frames_stop();   // (the device let go, as on logging out: no frames looked for until the next one shows)

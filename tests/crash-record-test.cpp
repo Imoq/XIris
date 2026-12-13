@@ -2,6 +2,7 @@
 // follow a call (a data word and a code address with no call before it are left out); then a real crash in a copy of
 // this program (run with --crash), whose handler must write the line before the process ends.
 #include "crash_record.hpp"
+#include "game_fpu.hpp"
 #include <intrin.h>
 #include <cstdarg>
 #include <cstdio>
@@ -45,12 +46,15 @@ __declspec(noinline) static void stuck_here(DWORD ms) {
 
 int main(int argc, char **argv) {
     using xi12::native::crash_record::describe;
-    if (argc > 1 && !std::strcmp(argv[1], "--freeze")) {
-        // The freeze record in a copy: a frame, a freeze of 3.5 s (the watcher at 1 s must name this program), frames again.
+    if (argc > 1 && (!std::strcmp(argv[1], "--freeze") || !std::strcmp(argv[1], "--freeze-wait"))) {
+        // The freeze record in a copy: frames for 1.5 s, a freeze of 3.5 s (the watcher at 1 s must name this program, then
+        // look again a second later), frames again. The freeze a loop, or with --freeze-wait a wait. The game's thread at 24
+        // bits, as the game runs, for the line to read off it.
+        xi12::native::game_fpu_like_d3d8(0x40);
         xi12::native::crash_record::install();
         xi12::native::crash_record::watch_frames(1);
-        xi12::native::crash_record::frame_shown();
-        stuck_here(3500);
+        for (int i = 0; i < 15; ++i) { xi12::native::crash_record::frame_shown(); Sleep(100); }   // (the watcher sees frames come)
+        if (!std::strcmp(argv[1], "--freeze-wait")) Sleep(3500); else stuck_here(3500);
         for (int i = 0; i < 25; ++i) { xi12::native::crash_record::frame_shown(); Sleep(100); }
         return 0;
     }
@@ -129,8 +133,30 @@ int main(int argc, char **argv) {
     const size_t frozen = output.find("native: FROZEN");
     CHECK(frozen != std::string::npos && output.find(" stands in ", frozen) != std::string::npos &&
           output.find("crash-record-tests.exe+0x", frozen) < output.find('\n', frozen));
+    // Its x87 precision read off the frozen thread, and its processor time: a loop, so most of the clock's.
+    const std::string first = frozen != std::string::npos ? output.substr(frozen, output.find('\n', frozen) - frozen) : "";
+    CHECK(first.find(", x87 precision 24 bits; it stands in ") != std::string::npos);
+    double used = 0, over = 0;
+    const size_t at = first.find(" used ");
+    CHECK(at != std::string::npos && std::sscanf(first.c_str() + at, " used %lf s of processor time in the last %lf s", &used, &over) == 2);
+    CHECK(over >= 0.5 && used >= 0.2 * over && used <= over + 0.1);
+    // The second look, once: the same facts again, and whether it stands where the first look found it.
+    const size_t again = output.find("native: still FROZEN after ");
+    CHECK(again != std::string::npos && again > frozen && output.find("native: still FROZEN") == output.rfind("native: still FROZEN"));
+    CHECK(again != std::string::npos && output.find(", x87 precision 24 bits; it stands ", again) < output.find('\n', again) &&
+          output.find(" at first, in ", again) < output.find('\n', again));
     CHECK(output.find("native: frames again after about ") != std::string::npos);
     CHECK(output.find("native: FROZEN") == output.rfind("native: FROZEN"));   // once per freeze
+    CHECK(code == 0);
+    // A freeze that waits: next to no processor time, and the second look finds it where the first did.
+    output = crash_copy("--freeze-wait", code);
+    const size_t waited = output.find("native: FROZEN");
+    const std::string wait = waited != std::string::npos ? output.substr(waited, output.find('\n', waited) - waited) : "";
+    const size_t used_at = wait.find(" used ");
+    CHECK(used_at != std::string::npos && std::sscanf(wait.c_str() + used_at, " used %lf s of processor time in the last %lf s", &used, &over) == 2);
+    CHECK(over >= 0.5 && used <= 0.2 * over);
+    const size_t still = output.find("native: still FROZEN after ");
+    CHECK(still != std::string::npos && output.find("at the same place as at first, in ", still) < output.find('\n', still));
     CHECK(code == 0);
 
     std::printf(failed ? "%d failed\n" : "crash record: all passed\n", failed);
