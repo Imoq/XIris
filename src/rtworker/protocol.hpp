@@ -7,7 +7,7 @@
 
 // Fixed-width shared ABI. One writer per interlocked field.
 namespace xi12::rt {
-constexpr uint32_t magic = 0x34545258, version = 27;   // 25: each shape's bounds (the shadow maps' culling); 26: ready_after; 27: the fields nothing read taken out
+constexpr uint32_t magic = 0x34545258, version = 28;   // 25: each shape's bounds (the shadow maps' culling); 26: ready_after; 27: the fields nothing read taken out; 28: the placement's unread identity and generations
 enum : LONG { SlotFree = 0, SlotWriting = 1, SlotReady = 2, SlotReading = 3, SlotResult = 4, SlotHeld = 5 };
 constexpr uint32_t asset_slots = 16, max_geometry = 64, no_texture = UINT32_MAX;
 constexpr uint32_t frame_slots = 3, max_placements = 32768;
@@ -49,9 +49,8 @@ struct alignas(8) AssetSlot {
 // one's is not read. fill: the game's own ambient light on the piece (its area's flat fill), red in the low byte, 0 to 2 as
 // 0 to 255; fill_light: its directional lights as one, the way toward it (world, octahedral, x in the low byte, y in the
 // next, 0 to 255 for -1 to 1) and its colour (5:6:5 from bit 16, red lowest, 0 to 2): bounce light's sources where the
-// game invents light (rt_assets.cpp game_fill; look_bounce.hlsl).
+// game invents light (scenery_assets.cpp pack_fill; look_bounce.hlsl).
 struct alignas(8) Placement {
-    uint64_t identity, generation, asset_generation, pose_generation, material_generation;
     uint32_t asset_serial, flags;
     float world[16];
     uint32_t pose, fade, fill, fill_light;
@@ -80,8 +79,8 @@ static_assert(sizeof(Geometry) == 40 && offsetof(Geometry, pose_offset) == 32 &&
 static_assert(offsetof(AssetSlot, pose_count) == 20 && offsetof(AssetSlot, texture_count) == 22 &&
               offsetof(AssetSlot, epoch) == 24 && offsetof(AssetSlot, bounds) == 48 && offsetof(AssetSlot, geometry) == 64 &&
               offsetof(AssetSlot, ready_after) == 2624 && sizeof(AssetSlot) == 2632);
-static_assert(sizeof(Placement) == 128 && offsetof(Placement, pose) == 112 && offsetof(Placement, fade) == 116 && offsetof(Placement, fill) == 120 &&
-              offsetof(Placement, fill_light) == 124 &&
+static_assert(sizeof(Placement) == 88 && offsetof(Placement, pose) == 72 && offsetof(Placement, fade) == 76 && offsetof(Placement, fill) == 80 &&
+              offsetof(Placement, fill_light) == 84 &&
               offsetof(FrameSlot, placements) == 80);
 static_assert(offsetof(Control, scene_epoch) == 24 && offsetof(Control, assets) == 32);
 inline void asset_name(wchar_t (&name)[128], uint32_t owner, uint32_t serial, wchar_t kind) {
