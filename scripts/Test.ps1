@@ -19,6 +19,7 @@ $tests = @(
     @{ Name = 'frame times'; Run = "$bin\native-frame-times-tests.exe" },
     @{ Name = 'crash record'; Run = "$bin\crash-record-tests.exe" },
     @{ Name = 'log size limit'; Run = "$bin\log-trim-tests.exe" },
+    @{ Name = 'game x87 precision'; Run = "$bin\game-fpu-tests.exe" },
     @{ Name = 'file layout'; Run = "$bin\file-layout-tests.exe" },
     @{ Name = 'upload memory reads'; Run = "$bin\upload-read-tests.exe" },
     @{ Name = 'models left to the game'; Run = "$bin\left-models-tests.exe" },

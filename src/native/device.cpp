@@ -13,6 +13,7 @@
 #include "vr_pad.hpp"
 #include "pad_search.hpp"
 #include "game_time.hpp"
+#include "game_fpu.hpp"
 #include "frame_presenter.hpp"
 #include "screen_hdr.hpp"
 #include "screen_vrr.hpp"
@@ -6507,6 +6508,12 @@ namespace xi12::native
 			d->Release();
 			return D3DERR_NOTAVAILABLE;
 		}
+		// The game's thread in single precision, as Windows' d3d8 leaves it (game_fpu.hpp; issue 245: Tab froze).
+		const unsigned fpu_before = x87_precision_bits();
+		const bool fpu_d3d8 = cfg_int("native.game_fpu", 1) != 0;   // (0: left as it is)
+		if (fpu_d3d8) game_fpu_like_d3d8(behavior);
+		log("native: game thread x87 precision %u bits, was %u (%s)", x87_precision_bits(), fpu_before,
+			!fpu_d3d8 ? "left as it is: native.game_fpu = 0" : (behavior & d3dcreate_fpu_preserve) ? "kept: FPU_PRESERVE" : "as Direct3D 8 sets it");
 		*out = d;
 #ifdef XI12_SCENE_DEBUG
         play_device = d;
