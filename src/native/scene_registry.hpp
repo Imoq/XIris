@@ -349,6 +349,18 @@ struct SceneRegistry {
     // piece, out of the lists from about 25 units, where the crystal in them is now kept going.
     bool lamp_pieces=false;
     bool lamp_piece_live(const SceneObject &object) const;
+    // Draw Distance: look's draw_distance in units (0: off), set each frame by Device. A solid piece of the camera
+    // lists' pool farther than kFarNear from the eye and within far_distance is admitted though the list leaves it out,
+    // whatever its own distance limit, unless it is a stand-in for the list (stand_ins). Nearer, the game's rules alone.
+    float far_distance=0;
+    float sun_reach=0;   // Distant Lighting off: no cut-out farther than this from the eye casts the sun's shadow (rt_assets.cpp; 0: no limit)
+    bool far_fog=true;   // false (Distant Fog off): the game's whole fog stretched out to far_distance (scenery_renderer.cpp)
+    static constexpr float kFarNear=100;
+    bool far_admits(const SceneObject &object, uint32_t list, const DirectX::XMFLOAT3 &eye) const;
+    // The zone's stand-ins for camera list `list` (find_stand_ins), by placement: 1 for a plainer piece the game draws only
+    // from far parts of the zone, in place of detailed ones listed here. Empty with no list. Found again when the list,
+    // the zone or the count of pieces with their bounds changes (counted once a frame); the rays and far pieces leave them out.
+    const std::vector<uint8_t> &stand_ins(uint32_t list) const;
     // A lamp's glass: the surfaces of `asset` (the level drawn of a still piece) that are some zone lamp's glass, bit i for
     // surface i (lamp_glass_surfaces' rule on its corners in the world). The lamp then lights its glass evenly, whichever
     // way it faces (the shaders' lamp body), with lamp_glass_on.
@@ -567,6 +579,13 @@ struct SceneRegistry {
     // squared distance from its view origin within which the game draws it (FLT_MAX: none). The sun's cut-outs fade
     // toward it.
     bool view_admits_distance(const SceneObject &object, const DirectX::XMFLOAT3 &eye, float &limit_squared) const;
+    // stand_ins' answer and what it was found for; which lists hold each placement (list_words_ words a placement, once a zone).
+    void find_stand_ins(uint32_t list, size_t pieces) const;
+    mutable std::vector<uint8_t> stand_in_;
+    mutable std::vector<uint64_t> lists_of_;
+    mutable size_t list_words_ = 0, stand_in_pieces_ = 0;
+    mutable uint64_t lists_epoch_ = UINT64_MAX, stand_in_epoch_ = UINT64_MAX, stand_in_frame_ = UINT64_MAX;
+    mutable uint32_t stand_in_list_ = 0;
 #ifdef XI12_SCENE_DEBUG
     void compare_view();
     void compare_native_draw(uintptr_t placement, bool fallback=false);

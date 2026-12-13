@@ -219,8 +219,9 @@ struct SunJob {
     float edge;
     float streaks;                      // screen streaks from the sun (its `shafts` program): 0 none
     float halos;                        // halos round lamps and torches (`shafts`): their strength, 0 none
+    float reach;                        // the shadows' reach (Slot::sun_reach; 0: no limit)
 };
-static_assert(sizeof(SunJob) == 188, "look_sun.hlsl's job; the root signature holds it as constants (64 values at most with its other parameters)");
+static_assert(sizeof(SunJob) == 192, "look_sun.hlsl's job; the root signature holds it as constants (64 values at most with its other parameters)");
 // Soft shadow edges' constants (look_soft.hlsl `job`).
 struct SoftJob {
     float depth_map[4], size[4], soft[4], pixel[4];
@@ -242,7 +243,7 @@ struct BounceJob {
     uint32_t traced[4];                 // path tracing: the bounces traced before the meters are read, a check view, the dial
                                         // on characters' light (a float's bits), lamps picked a pixel
     float traced_dials[4];              // contact shading's strength and reach on the light from all round; surface shine and its roughness
-    float traced_more[4];               // x unused; the areas' fog colours (bits)
+    float traced_more[4];               // x: the sun's shadows' reach (Slot::sun_reach; 0: no limit); the areas' fog colours (bits)
     float sky_ring[16][4];              // the game's sky by height: each ring's colour over the dome's mean; w: its elevation, 0 to 1
     float water_box[16][4];             // the water's surface: each piece's box on the ground; water_height: their
     float water_height[16];             // heights; water_set: how many, the mirror's strength
@@ -276,7 +277,7 @@ static_assert(sizeof(LampBlock) == 50496 && offsetof(LampBlock, at) == 64 && off
               kLampBlock % 256 == 0 && kLampBlock <= 65536 && max_lamps <= 65536 && kLampColumnsMost * kLampColumnsMost <= kLampCells,
               "look_lamps.hlsli's lamp_job");
 // A ring slot's block; where its second and third jobs start (VR: the check views' and path tracing's right eye).
-constexpr UINT64 kBounceBlock = 3072, kBounceSecond = 1024, kBounceThird = 2048;
+constexpr UINT64 kBounceBlock = 3840, kBounceSecond = 1280, kBounceThird = 2560;
 // `compose`'s constants (look_soft.hlsl's b1: four steps, then the mask), a block each of a ring slot's kComposeSlots.
 struct ComposeSteps {
     SoftJob sun, lamp, ao, shaft;
@@ -296,7 +297,7 @@ constexpr uint32_t kSunTable = 0, kLampTable = 12, kAoTable = 24, kRayTables = 3
 // and each pixel's own colour as layered (t10), then the game's sky round the eye (t11, a cube), then the sun pass's hard
 // shadow (t12: its soft edges' `shade`, read by ray tracing's reflections for the glint).
 constexpr uint32_t kTraceTable = kRayTables, kTraceViews = 11, kGenerationViews = kTraceTable + kTraceViews;
-static_assert(sizeof(BounceJob) == 1024 && sizeof(BounceJob) <= kBounceSecond && kBounceSecond + sizeof(BounceJob) <= kBounceThird &&
+static_assert(sizeof(BounceJob) == 1088 && sizeof(BounceJob) <= kBounceSecond && kBounceSecond + sizeof(BounceJob) <= kBounceThird &&
               kBounceThird + sizeof(BounceJob) <= kBounceBlock && kBounceBlock % 256 == 0 && kBounceSecond % 256 == 0 &&
               kBounceThird % 256 == 0, "look_bounce.hlsl's job (VR: a second at kBounceSecond, a third at kBounceThird)");
 constexpr uint32_t kBounceRays = 128;   // look_bounce.hlsl's RAYS
@@ -354,6 +355,7 @@ constexpr uint32_t kBounceTurns = 8, kBounceSettle = 32;
 constexpr uint32_t kBounceMeters = bounce_meters;
 constexpr uint32_t kBounceLayers = bounce_count[0][2];   // the finest grid's z layers: a job's dispatch is that grid's size
 static_assert(bounce_count[0][2] % bounce_arrivals == 0 && bounce_count[1][2] % bounce_arrivals == 0 && bounce_count[2][2] % bounce_arrivals == 0 &&
+              bounce_count[3][2] % bounce_arrivals == 0 && bounce_count[4][2] % bounce_arrivals == 0 &&
               bounce_arrivals % kBounceTurns == 0 && kBounceSettle == kBounceTurns * 4 && kBounceRays % 64 == 0,
               "whole layers a turn and an arrival job; a settling job a quarter of its turn's layers (look_bounce.hlsl); whole rays a thread");
 // A sun pass's counts (look_sun.hlsl `counts`): rays, candidates (low, high), the bodies' rays; the turned faces'
@@ -789,6 +791,8 @@ class Helper {
     bool bounce_wiped_ = false;                // the pictures are empty (no scenery came yet)
     uint32_t bounce_turn_ = 0;                 // the jobs that lit a turn's rows so far
     int32_t bounce_first_[kBounceTurns][bounce_grids][3]{};   // per turn: the grids' first cells when its rows were last lit
+    uint32_t bounce_grids_lit_ = bounce_grids_least;          // the grids lit (Slot::bounce)
+    uint32_t bounce_grid_jobs_[bounce_grids]{};                // ... each one's jobs since it was turned on (kBounceTurns: whole)
     unsigned bounce_casters_ = 0, bounce_settle_ = 0;   // the scenery's size at the last job; jobs left measuring anew
     const char *bounce_why_ = "";              // the last pass's answer (one log line at each change)
     void open_bounce();
@@ -1919,6 +1923,7 @@ bool Helper::sun_pass(ID3D12GraphicsCommandList2 *list, Opened &g, const Slot &s
     const bool shafts = air_wanted && air;   // (else the caller lays them on: traced_air)
     j.streaks = shafts && slot.streaks > 0.f ? 1.f : 0.f;
     j.halos = shafts && halos ? (slot.halos < 1.f ? slot.halos : 1.f) : 0.f;
+    j.reach = slot.sun_reach > 0.f ? slot.sun_reach : 0.f;
     if (air_wanted != shaft_said_ && (shaft_said_ = air_wanted, log())) {
         fprintf(log_, "sun: the air's walk (light shafts %.2f, ground mist %.2f, thickness %.2f) %s from hand-off %llu\n",
                 double(slot.shaft_strength), double(slot.mist), double(slot.air_thick), air_wanted ? "on" : "off",
@@ -2605,11 +2610,27 @@ bool Helper::bounce_pass(ID3D12GraphicsCommandList2 *list, const Slot &slot, uns
     }
     if (!tlas && bounce_wiped_)
         return false;   // already empty
+    // The grids lit (Slot::bounce: as far as the land drawn reaches). One turned on is measured anew, every meter at its
+    // turn (its rows' first cells far away, so all are new), and read from no one until all its meters are (kBounceTurns
+    // jobs; while arriving, every meter is new in any case).
+    const uint32_t grids = slot.bounce < bounce_grids_least ? bounce_grids_least : slot.bounce < bounce_grids ? slot.bounce : bounce_grids;
+    if (grids != bounce_grids_lit_) {
+        for (uint32_t g = bounce_grids_lit_; g < grids; ++g) {
+            for (auto &turn : bounce_first_)
+                turn[g][0] = turn[g][1] = turn[g][2] = INT32_MIN / 2;
+            bounce_grid_jobs_[g] = 0;
+        }
+        if (grids > bounce_grids_lit_ && !bounce_lit_)
+            bounce_arrived_ = 0;   // (arriving: its earlier jobs left the new grid out)
+        if (log())
+            fprintf(log_, "bounce: %u grids lit (hand-off %llu)\n", grids, static_cast<unsigned long long>(slot.n)), fflush(log_);
+        bounce_grids_lit_ = grids;
+    }
     float grid_spacing = spacing;
     for (unsigned g = 0; g < bounce_grids; ++g, grid_spacing *= float(bounce_step)) {
         for (unsigned k = 0; k < 3; ++k)
             j.grid[g][k] = float(slot.bounce_first[g][k]);
-        j.grid[g][3] = grid_spacing;
+        j.grid[g][3] = g < grids && (!bounce_lit_ || bounce_grid_jobs_[g] >= kBounceTurns) ? grid_spacing : 0.f;
     }
     std::memcpy(j.middle, slot.bounce_middle, sizeof j.middle);
     const bool lit = len > 1e-6f && (slot.bounce_sun[0] > 0 || slot.bounce_sun[1] > 0 || slot.bounce_sun[2] > 0);
@@ -2711,6 +2732,7 @@ bool Helper::bounce_pass(ID3D12GraphicsCommandList2 *list, const Slot &slot, uns
     j.traced_dials[0] = slot.ao_strength > 0.f ? (slot.ao_strength < 1.f ? slot.ao_strength : 1.f) : 0.f;
     j.traced_dials[1] = slot.ao_radius >= 0.25f && slot.ao_radius <= 4.f ? slot.ao_radius : 1.5f;
     memcpy(&j.traced_more[1], slot.traced_fog, sizeof slot.traced_fog);   // (each area's fog colour, as bits)
+    j.traced_more[0] = slot.sun_reach > 0.f ? slot.sun_reach : 0.f;
     {   // surface shine and its roughness (path tracing's dials; the true picture shows them too)
         const float shine = slot.traced_set[TracedShine], rough = slot.traced_set[TracedRough];
         j.traced_dials[2] = shine > 0.f ? (shine < 1.f ? shine : 1.f) : 0.f;
@@ -2738,15 +2760,20 @@ bool Helper::bounce_pass(ID3D12GraphicsCommandList2 *list, const Slot &slot, uns
     if (tlas) {
         list->SetPipelineState(bounce_pso_.Get());
         list->SetComputeRootUnorderedAccessView(3, bounce_spots_->GetGPUVirtualAddress());
-        list->Dispatch(bounce_count[0][0] * bounce_count[0][1], kBounceLayers / step, bounce_grids);
+        list->Dispatch(bounce_count[0][0] * bounce_count[0][1], kBounceLayers / step, grids);
         std::memcpy(bounce_first_[first_layer % kBounceTurns], slot.bounce_first, sizeof bounce_first_[0]);
         if (arriving) {
             if (++bounce_arrived_ == bounce_arrivals) {   // every meter lit: the renderer may read them from this hand-off on
                 bounce_lit_ = true;
+                for (auto &jobs : bounce_grid_jobs_)
+                    jobs = kBounceTurns;   // (every lit grid's meters measured)
                 InterlockedExchange(&c_->bounce_ready, LONG(uint32_t(slot.n) ? uint32_t(slot.n) : 1u));
             }
         } else {
             ++bounce_turn_;
+            for (uint32_t g = 0; g < grids; ++g)
+                if (bounce_grid_jobs_[g] < kBounceTurns)
+                    ++bounce_grid_jobs_[g];
             if (bounce_settle_)
                 --bounce_settle_;
         }
@@ -2774,7 +2801,7 @@ bool Helper::bounce_pass(ID3D12GraphicsCommandList2 *list, const Slot &slot, uns
             to.pResource = res[2 + picture];
             from.pResource = res[picture];
             to.Type = from.Type = D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX;
-            for (unsigned g = 0; g < bounce_grids; ++g)
+            for (unsigned g = 0; g < grids; ++g)
                 for (unsigned z = first_layer; z < bounce_count[g][2]; z += step) {
                     const UINT y = (bounce_row_base[g] + z * bounce_rows_per_z(g)) * tile;
                     const D3D12_BOX box{0, y, 0, width, y + bounce_rows_per_z(g) * tile, 1};

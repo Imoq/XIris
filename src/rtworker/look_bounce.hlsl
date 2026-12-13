@@ -51,8 +51,8 @@ RWTexture2D<float4> lit : register(u0, space3);       // the sun pass's picture,
 SamplerState wrap : register(s0);                     // linear, wrapped
 SamplerState bounce_linear : register(s1);            // linear, clamped
 cbuffer job : register(b0) {
-    float4 bounce_grid[3];   // each grid's first cell and its meter spacing
-    int4 before[3];          // each grid's first cell when this job's rows were last lit
+    float4 bounce_grid[5];   // each grid's first cell and its meter spacing
+    int4 before[5];          // each grid's first cell when this job's rows were last lit
     float4 sun;              // toward the light (world, unit); w: there is a sun or moon
     float4 sun_colour;       // its colour as the game lights with it; w: the further bounces, 0 to 1
     float4 sky;              // the open sky's light; w: coloured bounce, 0 grey to 1 full
@@ -84,7 +84,7 @@ cbuffer job : register(b0) {
                              // many lamps a pixel picks at random (0: a ray to every lamp in reach, as the true picture)
     float4 traced_dials;     // x, y: contact shading's strength and reach on the least light (the picture's own dials);
                              // z: surface shine on our scenery (0: matte, as the game draws it; to 1); w: its roughness
-    float4 traced_more;      // x: unused; y to w: the frame's first three fog colours (as bits, 0x00RRGGBB; Slot::traced_fog)
+    float4 traced_more;      // x: the sun's shadows' reach in units (Distant Lighting off; 0: no limit); y to w: the frame's first three fog colours (as bits, 0x00RRGGBB; Slot::traced_fog)
     float4 sky_rings[16];    // the game's own sky by height (true_job.w's bits 2 to 6: how many; under 2: none): each ring
                              // of its dome from the horizon up, its colour over the dome's mean as a level floor takes it;
                              // w: its elevation, 0 the horizon to 1 overhead
@@ -394,7 +394,7 @@ void meters(uint3 group : SV_GroupID, uint thread : SV_GroupIndex) {
     // The world cell this place holds now: the one within the grid that wraps to it.
     const int3 first = int3(bounce_grid[g].xyz);
     const int3 cell = first + ((place - first) & (count - 1));
-    const float spacing = bounce_grid[g].w;
+    const float spacing = bounce_grid[0].w * float(1u << (2u * uint(g)));   // (bounce_step 4; bounce_grid[g].w is 0 until the grid may be read)
     const float3 at = bounce_meter(cell, spacing);
     uint meter = uint(place.z * count.x * count.y) + group.x;   // after the finer grids' meters (bounce_meter_base)
     for (int k = 0; k < g; ++k)
@@ -1097,7 +1097,10 @@ float3 truth_sunlit(uint2 px, Look s, float pixel, inout uint rng) {
         const bool turned = !s.marked && dot(s.face, l) <= 0;
         // (the pixel's width across the light, as the sun pass's: on our scenery stretched by how it slants to the eye)
         if (!s.marked) shadow_footprint = pixel * saturate(abs(dot(s.face, l))) / max(dot(s.face, normalize(inverse_view[3].xyz - s.p)), 0.05);
-        if (!truth_blocked(s.p + (turned ? -s.face : truth_off(s.face, l, s.marked)) * s.lift, l, 4000, s.marked ? 0.25 : 0, rng, turned))
+        // (Distant Lighting off: past the reach, lit without a ray; over its last 15 % a growing share of the rays left out)
+        const float reach = traced_more.x, far = reach > 0 ? saturate((view_w(s.d) - 0.85 * reach) / (0.15 * reach)) : 0;
+        if ((far > 0 && truth_random(rng) < far) ||
+            !truth_blocked(s.p + (turned ? -s.face : truth_off(s.face, l, s.marked)) * s.lift, l, 4000, s.marked ? 0.25 : 0, rng, turned))
             sunlit = term;
     }
     truth_card = 0;

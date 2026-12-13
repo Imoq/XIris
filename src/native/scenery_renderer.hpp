@@ -2,6 +2,7 @@
 #include "scene_registry.hpp"
 #include "lamp_points.hpp"
 #include "material_maps.hpp"
+#include <cfloat>
 #include <cstdio>
 #include <functional>
 
@@ -130,7 +131,7 @@ public:
     // scaled; `floor`: the least light, as a share of the game's ambient; `alone`: the check view, the meters' light alone.
     struct Bounce {
         D3D12_CPU_DESCRIPTOR_HANDLE pictures[2]{};
-        DirectX::XMFLOAT4 grid[3]{};
+        DirectX::XMFLOAT4 grid[5]{};   // (look::bounce_grids)
         DirectX::XMFLOAT4 middle{};   // the point the grids are centred on; w: cells up or down to each grid's middle
         float strength=1,floor=0;
         float least[3]{};   // the least light anywhere, a colour (min_light of the zone's ambient; 0: none)
@@ -144,6 +145,10 @@ public:
         bool relief=false;
     };
     void bounce(const Bounce *b) { bounce_on_=b!=nullptr; if(b) bounce_=*b; }
+    // The world box (x and z) round the scenery the main view and the eyes drew since the last take (empty: min > max):
+    // bounce light lights as many grids as it reaches (look::bounce_grids_wanted).
+    struct Reach { float min_x=FLT_MAX,min_z=FLT_MAX,max_x=-FLT_MAX,max_z=-FLT_MAX; };
+    Reach take_drawn() { const Reach r=drawn_; drawn_={}; return r; }
     // What bounce() last set (VR: the frame's meters, kept for both eyes' draws).
     const Bounce *bounce_now() const { return bounce_on_ ? &bounce_ : nullptr; }
     // Our own sun light's shaders are ready (made with the rest at the first draw; false before it, or when they failed).
@@ -229,6 +234,7 @@ private:
     bool sun_all_=false;                                    // ... on everything: pieces lit by another light add ours
     bool bounce_on_=false;                                  // the next render reads the light meters (bounce)
     Bounce bounce_;
+    Reach drawn_;
     unsigned bounce_parameter_=0;                           // their table's place in the root signature
     D3D12_CPU_DESCRIPTOR_HANDLE sun_rtv_[4]{};
     bool sun_lamps_=false;                                  // ... and the lamp surface as a fifth target (sun_targets)

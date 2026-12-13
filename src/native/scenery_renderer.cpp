@@ -33,7 +33,7 @@ cbuffer Object : register(b0) {
  float4 own_local;  // ... and the way toward it in the piece's own space (unit; the bump path's normals live there)
  float4 bounce;     // bounce light: x on; y the meters' light scaled; z the least light, as a share of the ambient; w: their light alone (a check)
  row_major float4x4 view_to_world;   // ... the main view's space to the world's (row vectors)
- float4 bounce_grid[3];              // ... each grid's first cell and its meter spacing (look_bounce_read.hlsli)
+ float4 bounce_grid[5];              // ... each grid's first cell and its meter spacing (look_bounce_read.hlsli)
  float4 bounce_middle;               // ... the point the grids are centred on; w: cells up or down to each grid's middle
  float4 closed;     // closed-in places (with bounce light): x the open sky's edge (bounce_closed; 0: off), y how much of the
                     // game's light is kept there (the indoor dial), w: the check view's open sky edge (0: off)
@@ -136,7 +136,11 @@ struct Vertex { float4 p:SV_Position; float4 color:COLOR; float2 uv:TEXCOORD0; f
 Vertex vs_main(Input v) {
  Vertex o; o.p=mul(float4(v.p,1),world_to_clip); o.color=v.color.bgra; o.uv=v.uv;
  float fd=material.x>.5 ? o.p.w : abs(mul(float4(v.p,1),world_to_view).z);
- o.fog=fog_params.z>.5 ? saturate((fog_params.y-fd)/(fog_params.y-fog_params.x)) : 1;
+ // The game's fog, from fog_params.x to .y; .z: 0 no fog, else where it is whole. Beyond .y (Draw Distance): the
+ // game's own ramp to 80 % fog, then on from there to whole fog at .z, so far land shows through it and fades at the edge.
+ float fog=saturate((fog_params.y-fd)/(fog_params.y-fog_params.x));
+ if(fog_params.z>fog_params.y && fog<.2) { float knee=fog_params.y-.2*(fog_params.y-fog_params.x); fog=.2*saturate((fog_params.z-fd)/(fog_params.z-knee)); }
+ o.fog=fog_params.z>0 ? fog : 1;
  float3 local=0;
  float3 point_position=material.x>.5 ? v.p : mul(float4(v.p,1),world_to_view).xyz;
  float3 point_normal=material.x>.5 ? v.n : mul(float4(v.n,0),normal_matrix).xyz;
@@ -564,7 +568,7 @@ struct Constants {
  XMFLOAT4 direction,diffuse,ambient,material,direction2,diffuse2,fog_color,fog_params,shadow_flags,half_pixel;
  struct Point { XMFLOAT4 position,diffuse,attenuation,ambient; } points[4];
  XMFLOAT4 own,own_view,own_color,own_local;   // our own sun light only (zero otherwise)
- XMFLOAT4 bounce; XMFLOAT4X4 view_to_world; XMFLOAT4 bounce_grid[3]; XMFLOAT4 bounce_middle;   // bounce light only (zero otherwise)
+ XMFLOAT4 bounce; XMFLOAT4X4 view_to_world; XMFLOAT4 bounce_grid[5]; XMFLOAT4 bounce_middle;   // bounce light only (zero otherwise)
  XMFLOAT4 closed;   // ... and closed-in places
  XMFLOAT4 least;    // ... and the least light anywhere
  XMFLOAT4 maps;     // the material maps' strength on this draw (0: none; below 0: their normals alone)
@@ -867,6 +871,11 @@ const std::vector<SceneryRenderer::Draw> &SceneryRenderer::select(const SceneReg
         if(view_id==0) scene.record_view_stage(o,6);
 #endif
         if(view_id<3 && scene.view_requested) scene.record_view_selection(o,view_id);
+        if(view_id<3) {   // (how far the drawn land reaches: bounce light's grids)
+            const bool box=o.world_bounds_ready && o.world_bounds_any;
+            drawn_.min_x=(std::min)(drawn_.min_x,box?o.world_bounds.min.x:o.origin.x); drawn_.max_x=(std::max)(drawn_.max_x,box?o.world_bounds.max.x:o.origin.x);
+            drawn_.min_z=(std::min)(drawn_.min_z,box?o.world_bounds.min.z:o.origin.z); drawn_.max_z=(std::max)(drawn_.max_z,box?o.world_bounds.max.z:o.origin.z);
+        }
 #ifdef XI12_SCENE_DEBUG
         if(view_id==0 && scene.view_compare) ++scene.view_owned_selection_visits;
 #endif
@@ -1101,7 +1110,12 @@ bool SceneryRenderer::render(const SceneRegistry &scene,const SceneryTarget &tar
             for(unsigned i=0;i<fog_count_ && !fog_index;++i) if(fog_table_[i]==rgb) fog_index=i+1;
             if(!fog_index && fog_count_<3) { fog_table_[fog_count_]=rgb; fog_index=++fog_count_; }
         }
-        c.fog_color=unpack_color(environment.fog_color); fog_end_=environment.fog_end; fog_seen_ok_=fog_enabled_; c.fog_params={environment.fog_start,environment.fog_end,fog_enabled_?1.f:0.f,o.normalize_normals?1.f:0.f};
+        c.fog_color=unpack_color(environment.fog_color); fog_end_=environment.fog_end; fog_seen_ok_=fog_enabled_;
+        float fog_start=environment.fog_start,fog_end=environment.fog_end;
+        if(!scene.far_fog && fog_end>0 && scene.far_distance>fog_end) {   // (Distant Fog off: the whole fog stretched to Draw Distance)
+            const float k=scene.far_distance/fog_end; fog_start*=k; fog_end*=k;
+        }
+        c.fog_params={fog_start,fog_end,fog_enabled_?(std::max)(fog_end,scene.far_distance):0.f,o.normalize_normals?1.f:0.f};
         const bool eye=target.view_id==1 || target.view_id==2 || independent_view_;
         const auto &lights=eye?o.eye_local_lights:o.local_lights;
         // (The game's own light off, or made ours: none of its lights. And lamps and torches as our own lights: none of

@@ -234,6 +234,15 @@ std::vector<Row> display(const C &c) {
             "blurring into the distance."),
         slider("sharpen", "Sharpening", 0, 100, PCT, 100, "Edges and fine detail made crisper after upscaling, or at Render "
             "Scale 100%. Menus and names are not affected. 0%: off."),
+        slider("draw_distance", "Draw Distance", 0, 2000, "%.0f units", 1, "How far away the zone's land is drawn. The game "
+            "stops drawing it well before the edge of the zone, wherever you stand, whatever its own draw distance. Nearer "
+            "than 100 units the game decides as before. Farther costs frame rate. 0: off, the game's own."),
+        toggle("draw_fog", "Distant Fog", "The game's fog stays as it is near you, and far land shows faintly through it, "
+            "fading out by the Draw Distance. Off: the game's fog is stretched out to the Draw Distance, so far land shows "
+            "clearly and the haze near you thins too, as raising the game's own draw distance does.").indent(1).off(c.num("draw_distance") == 0),
+        toggle("draw_light", "Distant Lighting", "Sun and moon shadows, and Global Illumination's light and shade, reach as "
+            "far as the land drawn, out past 2000 units, worked out only as far as you can see. Off: they fade out by about "
+            "350 units, and farther land is lit without shadows (faster).").indent(1),
     };
 }
 
@@ -838,6 +847,7 @@ const std::unordered_map<std::string, std::vector<Section>> &layouts() {
             { "Path Tracing", { "traced_bounces", "traced_lamps", "traced_preset", "traced_regen" }, nullptr } } },
         { "display", {
             { "Screen", { "vsync", "show_fps", "fps_limit", ">fps_background", "world", "sharpen", "detail", "aniso", "cutscene_speed" }, nullptr },
+            { "Draw Distance", { "draw_distance", ">draw_fog", ">draw_light" }, nullptr },
             { "Panel", { "panel_size", "panel_lang", "update_check" }, nullptr } } },
         { "dlss", {
             { "Upscaling", { "upscaler", "dlss", "dlss_effects" }, nullptr },
@@ -1087,7 +1097,7 @@ const std::vector<std::string> &order() {
         "sun_rock", "rock_soft", "sun_size", "sun_soft", "sun_maps", "sun_horizon_height", "sun_horizon", "sun_tilt", "night",
         "bounce_strength", "bounce_sky", "bounce_back", "bounce_colour", "bounce_lamp_strength",
         "cave_light", "min_light", "glow_light", "sun_bounce", "lamp_strength", "lamp_reach", "lamp_size", "lamps_far",
-        "lamps_body", "lamps_plants", "lamps_crystals", "lamps_windows", "lamps_all", "lamps_flames", "water",
+        "lamps_body", "lamps_plants", "lamps_crystals", "lamps_windows", "lamps_all", "lamps_flames", "water", "draw_distance", "draw_fog", "draw_light",
         "lamps_own", "ao_strength", "ao_radius", "dlss_effects",
         "traced_bounces", "traced_bodies", "traced_lamps", "traced_preset", "traced_shine", "traced_rough",
         "traced", "effect_light", "spell_light", "ability_light", "skill_light", "monster_light", "pet_light", "item_light",
