@@ -745,10 +745,13 @@ class Helper {
     bool traced_air(ID3D12GraphicsCommandList2 *list, Opened &g, const Slot &slot, uint32_t width, uint32_t height, unsigned r,
                     ID3D12DescriptorHeap *heap, ID3D12Resource *onto);
     void traced_said(const char *why, const Slot &slot);
-    // Ray tracing's reflections (look_bounce.hlsl's `mirrors`, on the bounce root): made at its first use, where the card
-    // reads the sun pass's picture back as it writes it.
+    // Ray tracing's reflections (look_bounce.hlsl's `mirrors`, on the bounce root): made for the first generation that asks
+    // for them (GenerationMirrors), before it is acknowledged, where the card reads the sun pass's picture back as it writes
+    // it. Never inside a hand-off: a card whose driver takes over a second to make it (AMD's, issue 248) would be stopped
+    // by the renderer's one-second stall clock on every try.
     ComPtr<ID3D12PipelineState> mirror_pso_;
     bool mirror_tried_ = false;
+    void open_mirrors();
     bool mirror_pass(ID3D12GraphicsCommandList2 *list, Opened &g, const Slot &slot, uint32_t width, uint32_t height, unsigned r,
                      bool apart);
     // Path tracing's own grain remover (look_clean.hlsl), for pictures whose upscaler is FSR (Ray Reconstruction is
@@ -2964,19 +2967,24 @@ bool Helper::traced_pass(ID3D12GraphicsCommandList2 *list, Opened &g, const Slot
 
 // Ray tracing's reflections (look_bounce.hlsl's `mirrors`) over the sun pass's picture, before the air is laid on
 // (view_job): path tracing's water and surface shine, with path tracing's constants (traced_pass's) in this view's block.
+void Helper::open_mirrors() {
+    mirror_tried_ = true;
+    const ULONGLONG began = GetTickCount64();
+    D3D12_FEATURE_DATA_D3D12_OPTIONS options{};
+    if (bounce_root_ && SUCCEEDED(dev_->CheckFeatureSupport(D3D12_FEATURE_D3D12_OPTIONS, &options, sizeof options)) &&
+        options.TypedUAVLoadAdditionalFormats &&
+        FAILED(make_pipeline(dev_.Get(), bounce_root_.Get(), {kLookBounce_mirrors, sizeof kLookBounce_mirrors}, mirror_pso_)))
+        mirror_pso_.Reset();
+    if (log())
+        fprintf(log_, mirror_pso_ ? "mirrors: its program made (%llu ms)\n" : "mirrors: its program could not be made; no reflections in ray tracing (%llu ms)\n",
+                static_cast<unsigned long long>(GetTickCount64() - began)),
+            fflush(log_);
+}
+
 bool Helper::mirror_pass(ID3D12GraphicsCommandList2 *list, Opened &g, const Slot &slot, uint32_t width, uint32_t height, unsigned r,
                          bool apart) {
-    if (!mirror_tried_) {
-        mirror_tried_ = true;
-        D3D12_FEATURE_DATA_D3D12_OPTIONS options{};
-        if (bounce_root_ && SUCCEEDED(dev_->CheckFeatureSupport(D3D12_FEATURE_D3D12_OPTIONS, &options, sizeof options)) &&
-            options.TypedUAVLoadAdditionalFormats &&
-            FAILED(make_pipeline(dev_.Get(), bounce_root_.Get(), {kLookBounce_mirrors, sizeof kLookBounce_mirrors}, mirror_pso_)))
-            mirror_pso_.Reset();
-        if (log())
-            fprintf(log_, mirror_pso_ ? "mirrors: its program made\n" : "mirrors: its program could not be made; no reflections in ray tracing\n"),
-                fflush(log_);
-    }
+    if (!mirror_tried_)   // (made with the pictures that ask for them, open_mirrors; never here, inside a hand-off)
+        return false;
     float mip_bias = 0;
     const D3D12_GPU_VIRTUAL_ADDRESS tlas = scene_.tlas(slot.scene_frame, mip_bias);
     BounceJob j;
@@ -3849,6 +3857,8 @@ bool Helper::generations() {
     open_parts(g.sun != 0, (g.before & GenerationBounce) != 0, (g.before & (2 | GenerationMirrors)) != 0, (g.before & GenerationViews) != 0);
     if (between_pq(g.before) && !pq_tried_)
         open_pq();
+    if ((g.before & GenerationMirrors) && !mirror_tried_ && bounce_pso_)   // (on bounce light's root, as path tracing)
+        open_mirrors();
 #endif
 #ifdef XI12_NGX
     if ((g.before & GenerationNr) && !nr_tried_)
