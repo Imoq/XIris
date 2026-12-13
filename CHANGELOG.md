@@ -1,5 +1,42 @@
 # Changes
 
+## 1.0.17
+
+### Fixes
+
+- **Ray Tracing with reflections stays on** (#248). On some graphics cards, such as AMD's Radeon RX 7900 XTX, Ray
+  Tracing switched itself off about a second after it started, while Shadow Maps and Path Tracing worked. XIris now
+  prepares the reflections before the first picture that needs them, so a slow first preparation no longer stops it.
+- **The Windower add-on no longer loses a command** when it cannot write its command file at that moment (a virus
+  scanner holding it, for example). It tries again until the line goes through. Before, a lost character switch could
+  save the panel's settings and the FPS counter under the previous character.
+- **Video memory goes back down** when frame generation is turned off, and about a minute after Material Maps are
+  turned off. Material packs that carry only surface detail (`roughness = none`) take about half the video memory
+  they did.
+
+### New
+
+- **Draw Distance** (Display tab, off at first): the zone's land drawn out to 2,000 units. The game stops drawing
+  land well before the edge of the zone, whatever its own draw distance; this draws the rest.
+  - **Distant Fog** (on at first): the game's fog stays as it is near you, and far land shows faintly through it,
+    fading out by the Draw Distance. Off: the fog is stretched out to the Draw Distance, so far land shows clearly
+    and the haze near you thins too, as raising the game's own draw distance does.
+  - **Distant Lighting** (on at first): sun and moon shadows and Global Illumination reach as far as the land drawn.
+    Off: they fade out by about 350 units, which costs less.
+  - Global Illumination's longer reach is only worked out as far as the land drawn, so nobody pays for land they
+    don't see.
+- **Background FPS** has 5 FPS and 10 FPS, for multi-boxers (#234). The game's world keeps its normal speed at both.
+
+### For bug reports
+
+- **When the game freezes**, `xiris.log` now also says whether the game's thread is busy or waiting, and looks again
+  10 s later to tell a loop from a wait (#154, #237).
+
+### Coming
+
+- A coming release ends support for the settings add-ons of XIris 1.0.7 and before. If yours is that old, copy the
+  add-on from this download.
+
 ## 1.0.16
 
 ### Fixes

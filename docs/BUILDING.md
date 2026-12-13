@@ -24,7 +24,7 @@ may run at the same time; two builds of one folder share its `build` folder and 
 ## Packaging
 
 ```powershell
-scripts\Package.ps1 -Version 1.0.16 -ShaderCache <folder>\shader-cache.bin
+scripts\Package.ps1 -Version 1.0.17 -ShaderCache <folder>\shader-cache.bin
 ```
 
 This makes the download in `build\package` from the last build and a clean checkout. It needs the DLSS SDK and AMD's SDK.
