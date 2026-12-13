@@ -276,7 +276,7 @@ static_assert(sizeof(LampBlock) == 50496 && offsetof(LampBlock, at) == 64 && off
               kLampBlock % 256 == 0 && kLampBlock <= 65536 && max_lamps <= 65536 && kLampColumnsMost * kLampColumnsMost <= kLampCells,
               "look_lamps.hlsli's lamp_job");
 // A ring slot's block; where its second and third jobs start (VR: the check views' and path tracing's right eye).
-constexpr UINT64 kBounceBlock = 3072, kBounceSecond = 1024, kBounceThird = 2048;
+constexpr UINT64 kBounceBlock = 3840, kBounceSecond = 1280, kBounceThird = 2560;
 // `compose`'s constants (look_soft.hlsl's b1: four steps, then the mask), a block each of a ring slot's kComposeSlots.
 struct ComposeSteps {
     SoftJob sun, lamp, ao, shaft;
@@ -296,7 +296,7 @@ constexpr uint32_t kSunTable = 0, kLampTable = 12, kAoTable = 24, kRayTables = 3
 // and each pixel's own colour as layered (t10), then the game's sky round the eye (t11, a cube), then the sun pass's hard
 // shadow (t12: its soft edges' `shade`, read by ray tracing's reflections for the glint).
 constexpr uint32_t kTraceTable = kRayTables, kTraceViews = 11, kGenerationViews = kTraceTable + kTraceViews;
-static_assert(sizeof(BounceJob) == 1024 && sizeof(BounceJob) <= kBounceSecond && kBounceSecond + sizeof(BounceJob) <= kBounceThird &&
+static_assert(sizeof(BounceJob) == 1088 && sizeof(BounceJob) <= kBounceSecond && kBounceSecond + sizeof(BounceJob) <= kBounceThird &&
               kBounceThird + sizeof(BounceJob) <= kBounceBlock && kBounceBlock % 256 == 0 && kBounceSecond % 256 == 0 &&
               kBounceThird % 256 == 0, "look_bounce.hlsl's job (VR: a second at kBounceSecond, a third at kBounceThird)");
 constexpr uint32_t kBounceRays = 128;   // look_bounce.hlsl's RAYS
@@ -354,6 +354,7 @@ constexpr uint32_t kBounceTurns = 8, kBounceSettle = 32;
 constexpr uint32_t kBounceMeters = bounce_meters;
 constexpr uint32_t kBounceLayers = bounce_count[0][2];   // the finest grid's z layers: a job's dispatch is that grid's size
 static_assert(bounce_count[0][2] % bounce_arrivals == 0 && bounce_count[1][2] % bounce_arrivals == 0 && bounce_count[2][2] % bounce_arrivals == 0 &&
+              bounce_count[3][2] % bounce_arrivals == 0 && bounce_count[4][2] % bounce_arrivals == 0 &&
               bounce_arrivals % kBounceTurns == 0 && kBounceSettle == kBounceTurns * 4 && kBounceRays % 64 == 0,
               "whole layers a turn and an arrival job; a settling job a quarter of its turn's layers (look_bounce.hlsl); whole rays a thread");
 // A sun pass's counts (look_sun.hlsl `counts`): rays, candidates (low, high), the bodies' rays; the turned faces'

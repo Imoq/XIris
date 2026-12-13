@@ -362,7 +362,7 @@ cbuffer VSCommon : register(b3) {
 		if (bounce)
 			s << "Texture2D<float4> bounce_light : register(t11); Texture2D<float2> bounce_reach : register(t12);\n"
 			     "SamplerState bounce_linear : register(s5);\n"
-			     "cbuffer FFBounce : register(b4) { row_major float4x4 view_to_world; float4 bounce; float4 bounce_grid[3]; float4 bounce_middle; float4 closed; float4 least; };\n"
+			     "cbuffer FFBounce : register(b4) { row_major float4x4 view_to_world; float4 bounce; float4 bounce_grid[5]; float4 bounce_middle; float4 closed; float4 least; };\n"
 			  << kBounceRead;
 		s << "struct VSIn {";
 		uint32_t present = 0;

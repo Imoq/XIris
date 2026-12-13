@@ -130,7 +130,7 @@ public:
     // scaled; `floor`: the least light, as a share of the game's ambient; `alone`: the check view, the meters' light alone.
     struct Bounce {
         D3D12_CPU_DESCRIPTOR_HANDLE pictures[2]{};
-        DirectX::XMFLOAT4 grid[3]{};
+        DirectX::XMFLOAT4 grid[5]{};   // (look::bounce_grids)
         DirectX::XMFLOAT4 middle{};   // the point the grids are centred on; w: cells up or down to each grid's middle
         float strength=1,floor=0;
         float least[3]{};   // the least light anywhere, a colour (min_light of the zone's ambient; 0: none)

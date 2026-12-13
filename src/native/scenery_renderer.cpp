@@ -33,7 +33,7 @@ cbuffer Object : register(b0) {
  float4 own_local;  // ... and the way toward it in the piece's own space (unit; the bump path's normals live there)
  float4 bounce;     // bounce light: x on; y the meters' light scaled; z the least light, as a share of the ambient; w: their light alone (a check)
  row_major float4x4 view_to_world;   // ... the main view's space to the world's (row vectors)
- float4 bounce_grid[3];              // ... each grid's first cell and its meter spacing (look_bounce_read.hlsli)
+ float4 bounce_grid[5];              // ... each grid's first cell and its meter spacing (look_bounce_read.hlsli)
  float4 bounce_middle;               // ... the point the grids are centred on; w: cells up or down to each grid's middle
  float4 closed;     // closed-in places (with bounce light): x the open sky's edge (bounce_closed; 0: off), y how much of the
                     // game's light is kept there (the indoor dial), w: the check view's open sky edge (0: off)
@@ -568,7 +568,7 @@ struct Constants {
  XMFLOAT4 direction,diffuse,ambient,material,direction2,diffuse2,fog_color,fog_params,shadow_flags,half_pixel;
  struct Point { XMFLOAT4 position,diffuse,attenuation,ambient; } points[4];
  XMFLOAT4 own,own_view,own_color,own_local;   // our own sun light only (zero otherwise)
- XMFLOAT4 bounce; XMFLOAT4X4 view_to_world; XMFLOAT4 bounce_grid[3]; XMFLOAT4 bounce_middle;   // bounce light only (zero otherwise)
+ XMFLOAT4 bounce; XMFLOAT4X4 view_to_world; XMFLOAT4 bounce_grid[5]; XMFLOAT4 bounce_middle;   // bounce light only (zero otherwise)
  XMFLOAT4 closed;   // ... and closed-in places
  XMFLOAT4 least;    // ... and the least light anywhere
  XMFLOAT4 maps;     // the material maps' strength on this draw (0: none; below 0: their normals alone)

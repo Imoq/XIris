@@ -8,20 +8,20 @@
 //   Texture2D<float4> bounce_light;   each meter's light by direction
 //   Texture2D<float2> bounce_reach;   how far each meter sees by direction, and that squared
 //   SamplerState bounce_linear;       linear, clamped
-//   float4 bounce_grid[3];            each grid's first cell (x, y, z: whole numbers) and its meter spacing in units
+//   float4 bounce_grid[5];            each grid's first cell (x, y, z: whole numbers) and its meter spacing in units
 //   float4 bounce_middle;             the point the grids are centred on (world units) and, in w, how many cells up or
 //                                     down from it each grid's middle sits
 // The layout is look_protocol.hpp's: a meter's world cell wrapped into its grid's size gives its number in its z layer,
 // x + y * nx; its square is in column (that number % BOUNCE_ROW_SQUARES) and row (the grid's first row + z * nx * ny /
 // BOUNCE_ROW_SQUARES + that number / BOUNCE_ROW_SQUARES), so a grid follows the character without its meters moving. The
 // finest grid is 64 x 32 x 64 meters (out to the 50 units the game shows characters at), the others 32 x 16 x 32.
-#define BOUNCE_GRIDS 3
+#define BOUNCE_GRIDS 5
 #define BOUNCE_ROW_SQUARES 512
-#define BOUNCE_ROWS 320
+#define BOUNCE_ROWS 384
 #define BOUNCE_LIGHT_TILE 8
 #define BOUNCE_REACH_TILE 16
-static const int3 kBounceCount[BOUNCE_GRIDS] = { int3(64, 32, 64), int3(32, 16, 32), int3(32, 16, 32) };
-static const int kBounceRowBase[BOUNCE_GRIDS] = { 0, 256, 288 };
+static const int3 kBounceCount[BOUNCE_GRIDS] = { int3(64, 32, 64), int3(32, 16, 32), int3(32, 16, 32), int3(32, 16, 32), int3(32, 16, 32) };
+static const int kBounceRowBase[BOUNCE_GRIDS] = { 0, 256, 288, 320, 352 };
 // Where a cell's meter sits in it, in cells. Not on whole heights: the game's floors often are, and a meter lying in a
 // floor would see under it.
 static const float3 kBounceAt = float3(0.5, 0.37, 0.5);

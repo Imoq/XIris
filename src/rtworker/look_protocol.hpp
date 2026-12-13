@@ -13,7 +13,7 @@
 #include <windows.h>
 
 namespace xi12::look {
-constexpr uint32_t magic = 0x4B4F4F4C, version = 58;   // 32:the effects mask; 33: the true picture; 34: path tracing; 35: each area's fog; 36: the air, the painted colours' dial; 37: the sky's rings; 38: which surfaces mirror, lamp halos, still water; 39: path tracing and streaks in the eyes; 40: frame generation; 41: its answer on a fence of its own ("<mapping>-between"); 42: FSR; 43: FSR frame generation; 44: AMD's Ray Regeneration; 45: sun capabilities; 46: a cave's light; 48: no shared fences under Wine (cpu_fences, look_relay.hpp); 49: DLSS 5; 50: each lamp's own body (lamp_own); 51: the game's sky round the eye; 52: an HDR world (its sunlight and sky dials; NVIDIA's made frames in HDR10's form); 53: DLSS 5's model, its passes, its own skin mask's switch, its amount past 1 on every pixel; 54: the light's parts made at their first use (Generation::sun, bits 1 to 3; XI12_LIGHT_EARLY); 55: the fields nothing read taken out; 56: the plant self-pass (plant_pass), the meters' speed (bounce_speed) and path tracing's sky dial taken out (each was always the same); 57: the eyes that adapt (eye, eye_strength, eye_speed) taken out (never on); 58: each lamp's ceiling (lamp_peak)   // 'LOOK'; the parked ray role's block has its own magic
+constexpr uint32_t magic = 0x4B4F4F4C, version = 59;   // 32:the effects mask; 33: the true picture; 34: path tracing; 35: each area's fog; 36: the air, the painted colours' dial; 37: the sky's rings; 38: which surfaces mirror, lamp halos, still water; 39: path tracing and streaks in the eyes; 40: frame generation; 41: its answer on a fence of its own ("<mapping>-between"); 42: FSR; 43: FSR frame generation; 44: AMD's Ray Regeneration; 45: sun capabilities; 46: a cave's light; 48: no shared fences under Wine (cpu_fences, look_relay.hpp); 49: DLSS 5; 50: each lamp's own body (lamp_own); 51: the game's sky round the eye; 52: an HDR world (its sunlight and sky dials; NVIDIA's made frames in HDR10's form); 53: DLSS 5's model, its passes, its own skin mask's switch, its amount past 1 on every pixel; 54: the light's parts made at their first use (Generation::sun, bits 1 to 3; XI12_LIGHT_EARLY); 55: the fields nothing read taken out; 56: the plant self-pass (plant_pass), the meters' speed (bounce_speed) and path tracing's sky dial taken out (each was always the same); 57: the eyes that adapt (eye, eye_strength, eye_speed) taken out (never on); 58: each lamp's ceiling (lamp_peak); 59: bounce light's five grids (out past 2,000 units, for Draw Distance)   // 'LOOK'; the parked ray role's block has its own magic
 enum : LONG { Starting = 0, Ready = 1, Failed = 2, Stopped = 3 };
 constexpr DWORD exit_other_version = 4;   // the helper's exit code when this block is another XIris version's
 constexpr DWORD exit_dll_missing = 6;     // ... when one of its graphics DLLs could not be loaded (main.cpp; xiris-helper.log names it)
@@ -169,21 +169,23 @@ enum : uint32_t {
 // by direction; "<mapping>-bouncereach", RG16F: how far it sees by direction, and that squared) and reads when it draws our
 // scenery. `bounce_grids` nested grids, each bounce_step times coarser than the one inside it: the finest of
 // 64 x 32 x 64 meters (out to the 50 units the game shows characters at: look_bounce.hlsl),
-// the others 32 x 16 x 32 (bounce_count). A meter's place in the pictures is its world cell wrapped (powers of two), so a
+// the others 32 x 16 x 32 (bounce_count); with the finest 2 units apart, the coarsest two (128 and 512) light far land out
+// past 2,000 units (the Draw Distance slider's end). A meter's place in the pictures is its world cell wrapped (powers of two), so a
 // grid follows the character without its meters moving: its number in the grid's z layer, x + y * nx, gives the column
 // (that number modulo bounce_row_squares) and, with z, the row (bounce_row_base[grid] + z * nx * ny / bounce_row_squares +
 // that number / bounce_row_squares); a square of bounce_light_tile (or bounce_reach_tile) texels each, its outer ring a
 // border for the filter. The same numbers are in look_bounce_read.hlsli.
-constexpr uint32_t bounce_grids = 3, bounce_step = 4;
-constexpr uint32_t bounce_count[bounce_grids][3] = {{64, 32, 64}, {32, 16, 32}, {32, 16, 32}};
+constexpr uint32_t bounce_grids = 5, bounce_step = 4;
+constexpr uint32_t bounce_count[bounce_grids][3] = {{64, 32, 64}, {32, 16, 32}, {32, 16, 32}, {32, 16, 32}, {32, 16, 32}};
 constexpr uint32_t bounce_row_squares = 512;
 constexpr uint32_t bounce_rows_per_z(uint32_t g) { return bounce_count[g][0] * bounce_count[g][1] / bounce_row_squares; }
-constexpr uint32_t bounce_row_base[bounce_grids] = {0, bounce_count[0][2] * bounce_rows_per_z(0),
-                                                    bounce_count[0][2] * bounce_rows_per_z(0) + bounce_count[1][2] * bounce_rows_per_z(1)};
-constexpr uint32_t bounce_rows = bounce_row_base[2] + bounce_count[2][2] * bounce_rows_per_z(2);
+constexpr uint32_t bounce_rows_before(uint32_t g) { return g ? bounce_rows_before(g - 1) + bounce_count[g - 1][2] * bounce_rows_per_z(g - 1) : 0; }
+constexpr uint32_t bounce_row_base[bounce_grids] = {bounce_rows_before(0), bounce_rows_before(1), bounce_rows_before(2), bounce_rows_before(3), bounce_rows_before(4)};
+constexpr uint32_t bounce_rows = bounce_rows_before(bounce_grids);
 constexpr uint32_t bounce_meters_in(uint32_t g) { return bounce_count[g][0] * bounce_count[g][1] * bounce_count[g][2]; }
-constexpr uint32_t bounce_meter_base[bounce_grids] = {0, bounce_meters_in(0), bounce_meters_in(0) + bounce_meters_in(1)};
-constexpr uint32_t bounce_meters = bounce_meter_base[2] + bounce_meters_in(2);
+constexpr uint32_t bounce_meters_before(uint32_t g) { return g ? bounce_meters_before(g - 1) + bounce_meters_in(g - 1) : 0; }
+constexpr uint32_t bounce_meter_base[bounce_grids] = {bounce_meters_before(0), bounce_meters_before(1), bounce_meters_before(2), bounce_meters_before(3), bounce_meters_before(4)};
+constexpr uint32_t bounce_meters = bounce_meters_before(bounce_grids);
 constexpr uint32_t bounce_light_tile = 8, bounce_reach_tile = 16;
 // On arriving in a zone (or at another spacing) every meter is measured anew, a sixteenth of every grid's z layers a job,
 // so no frame carries it all; the renderer reads the meters once all sixteen are done (Control::bounce_ready).
@@ -191,9 +193,9 @@ constexpr uint32_t bounce_arrivals = 16;
 constexpr float bounce_at[3] = {0.5f, 0.37f, 0.5f};   // where a cell's meter sits in it, in cells (kBounceAt there)
 constexpr uint32_t bounce_light_width = bounce_row_squares * bounce_light_tile, bounce_light_height = bounce_rows * bounce_light_tile;
 constexpr uint32_t bounce_reach_width = bounce_row_squares * bounce_reach_tile, bounce_reach_height = bounce_rows * bounce_reach_tile;
-static_assert(bounce_rows == 320 && bounce_meters == 163840 && bounce_reach_height <= 16384 &&
-              bounce_count[0][0] * bounce_count[0][1] % bounce_row_squares == 0 && bounce_count[1][0] * bounce_count[1][1] % bounce_row_squares == 0 &&
-              bounce_count[2][0] * bounce_count[2][1] % bounce_row_squares == 0, "the bounce pictures' layout (look_bounce_read.hlsli)");
+constexpr bool bounce_rows_whole() { for (uint32_t g = 0; g < bounce_grids; ++g) if (bounce_count[g][0] * bounce_count[g][1] % bounce_row_squares) return false; return true; }
+static_assert(bounce_rows == 384 && bounce_meters == 196608 && bounce_reach_height <= 16384 && bounce_rows_whole(),
+              "the bounce pictures' layout (look_bounce_read.hlsli)");
 // The helper's bounce views (Slot::bounce_view), drawn in the picture's place after the sun pass: the meters as dots in
 // their own light, the world as a meter's ray sees it, and the true picture (version 32: a still reference, traced with
 // random rays from every pixel and added up while the camera holds still; look_bounce.hlsl's `truth`).
@@ -491,10 +493,10 @@ static_assert(sizeof(Generation) == 48, "the generation's layout is part of the 
 static_assert(offsetof(Slot, sr) == 304 && offsetof(Slot, sun_strength) == 336 && offsetof(Slot, scene_frame) == 344 &&
               sizeof(Body) == 24 && offsetof(Slot, bodies_pool) == 352 && offsetof(Slot, sun_view) == 364 &&
               offsetof(Slot, sun_turned) == 368 && offsetof(Slot, sun_own) == 372 && offsetof(Slot, bounce) == 376 &&
-              offsetof(Slot, bounce_first) == 384 && offsetof(Slot, bounce_fill) == 452 && offsetof(Slot, bounce_view) == 460 &&
-              offsetof(Slot, lamp_count) == 468 && offsetof(Slot, lamp_direct) == 476 && offsetof(Slot, ao_strength) == 484 && offsetof(Slot, shaft_strength) == 496 && offsetof(Slot, bounce_middle) == 512 && offsetof(Slot, right) == 528 && sizeof(Slot::Eye) == 296 &&
-              offsetof(Slot, lamp_kinds) == 824 && offsetof(Slot, edge) == 960 && offsetof(Slot, traced) == 968 && offsetof(Slot, mist) == 1032 && offsetof(Slot, sky_rings) == 1048 && offsetof(Slot, halos) == 1184 && offsetof(Slot, water) == 1192 && offsetof(Slot, nr) == 1524 && offsetof(Slot, nr_colours) == 1548 && offsetof(Slot, lamp_own) == 1580 && offsetof(Slot, hdr_sun) == 2092 && offsetof(Slot, lamp_peak) == 2100 && offsetof(Slot, lamp) == 2612 &&
-              sizeof(Lamp) == 32 && offsetof(Slot, body) == 18996 && sizeof(Slot) == 22072,
+              offsetof(Slot, bounce_first) == 384 && offsetof(Slot, bounce_fill) == 476 && offsetof(Slot, bounce_view) == 484 &&
+              offsetof(Slot, lamp_count) == 492 && offsetof(Slot, lamp_direct) == 500 && offsetof(Slot, ao_strength) == 508 && offsetof(Slot, shaft_strength) == 520 && offsetof(Slot, bounce_middle) == 536 && offsetof(Slot, right) == 552 && sizeof(Slot::Eye) == 296 &&
+              offsetof(Slot, lamp_kinds) == 848 && offsetof(Slot, edge) == 984 && offsetof(Slot, traced) == 992 && offsetof(Slot, mist) == 1056 && offsetof(Slot, sky_rings) == 1072 && offsetof(Slot, halos) == 1208 && offsetof(Slot, water) == 1216 && offsetof(Slot, nr) == 1548 && offsetof(Slot, nr_colours) == 1572 && offsetof(Slot, lamp_own) == 1604 && offsetof(Slot, hdr_sun) == 2116 && offsetof(Slot, lamp_peak) == 2124 && offsetof(Slot, lamp) == 2636 &&
+              sizeof(Lamp) == 32 && offsetof(Slot, body) == 19020 && sizeof(Slot) == 22096,
               "the slot's layout is part of the ABI");
 static_assert(offsetof(Control, sr_state) == 56 && offsetof(Control, link_serial) == 80 && offsetof(Control, generation) == 88 &&
               offsetof(Control, published) == 136, "the control block's layout is part of the ABI");

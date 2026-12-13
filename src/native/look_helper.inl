@@ -671,6 +671,7 @@ void look_bounce_frame(const SceneRegistry &scene,const ZoneLight &light,bool ow
         SceneryRenderer::Bounce b{};
         for (unsigned i=0;i<2;++i) b.pictures[i]=r_.srv_cpu.at(bounce_srvs_[i]);
         float grid=spacing;
+        static_assert(std::size(SceneryRenderer::Bounce{}.grid)==look::bounce_grids);
         for (unsigned g=0;g<look::bounce_grids;++g,grid*=float(look::bounce_step))
             b.grid[g]={float(bounce_first_[g][0]),float(bounce_first_[g][1]),float(bounce_first_[g][2]),grid};
         b.middle={bounce_middle_[0],bounce_middle_[1],bounce_middle_[2],bounce_middle_[3]};
@@ -3369,7 +3370,7 @@ bool look_sun_frame(const SceneRegistry &scene,const DirectX::XMFLOAT3 &eye,cons
     sun_epoch_=scene.epoch;
     sun_eye_=eye;
     // The point the light's grids and lamps follow: the character where the game's position reader is found, while the
-    // eye is within 200 units of it (and until it is more than 250 away: no flapping at the limit; the coarsest grid
+    // eye is within 200 units of it (and until it is more than 250 away: no flapping at the limit; the third grid
     // reaches about that far, so a cutscene's camera farther off than that is better served from the eye). Never by a
     // play camera's own distance: 40 units, the first limit here, is within reach of a camera pulled far back.
     if (!light_centre_tried_) {

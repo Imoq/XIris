@@ -51,8 +51,8 @@ RWTexture2D<float4> lit : register(u0, space3);       // the sun pass's picture,
 SamplerState wrap : register(s0);                     // linear, wrapped
 SamplerState bounce_linear : register(s1);            // linear, clamped
 cbuffer job : register(b0) {
-    float4 bounce_grid[3];   // each grid's first cell and its meter spacing
-    int4 before[3];          // each grid's first cell when this job's rows were last lit
+    float4 bounce_grid[5];   // each grid's first cell and its meter spacing
+    int4 before[5];          // each grid's first cell when this job's rows were last lit
     float4 sun;              // toward the light (world, unit); w: there is a sun or moon
     float4 sun_colour;       // its colour as the game lights with it; w: the further bounces, 0 to 1
     float4 sky;              // the open sky's light; w: coloured bounce, 0 grey to 1 full
