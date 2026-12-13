@@ -235,10 +235,11 @@ namespace xi12::native
 		bool set_hdr(bool on);
 		// The finished picture (`picture`: a view on `l`'s shader-visible heap, in PIXEL_SHADER_RESOURCE) drawn as HDR10 into
 		// the swap chain's buffer `target` (in PRESENT, left so), on `l` through the caller's own RTV descriptor `rtv`.
-		// `world` (or {}): the HDR world under it (hdr_world's view, with `tint`, else hdr_tint), its light above white where
-		// the picture is the world as the game copied it, rolled off toward hdr_peak.
+		// `world` (or {}): the HDR world under it (hdr_world's view, with `tint`), its light above white where the picture is
+		// the world as the game copied it, rolled off toward `peak`; the game's white at `white` (nits). The caller's values:
+		// the game's own Present passes hdr_tint, hdr_white and hdr_peak; frame generation's thread its set's, never these.
 		void to_screen(ID3D12GraphicsCommandList *l, ID3D12Resource *target, D3D12_CPU_DESCRIPTOR_HANDLE rtv,
-		               D3D12_GPU_DESCRIPTOR_HANDLE picture, D3D12_GPU_DESCRIPTOR_HANDLE world = {}, const float *tint = nullptr);
+		               D3D12_GPU_DESCRIPTOR_HANDLE picture, D3D12_GPU_DESCRIPTOR_HANDLE world, const float *tint, float white, float peak);
 		// The swap chain made again on `onto` (a swap chain presents on the queue it was made on; frame generation's own),
 		// the same size, buffers and flags, once the game's queue is idle; nothing of the old one may be held. False: it
 		// could not be made there (then it is made again on our own queue; failing that there is none and Present reports

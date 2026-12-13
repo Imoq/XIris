@@ -87,6 +87,17 @@ bool FramePresenter::vsync() const { return renderer_ && (renderer_->sync_interv
 unsigned FramePresenter::next() {
     const unsigned k = current_ = next_slot_;
     next_slot_ = (k + 1) % kSlots;
+    done(k);
+    return k;
+}
+
+void FramePresenter::drain() {
+    if (!renderer_) return;
+    renderer_->wait_idle();   // (the game's queue past every set's work first, through its own waits: they rescue a stalled helper)
+    for (unsigned k = 0; k < kSlots; ++k) done(k);
+}
+
+void FramePresenter::done(unsigned k) {
     {   // the set's last job taken by the thread (its copies recorded)
         std::unique_lock<std::mutex> lock(mutex_);
         wake_.wait(lock, [&] { return slot_value_[k] != UINT64_MAX || !thread_.joinable(); });
@@ -96,7 +107,6 @@ unsigned FramePresenter::next() {
         fence_->SetEventOnCompletion(v, slot_event_);
         WaitForSingleObject(slot_event_, 100);
     }
-    return k;
 }
 
 void FramePresenter::show(ID3D12Resource *const *made, unsigned count, ID3D12Resource *real, uint64_t ready, double interval,
@@ -128,6 +138,8 @@ void FramePresenter::show(ID3D12Resource *const *made, unsigned count, ID3D12Res
             j.count = (std::min)(count, kMade);
             for (unsigned i = 0; i < j.count; ++i) j.made[i] = made[i];
             j.real = real, j.ready = ready, j.interval = interval, j.spacing = spacing_, j.slot = k, j.skip = skip, j.worlds = worlds;
+            j.sync = renderer_->sync_interval ? renderer_->sync_interval : vblank_ ? 1 : 0;
+            j.white = renderer_->hdr_white, j.peak = renderer_->hdr_peak;
         } else slot_value_[k] = 0;   // (cannot happen: next() waited for this set's last job)
     }
     wake_.notify_all();
@@ -146,7 +158,7 @@ void FramePresenter::until(LARGE_INTEGER when) {
     do { YieldProcessor(); QueryPerformanceCounter(&now); } while (now.QuadPart < when.QuadPart);
 }
 
-bool FramePresenter::present(ID3D12Resource *picture, unsigned view, const float *tint) {
+bool FramePresenter::present(const Job &j, ID3D12Resource *picture, unsigned view, bool world) {
     Renderer &r = *renderer_;
     if (fence_->GetCompletedValue() == UINT64_MAX) { ++failed_; return false; }   // a lost device: nothing more sent to it (issue 87)
     ID3D12Resource *target = nullptr;
@@ -166,8 +178,8 @@ bool FramePresenter::present(ID3D12Resource *picture, unsigned view, const float
         list_->SetDescriptorHeaps(1, &views_);
         D3D12_GPU_DESCRIPTOR_HANDLE at = views_->GetGPUDescriptorHandleForHeapStart();
         at.ptr += UINT64(view) * view_size_;
-        const D3D12_GPU_DESCRIPTOR_HANDLE world{tint ? at.ptr + UINT64(kWorlds) * view_size_ : 0};
-        r.to_screen(list_, target, r.rtv_cpu.at(rtv_), at, world, tint);
+        const D3D12_GPU_DESCRIPTOR_HANDLE beside{world ? at.ptr + UINT64(kWorlds) * view_size_ : 0};
+        r.to_screen(list_, target, r.rtv_cpu.at(rtv_), at, beside, j.worlds.tint, j.white, j.peak);
     } else {
         b.Transition = {target, D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES, D3D12_RESOURCE_STATE_PRESENT, D3D12_RESOURCE_STATE_COPY_DEST};
         list_->ResourceBarrier(1, &b);
@@ -181,8 +193,7 @@ bool FramePresenter::present(ID3D12Resource *picture, unsigned view, const float
     queue_->Signal(fence_, ++value_);
     alloc_value_[i] = value_;
     target->Release();
-    const int interval = r.sync_interval ? r.sync_interval : vblank_ ? 1 : 0;
-    const HRESULT hr = r.swap->Present(interval, interval == 0 && r.tearing ? DXGI_PRESENT_ALLOW_TEARING : 0);
+    const HRESULT hr = r.swap->Present(j.sync, j.sync == 0 && r.tearing ? DXGI_PRESENT_ALLOW_TEARING : 0);
     if (FAILED(hr)) ++failed_;
     return SUCCEEDED(hr);
 }
@@ -215,7 +226,7 @@ void FramePresenter::run() {
         // runs slower.
         const double step = (std::max)(j.interval, j.spacing) / double(j.count + 1);
         const LONGLONG step_ticks = LONGLONG(step * double(frequency_.QuadPart));
-        const bool vsync = this->vsync();
+        const bool vsync = j.sync != 0;   // (the set's own, as vsync() was when the game handed it over)
         // Behind: the next frame is already drawn too. Its made frames would come late; show this real one at once.
         bool behind = false;
         {
@@ -230,7 +241,7 @@ void FramePresenter::run() {
                     until(at);   // (the first no sooner than a step after the last real frame, each next a step after it)
                 }
                 QueryPerformanceCounter(&last_made_);
-                present(j.made[i], j.slot * (kMade + 1) + i, j.worlds.made[i] ? j.worlds.tint : nullptr);
+                present(j, j.made[i], j.slot * (kMade + 1) + i, j.worlds.made[i] != nullptr);
                 ++made_shown_;
             }
             if (!vsync) {
@@ -240,7 +251,7 @@ void FramePresenter::run() {
             }
         } else if (j.count)
             skipped_ += j.count;   // the next frame is already here: the real one at once
-        present(j.real, j.slot * (kMade + 1) + kMade, j.worlds.real ? j.worlds.tint : nullptr);
+        present(j, j.real, j.slot * (kMade + 1) + kMade, j.worlds.real != nullptr);
         QueryPerformanceCounter(&last_real_);
         ++shown_;
         {

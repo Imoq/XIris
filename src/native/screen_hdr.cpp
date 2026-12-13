@@ -145,8 +145,8 @@ HRESULT Renderer::hdr_space() {
 }
 
 void Renderer::to_screen(ID3D12GraphicsCommandList *l, ID3D12Resource *target, D3D12_CPU_DESCRIPTOR_HANDLE rtv,
-                         D3D12_GPU_DESCRIPTOR_HANDLE picture, D3D12_GPU_DESCRIPTOR_HANDLE world, const float *tint) {
-    if (!tint) tint = hdr_tint;
+                         D3D12_GPU_DESCRIPTOR_HANDLE picture, D3D12_GPU_DESCRIPTOR_HANDLE world, const float *tint, float white,
+                         float peak) {
     D3D12_RESOURCE_BARRIER b{};
     b.Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
     b.Transition = {target, D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES, D3D12_RESOURCE_STATE_PRESENT, D3D12_RESOURCE_STATE_RENDER_TARGET};
@@ -155,7 +155,7 @@ void Renderer::to_screen(ID3D12GraphicsCommandList *l, ID3D12Resource *target, D
     l->OMSetRenderTargets(1, &rtv, FALSE, nullptr);
     l->SetGraphicsRootSignature(screen_root_);
     l->SetPipelineState(screen_pso_);
-    const float c[6]{tint[0], tint[1], tint[2], hdr_white / 10000.f, hdr_peak / 10000.f, world.ptr ? 1.f : 0.f};
+    const float c[6]{tint[0], tint[1], tint[2], white / 10000.f, peak / 10000.f, world.ptr ? 1.f : 0.f};
     l->SetGraphicsRoot32BitConstants(0, 6, c, 0);
     l->SetGraphicsRootDescriptorTable(1, picture);
     l->SetGraphicsRootDescriptorTable(2, world.ptr ? world : picture);   // (unread without a world)

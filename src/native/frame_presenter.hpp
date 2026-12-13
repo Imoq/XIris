@@ -36,6 +36,9 @@ public:
     // of the GPU, and a frame is shown only once the GPU has drawn it (with two, the game waited on the screen each frame).
     static constexpr unsigned kSlots = 3;
     unsigned next();
+    // Every set handed over so far shown, and its copies done on the GPU (the game's thread, before it frees a picture a
+    // set may still hold: our queue reads them after the game's queue is done with them). Nothing when off.
+    void drain();
     // This frame's pictures, in COPY_SOURCE once the game's queue is past `ready`: `count` made ones (0 to kMade, in order),
     // then `real`. `interval`: seconds between real frames as the limit holds them (0: none). `skip` (null: none): 8 bytes
     // read once the game's queue is past `ready`; any set: the made ones are not shown (NVIDIA's "do not show them").
@@ -56,12 +59,16 @@ public:
 
 private:
     // `spacing`: the game's real frames' own spacing, smoothed, as the game hands them over (never the presenter's own).
+    // `sync` (Present's interval: the game's vsync, or 1 on vblanks), `white` and `peak` (HDR's nits): the renderer's as the
+    // game handed the set over, used for the whole set (the game's thread writes the renderer's own each frame).
     struct Job { ID3D12Resource *made[kMade] = {}, *real = nullptr; unsigned count = 0; uint64_t ready = 0; double interval = 0,
-                 spacing = 0; unsigned slot = 0; const volatile uint8_t *skip = nullptr; Worlds worlds; };
+                 spacing = 0; unsigned slot = 0; const volatile uint8_t *skip = nullptr; Worlds worlds; int sync = 0;
+                 float white = 0, peak = 0; };
     void run();
+    void done(unsigned slot);                // the game's thread: the set's last job shown and its copies done on the GPU
     // The thread: copy into the swap chain's buffer (HDR: draw it in through Renderer::to_screen with its view `view`, one
-    // of views_, and its world's beside it when `tint`), then Present.
-    bool present(ID3D12Resource *picture, unsigned view, const float *tint = nullptr);
+    // of views_, and its world's beside it when `world`), then Present, all with the job's settings.
+    bool present(const Job &j, ID3D12Resource *picture, unsigned view, bool world);
     void until(LARGE_INTEGER when);          // the thread: a high-resolution timer, then a short spin
     void release();
     Renderer *renderer_ = nullptr;
