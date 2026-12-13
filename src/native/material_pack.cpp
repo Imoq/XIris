@@ -204,6 +204,16 @@ void MaterialReader::run() {
     }
 }
 
+int material_publish(uint64_t frame, bool active, uint64_t &published, uint64_t &last_active) {
+    if (!active)
+        return last_active + 1 < frame ? -1 : 0;
+    last_active = frame;
+    if (published == frame)
+        return 0;
+    published = frame;
+    return 1;
+}
+
 void MaterialReader::stop() {
     {
         std::lock_guard lock(mutex_);

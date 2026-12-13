@@ -972,15 +972,16 @@ bool SceneryRenderer::render(const SceneRegistry &scene,const SceneryTarget &tar
 #endif
     if(report) log("native: scenery owned color epoch=%llu selected_surfaces=%zu target=%ux%u",scene.epoch,opaque.size(),target.width,target.height);
     // Material maps on our own light's pieces (the bump pieces' in place of the game's own): the maps the reader thread
-    // has read are put on the GPU here, before the pass sets its state (a large upload may submit the list), as far as
-    // the frame's budget goes, and new ones asked of it; a piece whose maps wait draws without them until they are there.
+    // has read are put on the GPU here, before the pass sets its state (a large upload may submit the list), once a frame
+    // and as far as the frame's budget goes, and new ones asked of it; a piece whose maps wait draws without them until
+    // they are there. With the maps off too, so those no frame needs are let go.
     const bool maps=sun_own_ && (material_strength_>0 || material_check_) && materials_.ready();
     if(sun_own_ && material_labels_ && (!material_grids_.res || material_grids_.any_dirty))
         prepare_material_grids(material_grids_,device_);
     const bool grids=material_grids_.srv!=UINT_MAX && !material_grids_.any_dirty;
     const auto mappable=[](const SceneObject &o,const ScenerySurface &s) { return s.texture && o.alpha_mode!=1; };
+    if(materials_.ready()) materials_.begin(*r_,maps);
     if(maps) {
-        materials_.begin(*r_);
         D3D12_CPU_DESCRIPTOR_HANDLE views[2];
         unsigned bump=0,cut=0,plain=0;
         for(const auto &d:opaque) {

@@ -164,14 +164,17 @@ std::string MaterialMaps::state() const {
     return s;
 }
 
-void MaterialMaps::begin(Renderer &r) {
+void MaterialMaps::begin(Renderer &r, bool active) {
     spent_ = 0;
     frame_ = r.frame;
+    const int publish = material_publish(frame_, active, published_, active_);
     MaterialReader::Read got;
-    while (spent_ < kBudget && reader_.take(got)) {
+    while (publish && (publish < 0 || spent_ < kBudget) && reader_.take(got)) {
         asked_.erase(got.key);
         MaterialFile mat;
         Map m;
+        if (publish < 0)
+            continue;   // (maps off: the file is let go)
         if (!got.ok || !mat.read(got.file)) {
             bad_.insert(got.key);   // (the pack's file is missing or broken: textures that need it draw without)
             if (!failed_++)
@@ -240,7 +243,7 @@ bool MaterialMaps::prepare(Renderer &r, Image &image, D3D12_CPU_DESCRIPTOR_HANDL
     }
     found->second.used = frame_;
     views[0] = r.srv_cpu.at(found->second.srv[0]);
-    views[1] = r.srv_cpu.at(found->second.srv[1]);
+    views[1] = found->second.res[1] ? r.srv_cpu.at(found->second.srv[1]) : r.null_srv_2d;
     return true;
 }
 
@@ -259,7 +262,7 @@ bool MaterialMaps::upload(Renderer &r, const MaterialFile &mat, Map &out) {
     UINT rows[16];
     UINT64 row_bytes[16], total = 0;
     r.dev->GetCopyableFootprints(&desc, 0, mat.levels, 0, foot, rows, row_bytes, &total);
-    for (unsigned i = 0; i < 2; ++i) {
+    for (unsigned i = 0; i < (roughness_ ? 2u : 1u); ++i) {   // (a pack with no roughness: its filler chain stays on disk)
         if (FAILED(r.dev->CreateCommittedResource(&heap, D3D12_HEAP_FLAG_NONE, &desc, D3D12_RESOURCE_STATE_COPY_DEST, nullptr,
                                                   IID_PPV_ARGS(&out.res[i])))) {
             drop(r, out);
