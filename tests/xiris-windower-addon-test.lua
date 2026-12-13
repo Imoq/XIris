@@ -2,7 +2,8 @@
 -- A stand-in Windower (its events, paths, chat, player and clock) and a stand-in renderer behind the command file. Checks
 -- where the add-on looks for the command file (the folder and the game the renderer puts in the environment: XIRIS_DIR and
 -- XIRIS_GAME; without them Windower's own folder, as before 1.0.8), what it sends at load and at login, one line at a
--- time, what it says in the chat when it gets no answer, and the mouse kept from the game over the panel.
+-- time, what it says in the chat when it gets no answer, a command file it cannot write for a while, and the mouse kept
+-- from the game over the panel.
 local root = (arg and arg[0] or ''):match('^(.*)[\\/]tests[\\/]') or '.'
 local checks = 0
 local function check(ok, what) checks = checks + 1; if not ok then error('FAIL: ' .. what, 2) end end
@@ -16,15 +17,20 @@ local function read(path) local f = io.open(path, 'r'); if not f then return nil
 local function write(path, s) local f = assert(io.open(path, 'w')); f:write(s); f:close() end
 
 -- The add-on loaded afresh in a stand-in Windower. `env`: the environment as the renderer left it; `player`: who is logged in.
+-- `w.fail`: how many of the add-on's next tries to write a file fail to open it (a scanner holding it, a full disk).
 local function load_addon(env, player)
-    local w = { events = {}, chat = {}, clock = 0, player = player }
+    local w = { events = {}, chat = {}, clock = 0, player = player, fail = 0 }
     local windower = { windower_path = WINDOWER, addon_path = WINDOWER .. 'addons\\xiris\\',
         register_event = function(name, fn) w.events[name] = fn end,
         add_to_chat = function(_, text) w.chat[#w.chat + 1] = text end,
         ffxi = { get_player = function() return w.player and { name = w.player } end } }
     local os_ = setmetatable({ getenv = function(k) return env[k] end, clock = function() return w.clock end }, { __index = os })
+    local io_ = setmetatable({ open = function(path, mode)
+        if mode == 'w' and w.fail > 0 then w.fail = w.fail - 1; return nil, path .. ': Permission denied' end
+        return io.open(path, mode)
+    end }, { __index = io })
     local chunk = assert(loadfile(root .. '/addons/windower/xiris/xiris.lua'))
-    setfenv(chunk, setmetatable({ windower = windower, os = os_, _addon = {} }, { __index = _G }))
+    setfenv(chunk, setmetatable({ windower = windower, io = io_, os = os_, _addon = {} }, { __index = _G }))
     chunk()
     w.events.load()
     return w
@@ -74,14 +80,44 @@ check(mouse(10) == true and mouse(1) == true and mouse(0) == nil, 'the wheel and
 write(OWN .. '.mouse', '0')
 check(mouse(2) == true and not mouse(2) and not mouse(1) and not mouse(10), 'its release too; nothing after')
 
--- No answer for three seconds: this game is not running XIris, said in the chat.
+-- The command file refused for a moment: the line is written again, ahead of everything after it, so the renderer
+-- never misses a character (it would go on saving the settings in the one before).
+w = load_addon({ XIRIS_DIR = RENDERER, XIRIS_GAME = '4242' }, 'Zulu')
+w.fail = 1
+check(line(w, OWN) == IMPORT and line(w, OWN) == 'panel mouse-file', 'a line refused at load is written again')
+w.fail = 1
+check(line(w, OWN) == 'panel character Zulu', 'the character is said though the first try at login was refused')
+check(line(w, OWN) == nil, 'and said once')
+-- (the switch's first try refused, then //xiris fps)
+local function refused_switch(name, tries)
+    w.player, w.fail = name, tries
+    for _ = 1, 17 do check(frame(w, OWN) == nil, 'nothing written while the file is refused'); if w.fail < tries then break end end
+    check(w.fail < tries, 'the switch was tried')
+    w.events['addon command']('fps')
+end
+refused_switch('Yuki', 1)
+check(line(w, OWN) == 'panel character Yuki' and line(w, OWN) == 'panel fps', 'a refused switch is written again, before what came after it')
+check(line(w, OWN) == nil and #w.chat == 0, 'each line once; nothing said for a moment\'s refusal')
+-- Refused for three seconds: said in the chat, once; the line still goes first when the file can be written again.
+refused_switch('Xeno', 1000)
+for _ = 1, 52 do check(frame(w, OWN) == nil, 'nothing written while the file is refused') end
+check(#w.chat == 1 and w.chat[1]:find('cannot write', 1, true), 'a lasting refusal is said')
+for _ = 1, 20 do frame(w, OWN) end
+check(#w.chat == 1, 'and said once')
+w.fail = 0
+check(line(w, OWN) == 'panel character Xeno' and line(w, OWN) == 'panel fps' and line(w, OWN) == nil, 'then the character, then the rest, each once')
+
+-- No answer for three seconds: this game is not running XIris, said in the chat. The line was written, so it is not
+-- written again (the renderer may have taken it: //xiris fps twice would switch the counter back).
 os.remove(OWN .. '.result')
 w = load_addon({ XIRIS_DIR = RENDERER, XIRIS_GAME = '4242' })
 check(frame(w, OWN, false) == IMPORT, 'a line with no answer')
-for _ = 1, 49 do frame(w, OWN, false) end
+for _ = 1, 49 do check(frame(w, OWN, false) == nil, 'nothing written while waiting for the answer') end
 check(#w.chat == 0, 'not said before three seconds')
-for _ = 1, 3 do frame(w, OWN, false) end
+local after = {}
+for _ = 1, 3 do after[#after + 1] = frame(w, OWN, false) end
 check(#w.chat == 1 and w.chat[1] == 'XIris: this game is not running XIris.', 'said after three seconds')
+check(#after == 1 and after[1] == 'panel mouse-file', 'then the next line, not the unanswered one again')
 -- One frame longer than three seconds right after a line (a zone's load): the renderer answers in the frame after it.
 os.remove(OWN .. '.result')
 w = load_addon({ XIRIS_DIR = RENDERER, XIRIS_GAME = '4242' })
