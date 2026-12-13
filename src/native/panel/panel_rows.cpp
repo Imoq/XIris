@@ -518,7 +518,7 @@ std::vector<Row> traced(const C &c) {
             .indent(2).off(mirrors_off || !shine),
         toggle("traced_surfaces", "Reflections by Surface", "Each surface reflects by its material: stone, metal, ice and "
             "ceramic the most (metal in its own color), wood and snow less, leaves a soft sheen, sand, soil, cloth and paper "
-            "hardly; surfaces without a known material not at all. Metal, ice and ceramic stay sharp at any Surface Roughness. "
+            "hardly; surfaces without a known material not at all. Metal, ice, ceramic and polished palace floors stay sharp at any Surface Roughness. "
             "Floors take the full strength, walls a quarter. Off: every surface alike.").indent(2).off(mirrors_off || !shine),
         slider("traced_water", "Water Reflections", 0, 100, PCT, 100, "Water reflects the sky, the shore and buildings, more "
             "the flatter you look across it. Not on all water yet: Water (Trial), on the Experimental tab, reaches more of it. "
