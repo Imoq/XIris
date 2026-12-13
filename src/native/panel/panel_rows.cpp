@@ -203,7 +203,7 @@ std::vector<Row> display(const C &c) {
         state(timing_off ? f(tr("The game keeps its own timing: %s."), c.str("state_timing_why", "?").c_str()) : ""),
         state(c.is("state_timing", "on") && c.has("state_smooth")
             ? f(tr("Smooth motion: %s of the game's routines given each frame's own share of time."), c.str("state_smooth", "").c_str()) : ""),
-        choice("fps_background", "Background FPS", { { 0, "Same as Max FPS" }, { 15, "15 FPS" }, { 30, "30 FPS" }, { 60, "60 FPS" } },
+        choice("fps_background", "Background FPS", { { 0, "Same as Max FPS" }, { 5, "5 FPS" }, { 10, "10 FPS" }, { 15, "15 FPS" }, { 30, "30 FPS" }, { 60, "60 FPS" } },
             "The frame rate while another window is in front.").indent(1).off(timing_off),
         toggle("show_fps", "FPS Counter", "The game's FPS in a small box at the top left (it can be dragged); under it the "
             "frames shown: FG with Frame Generation, SW with Spacewarp in VR. /xiris fps switches it too (Windower: //xiris fps)."),
