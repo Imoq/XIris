@@ -349,10 +349,11 @@ struct SceneRegistry {
     // piece, out of the lists from about 25 units, where the crystal in them is now kept going.
     bool lamp_pieces=false;
     bool lamp_piece_live(const SceneObject &object) const;
-    // Draw Distance (Trial): look's draw_distance in units (0: off), set each frame by Device. A solid piece of the camera
+    // Draw Distance: look's draw_distance in units (0: off), set each frame by Device. A solid piece of the camera
     // lists' pool farther than kFarNear from the eye and within far_distance is admitted though the list leaves it out,
     // whatever its own distance limit, unless it is a stand-in for the list (stand_ins). Nearer, the game's rules alone.
     float far_distance=0;
+    bool far_fog=true;   // false (Distant Fog off): the game's whole fog stretched out to far_distance (scenery_renderer.cpp)
     static constexpr float kFarNear=100;
     bool far_admits(const SceneObject &object, uint32_t list, const DirectX::XMFLOAT3 &eye) const;
     // The zone's stand-ins for camera list `list` (find_stand_ins), by placement: 1 for a plainer piece the game draws only

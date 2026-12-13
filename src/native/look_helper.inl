@@ -727,7 +727,7 @@ void look_bounce_slot(look::Slot &slot) {
     const SceneryRenderer::Reach d=scenery_->color.take_drawn();
     const float reach=d.min_x>d.max_x ? 0.f : (std::max)((std::max)(fabsf(d.min_x-light_centre_.x),fabsf(d.max_x-light_centre_.x)),
                                                           (std::max)(fabsf(d.min_z-light_centre_.z),fabsf(d.max_z-light_centre_.z)));
-    const uint32_t grids=look::bounce_grids_wanted(reach,bounce_spacing_now_,bounce_grids_lit_);
+    const uint32_t grids=look_used_.draw_light ? look::bounce_grids_wanted(reach,bounce_spacing_now_,bounce_grids_lit_) : look::bounce_grids_least;   // (Distant Lighting off: three)
     if (grids!=bounce_grids_lit_) {
         for (uint32_t g=bounce_grids_lit_;g<grids;++g) bounce_grid_on_[g]=r_.frame;
         log("native: bounce light: %u grids lit (the land drawn reaches %.0f units; a grid's whole light ends at %.0f, %.0f, %.0f)",grids,double(reach),

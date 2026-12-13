@@ -165,10 +165,13 @@ struct LookOptions {
     // all such water, the sea the game draws as a moving sheet included. Off: the water mirror on the game's water
     // planes only, as before.
     uint32_t water = 0;
-    // Draw Distance, a trial (with our own scenery): how far, in units, the zone's land is drawn though the game's camera
-    // lists leave it out (SceneRegistry::far_distance); the game's fog keeps its own range and fades the rest by then.
-    // 0: off, the game's own.
+    // Draw Distance (with our own scenery): how far, in units, the zone's land is drawn though the game's camera lists
+    // leave it out (SceneRegistry::far_distance); the game's fog keeps its own range and fades the rest by then. 0: off,
+    // the game's own. `draw_fog` 0 (Distant Fog off): the game's whole fog stretched out to it instead, as a raised game
+    // draw distance does (SceneRegistry::far_fog). `draw_light` 0 (Distant Lighting off): bounce light's three nearest
+    // grids only, about 350 units, whatever the land drawn reaches (look::bounce_grids_wanted).
     float draw_distance = 0.f;
+    uint32_t draw_fog = 1, draw_light = 1;
     // With lamps as our own lights: a lantern's glass (its own surface, SceneRegistry::lamp_glass) takes its lamp's light
     // evenly whichever way it faces, as lit by the flame inside it (the game lit it from outside, its light hung below).
     // The hood or housing beside it keeps ordinary light.
@@ -566,6 +569,8 @@ inline constexpr LookSetting kLookSettings[] = {
     look_switch("lamps_flames", "lamps flames", "native.rt_lamps_flames", &LookOptions::lamps_flames),
     look_switch("water", "water", "native.rt_water", &LookOptions::water),
     look_number("draw_distance", "draw distance", "native.draw_distance", &LookOptions::draw_distance, 0, 2000, 0),
+    look_switch("draw_fog", "draw fog", "native.draw_fog", &LookOptions::draw_fog),
+    look_switch("draw_light", "draw light", "native.draw_light", &LookOptions::draw_light),
     look_switch("dlss5", "dlss5", "native.dlss5", &LookOptions::dlss5).own(),   // (a new try of the helper)
     // DLSS 5's own four dials: above its top a value comes in as the top, typed or in the ini (kDlss5Dials).
     look_number("dlss5_amount", "dlss5 amount", nullptr, &LookOptions::dlss5_amount, 0, look_dlss5_top).own(),
