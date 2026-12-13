@@ -312,6 +312,9 @@ struct alignas(8) Slot {
     // degrees (0: off, the hard shadow as before; the real sun and moon: 0.53). The sun pass then finds each pixel's
     // nearest blocker, and a filter widens the shadow's edge by that blocker's distance. Before `body`, as `sun_view`.
     float sun_soft;
+    // Distant Lighting off: the sun's and moon's shadows fade out over the last 15 % of this view distance and are not
+    // traced past it, in the sun pass and path tracing alike (units; 0: no limit).
+    float sun_reach;
     // Lamps and torches: the `lamp_count` the renderer chose around the
     // character (at most max_lamps; the helper sorts them into world columns for the picture and the meters alike). `lamp_gain`: the dial on their light in the light meters (0: none; read with `bounce`). `lamp_direct`:
     // the dial on their own light in the picture (0: the game's lamp light stays as our scenery drew it): with our own
@@ -516,9 +519,9 @@ static_assert(offsetof(Slot, sr) == 304 && offsetof(Slot, sun_strength) == 336 &
               sizeof(Body) == 24 && offsetof(Slot, bodies_pool) == 352 && offsetof(Slot, sun_view) == 364 &&
               offsetof(Slot, sun_turned) == 368 && offsetof(Slot, sun_own) == 372 && offsetof(Slot, bounce) == 376 &&
               offsetof(Slot, bounce_first) == 384 && offsetof(Slot, bounce_fill) == 476 && offsetof(Slot, bounce_view) == 484 &&
-              offsetof(Slot, lamp_count) == 492 && offsetof(Slot, lamp_direct) == 500 && offsetof(Slot, ao_strength) == 508 && offsetof(Slot, shaft_strength) == 520 && offsetof(Slot, bounce_middle) == 536 && offsetof(Slot, right) == 552 && sizeof(Slot::Eye) == 296 &&
-              offsetof(Slot, lamp_kinds) == 848 && offsetof(Slot, edge) == 984 && offsetof(Slot, traced) == 992 && offsetof(Slot, mist) == 1056 && offsetof(Slot, sky_rings) == 1072 && offsetof(Slot, halos) == 1208 && offsetof(Slot, water) == 1216 && offsetof(Slot, nr) == 1548 && offsetof(Slot, nr_colours) == 1572 && offsetof(Slot, lamp_own) == 1604 && offsetof(Slot, hdr_sun) == 2116 && offsetof(Slot, lamp_peak) == 2124 && offsetof(Slot, lamp) == 2636 &&
-              sizeof(Lamp) == 32 && offsetof(Slot, body) == 19020 && sizeof(Slot) == 22096,
+              offsetof(Slot, lamp_count) == 496 && offsetof(Slot, lamp_direct) == 504 && offsetof(Slot, ao_strength) == 512 && offsetof(Slot, shaft_strength) == 524 && offsetof(Slot, bounce_middle) == 540 && offsetof(Slot, right) == 556 && sizeof(Slot::Eye) == 296 &&
+              offsetof(Slot, lamp_kinds) == 852 && offsetof(Slot, edge) == 988 && offsetof(Slot, traced) == 996 && offsetof(Slot, mist) == 1060 && offsetof(Slot, sky_rings) == 1076 && offsetof(Slot, halos) == 1212 && offsetof(Slot, water) == 1220 && offsetof(Slot, nr) == 1552 && offsetof(Slot, nr_colours) == 1576 && offsetof(Slot, lamp_own) == 1608 && offsetof(Slot, hdr_sun) == 2120 && offsetof(Slot, lamp_peak) == 2128 && offsetof(Slot, lamp) == 2640 &&
+              sizeof(Lamp) == 32 && offsetof(Slot, body) == 19024 && sizeof(Slot) == 22096,
               "the slot's layout is part of the ABI");
 static_assert(offsetof(Control, sr_state) == 56 && offsetof(Control, link_serial) == 80 && offsetof(Control, generation) == 88 &&
               offsetof(Control, published) == 136, "the control block's layout is part of the ABI");

@@ -169,7 +169,8 @@ struct LookOptions {
     // leave it out (SceneRegistry::far_distance); the game's fog keeps its own range and fades the rest by then. 0: off,
     // the game's own. `draw_fog` 0 (Distant Fog off): the game's whole fog stretched out to it instead, as a raised game
     // draw distance does (SceneRegistry::far_fog). `draw_light` 0 (Distant Lighting off): bounce light's three nearest
-    // grids only, about 350 units, whatever the land drawn reaches (look::bounce_grids_wanted).
+    // grids only, about 350 units, whatever the land drawn reaches (look::bounce_grids_wanted), and the sun's shadows
+    // fading out by the same distance (Slot::sun_reach).
     float draw_distance = 0.f;
     uint32_t draw_fog = 1, draw_light = 1;
     // With lamps as our own lights: a lantern's glass (its own surface, SceneRegistry::lamp_glass) takes its lamp's light

@@ -240,9 +240,9 @@ std::vector<Row> display(const C &c) {
         toggle("draw_fog", "Distant Fog", "The game's fog stays as it is near you, and far land shows faintly through it, "
             "fading out by the Draw Distance. Off: the game's fog is stretched out to the Draw Distance, so far land shows "
             "clearly and the haze near you thins too, as raising the game's own draw distance does.").indent(1).off(c.num("draw_distance") == 0),
-        toggle("draw_light", "Distant Lighting", "Global Illumination's light and shade reach as far as the land drawn, out "
-            "past 2000 units, worked out only as far as you can see. Off: they reach about 350 units, and farther land has "
-            "the game's own flat light (faster).").indent(1).off(!c.on("sun_bounce")).rays(),
+        toggle("draw_light", "Distant Lighting", "Sun and moon shadows, and Global Illumination's light and shade, reach as "
+            "far as the land drawn, out past 2000 units, worked out only as far as you can see. Off: they fade out by about "
+            "350 units, and farther land is lit without shadows (faster).").indent(1),
     };
 }
 

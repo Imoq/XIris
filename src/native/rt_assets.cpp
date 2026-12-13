@@ -261,6 +261,11 @@ RtAssets::SunStats RtAssets::publish_sun(const SceneRegistry &scene, RtService &
         float limit = 0;
         if (cutout && !scene.view_admits_distance(o, eye, limit))
             continue;
+        if (cutout && scene.sun_reach > 0) {   // (Distant Lighting off: none past the shadows' reach)
+            const float dx = o.view_origin.x - eye.x, dy = o.view_origin.y - eye.y, dz = o.view_origin.z - eye.z;
+            if (dx * dx + dy * dy + dz * dz > scene.sun_reach * scene.sun_reach)
+                continue;
+        }
         const auto lod = scene.lod(o, eye);
         if (lod >= 3)
             continue;

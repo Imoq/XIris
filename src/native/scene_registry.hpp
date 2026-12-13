@@ -353,6 +353,7 @@ struct SceneRegistry {
     // lists' pool farther than kFarNear from the eye and within far_distance is admitted though the list leaves it out,
     // whatever its own distance limit, unless it is a stand-in for the list (stand_ins). Nearer, the game's rules alone.
     float far_distance=0;
+    float sun_reach=0;   // Distant Lighting off: no cut-out farther than this from the eye casts the sun's shadow (rt_assets.cpp; 0: no limit)
     bool far_fog=true;   // false (Distant Fog off): the game's whole fog stretched out to far_distance (scenery_renderer.cpp)
     static constexpr float kFarNear=100;
     bool far_admits(const SceneObject &object, uint32_t list, const DirectX::XMFLOAT3 &eye) const;

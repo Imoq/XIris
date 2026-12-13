@@ -282,7 +282,7 @@ How far away the zone's land is drawn. The game stops drawing it well before the
 Distant Fog=远景雾
 The game's fog stays as it is near you, and far land shows faintly through it, fading out by the Draw Distance. Off: the game's fog is stretched out to the Draw Distance, so far land shows clearly and the haze near you thins too, as raising the game's own draw distance does.=游戏的雾在你附近保持原样，远处的地形透过雾隐约可见，并在绘制距离处逐渐消失。关闭：游戏的雾被拉伸到绘制距离，远处地形清晰可见，附近的薄雾也会变淡（与提高游戏自身绘制距离相同）。
 Distant Lighting=远景光照
-Global Illumination's light and shade reach as far as the land drawn, out past 2000 units, worked out only as far as you can see. Off: they reach about 350 units, and farther land has the game's own flat light (faster).=全局光照 (GI) 的光与阴影一直延伸到所绘制地形的尽头（可达 2000 单位以外），只计算你看得到的范围。关闭：只延伸约 350 单位，更远的地形使用游戏本来的平面光照（更快）。
+Sun and moon shadows, and Global Illumination's light and shade, reach as far as the land drawn, out past 2000 units, worked out only as far as you can see. Off: they fade out by about 350 units, and farther land is lit without shadows (faster).=太阳与月亮的阴影，以及全局光照 (GI) 的光与阴影，一直延伸到所绘制地形的尽头（可达 2000 单位以外），只计算你看得到的范围。关闭：在约 350 单位内逐渐消失，更远的地形没有阴影（更快）。
 Not finished. Every fire, torch, candle and lamp gives light at its flame, where the game draws it, in the colour the game gives its kind, coming on and going off with the game's own lamps. A lamp the game lights keeps that light; a very strong one is held to the size of its painted glow. Needs Ray-Traced Lamps (Light tab). Off: lamp light as before.=尚未完成。每一处火焰、火把、蜡烛和灯都从游戏绘制火焰的位置发光，使用游戏为其种类设定的颜色，并随游戏自身的灯一起亮灭。游戏本身照亮的灯保留其光；非常强的灯会按其绘制的光晕大小加以限制。需要光线追踪灯光（光照标签页）。关闭：沿用原来的灯光。
 Trials of new features, off at first. They may change or go away.=新功能的试验，默认关闭。可能会更改或移除。
 DLSS 5 (Trial)=DLSS 5（试验）
