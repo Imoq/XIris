@@ -65,6 +65,8 @@ float2 bounce_reach_at(float2 corner, float3 n) {
 float4 bounce_read_grid(float3 p, float3 n, float3 face, int g, out float sky) {
     sky = 0;
     const float spacing = bounce_grid[g].w;
+    if (spacing <= 0)
+        return 0;   // a grid not lit, or not yet whole after it was turned on: nothing read from it
     const float3 lifted = p + face * (0.25 * spacing);
     const float3 q = lifted / spacing - kBounceAt;
     const float3 low = floor(q), f = q - low;

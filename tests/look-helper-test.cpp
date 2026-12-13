@@ -3718,7 +3718,7 @@ void whole_look_test(Gpu &gpu) {
         }
         s.sun_view = on.view;
         s.sun_own = 1;
-        s.bounce = 1, s.bounce_spacing = 1;
+        s.bounce = look::bounce_grids, s.bounce_spacing = 1;
         float grid = 1;
         for (unsigned g = 0; g < look::bounce_grids; ++g, grid *= float(look::bounce_step))
             for (unsigned k = 0; k < 3; ++k)
@@ -4067,6 +4067,13 @@ int wmain(int argc, wchar_t **argv) {
     if (!wcsncmp(argv[1], L"Local\\XI12-LOOK-", 16))
         return stand_in(argv[1]);
     g_exe = argv[1];
+    {   // Bounce light's grids follow the land drawn (finest spacing 2: whole light to 352, 1408 and 5632 units).
+        using look::bounce_grids_wanted;
+        check(bounce_grids_wanted(0, 2, 3) == 3 && bounce_grids_wanted(300, 2, 3) == 3, "bounce grids: near land lights three");
+        check(bounce_grids_wanted(470, 2, 3) == 4 && bounce_grids_wanted(1500, 2, 3) == 5, "bounce grids: farther land turns grids on");
+        check(bounce_grids_wanted(1300, 2, 5) == 5 && bounce_grids_wanted(1100, 2, 5) == 4, "bounce grids: one let go only well within the grid inside");
+        check(bounce_grids_wanted(320, 2, 4) == 4 && bounce_grids_wanted(290, 2, 4) == 3 && bounce_grids_wanted(0, 2, 5) == 3, "bounce grids: back to three");
+    }
     for (int i = 2; i < argc; ++i) {
         if (!wcscmp(argv[i], L"--nvidia") && i + 1 < argc)
             g_nvidia_dir = argv[++i];

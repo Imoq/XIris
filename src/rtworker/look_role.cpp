@@ -790,6 +790,8 @@ class Helper {
     bool bounce_wiped_ = false;                // the pictures are empty (no scenery came yet)
     uint32_t bounce_turn_ = 0;                 // the jobs that lit a turn's rows so far
     int32_t bounce_first_[kBounceTurns][bounce_grids][3]{};   // per turn: the grids' first cells when its rows were last lit
+    uint32_t bounce_grids_lit_ = bounce_grids_least;          // the grids lit (Slot::bounce)
+    uint32_t bounce_grid_jobs_[bounce_grids]{};                // ... each one's jobs since it was turned on (kBounceTurns: whole)
     unsigned bounce_casters_ = 0, bounce_settle_ = 0;   // the scenery's size at the last job; jobs left measuring anew
     const char *bounce_why_ = "";              // the last pass's answer (one log line at each change)
     void open_bounce();
@@ -2606,11 +2608,27 @@ bool Helper::bounce_pass(ID3D12GraphicsCommandList2 *list, const Slot &slot, uns
     }
     if (!tlas && bounce_wiped_)
         return false;   // already empty
+    // The grids lit (Slot::bounce: as far as the land drawn reaches). One turned on is measured anew, every meter at its
+    // turn (its rows' first cells far away, so all are new), and read from no one until all its meters are (kBounceTurns
+    // jobs; while arriving, every meter is new in any case).
+    const uint32_t grids = slot.bounce < bounce_grids_least ? bounce_grids_least : slot.bounce < bounce_grids ? slot.bounce : bounce_grids;
+    if (grids != bounce_grids_lit_) {
+        for (uint32_t g = bounce_grids_lit_; g < grids; ++g) {
+            for (auto &turn : bounce_first_)
+                turn[g][0] = turn[g][1] = turn[g][2] = INT32_MIN / 2;
+            bounce_grid_jobs_[g] = 0;
+        }
+        if (grids > bounce_grids_lit_ && !bounce_lit_)
+            bounce_arrived_ = 0;   // (arriving: its earlier jobs left the new grid out)
+        if (log())
+            fprintf(log_, "bounce: %u grids lit (hand-off %llu)\n", grids, static_cast<unsigned long long>(slot.n)), fflush(log_);
+        bounce_grids_lit_ = grids;
+    }
     float grid_spacing = spacing;
     for (unsigned g = 0; g < bounce_grids; ++g, grid_spacing *= float(bounce_step)) {
         for (unsigned k = 0; k < 3; ++k)
             j.grid[g][k] = float(slot.bounce_first[g][k]);
-        j.grid[g][3] = grid_spacing;
+        j.grid[g][3] = g < grids && (!bounce_lit_ || bounce_grid_jobs_[g] >= kBounceTurns) ? grid_spacing : 0.f;
     }
     std::memcpy(j.middle, slot.bounce_middle, sizeof j.middle);
     const bool lit = len > 1e-6f && (slot.bounce_sun[0] > 0 || slot.bounce_sun[1] > 0 || slot.bounce_sun[2] > 0);
@@ -2739,15 +2757,20 @@ bool Helper::bounce_pass(ID3D12GraphicsCommandList2 *list, const Slot &slot, uns
     if (tlas) {
         list->SetPipelineState(bounce_pso_.Get());
         list->SetComputeRootUnorderedAccessView(3, bounce_spots_->GetGPUVirtualAddress());
-        list->Dispatch(bounce_count[0][0] * bounce_count[0][1], kBounceLayers / step, bounce_grids);
+        list->Dispatch(bounce_count[0][0] * bounce_count[0][1], kBounceLayers / step, grids);
         std::memcpy(bounce_first_[first_layer % kBounceTurns], slot.bounce_first, sizeof bounce_first_[0]);
         if (arriving) {
             if (++bounce_arrived_ == bounce_arrivals) {   // every meter lit: the renderer may read them from this hand-off on
                 bounce_lit_ = true;
+                for (auto &jobs : bounce_grid_jobs_)
+                    jobs = kBounceTurns;   // (every lit grid's meters measured)
                 InterlockedExchange(&c_->bounce_ready, LONG(uint32_t(slot.n) ? uint32_t(slot.n) : 1u));
             }
         } else {
             ++bounce_turn_;
+            for (uint32_t g = 0; g < grids; ++g)
+                if (bounce_grid_jobs_[g] < kBounceTurns)
+                    ++bounce_grid_jobs_[g];
             if (bounce_settle_)
                 --bounce_settle_;
         }
@@ -2775,7 +2798,7 @@ bool Helper::bounce_pass(ID3D12GraphicsCommandList2 *list, const Slot &slot, uns
             to.pResource = res[2 + picture];
             from.pResource = res[picture];
             to.Type = from.Type = D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX;
-            for (unsigned g = 0; g < bounce_grids; ++g)
+            for (unsigned g = 0; g < grids; ++g)
                 for (unsigned z = first_layer; z < bounce_count[g][2]; z += step) {
                     const UINT y = (bounce_row_base[g] + z * bounce_rows_per_z(g)) * tile;
                     const D3D12_BOX box{0, y, 0, width, y + bounce_rows_per_z(g) * tile, 1};

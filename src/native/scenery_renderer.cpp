@@ -871,6 +871,11 @@ const std::vector<SceneryRenderer::Draw> &SceneryRenderer::select(const SceneReg
         if(view_id==0) scene.record_view_stage(o,6);
 #endif
         if(view_id<3 && scene.view_requested) scene.record_view_selection(o,view_id);
+        if(view_id<3) {   // (how far the drawn land reaches: bounce light's grids)
+            const bool box=o.world_bounds_ready && o.world_bounds_any;
+            drawn_.min_x=(std::min)(drawn_.min_x,box?o.world_bounds.min.x:o.origin.x); drawn_.max_x=(std::max)(drawn_.max_x,box?o.world_bounds.max.x:o.origin.x);
+            drawn_.min_z=(std::min)(drawn_.min_z,box?o.world_bounds.min.z:o.origin.z); drawn_.max_z=(std::max)(drawn_.max_z,box?o.world_bounds.max.z:o.origin.z);
+        }
 #ifdef XI12_SCENE_DEBUG
         if(view_id==0 && scene.view_compare) ++scene.view_owned_selection_visits;
 #endif

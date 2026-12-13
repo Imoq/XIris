@@ -394,7 +394,7 @@ void meters(uint3 group : SV_GroupID, uint thread : SV_GroupIndex) {
     // The world cell this place holds now: the one within the grid that wraps to it.
     const int3 first = int3(bounce_grid[g].xyz);
     const int3 cell = first + ((place - first) & (count - 1));
-    const float spacing = bounce_grid[g].w;
+    const float spacing = bounce_grid[0].w * float(1u << (2u * uint(g)));   // (bounce_step 4; bounce_grid[g].w is 0 until the grid may be read)
     const float3 at = bounce_meter(cell, spacing);
     uint meter = uint(place.z * count.x * count.y) + group.x;   // after the finer grids' meters (bounce_meter_base)
     for (int k = 0; k < g; ++k)

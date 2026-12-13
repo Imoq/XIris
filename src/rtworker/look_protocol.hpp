@@ -170,7 +170,7 @@ enum : uint32_t {
 // scenery. `bounce_grids` nested grids, each bounce_step times coarser than the one inside it: the finest of
 // 64 x 32 x 64 meters (out to the 50 units the game shows characters at: look_bounce.hlsl),
 // the others 32 x 16 x 32 (bounce_count); with the finest 2 units apart, the coarsest two (128 and 512) light far land out
-// past 2,000 units (the Draw Distance slider's end). A meter's place in the pictures is its world cell wrapped (powers of two), so a
+// past 2,000 units (the Draw Distance slider's end). Only as many are lit as the land drawn reaches (bounce_grids_wanted). A meter's place in the pictures is its world cell wrapped (powers of two), so a
 // grid follows the character without its meters moving: its number in the grid's z layer, x + y * nx, gives the column
 // (that number modulo bounce_row_squares) and, with z, the row (bounce_row_base[grid] + z * nx * ny / bounce_row_squares +
 // that number / bounce_row_squares); a square of bounce_light_tile (or bounce_reach_tile) texels each, its outer ring a
@@ -190,6 +190,27 @@ constexpr uint32_t bounce_light_tile = 8, bounce_reach_tile = 16;
 // On arriving in a zone (or at another spacing) every meter is measured anew, a sixteenth of every grid's z layers a job,
 // so no frame carries it all; the renderer reads the meters once all sixteen are done (Control::bounce_ready).
 constexpr uint32_t bounce_arrivals = 16;
+// The grids always lit; the coarser ones only while the land drawn reaches past the grid inside them.
+constexpr uint32_t bounce_grids_least = 3;
+// How far grid `g` gives its whole light from the grids' middle, square round it as the grid is (look_bounce_read.hlsli:
+// half its width less 5 cells), with the finest grid's spacing `finest`.
+inline float bounce_grid_reach(uint32_t g, float finest) {
+    float spacing = finest;
+    for (uint32_t i = 0; i < g; ++i) spacing *= float(bounce_step);
+    return (float(bounce_count[g][0] / 2) - 5.f) * spacing;
+}
+// How many grids to light (Slot::bounce) for drawn land reaching `reach` units from the middle (square, as the grids),
+// with `now` lit: one more wherever the land passes the whole light of the grids lit; one less only once it lies well
+// within the grid inside (85 % of its reach), so walking along the edge does not turn a grid on and off.
+inline uint32_t bounce_grids_wanted(float reach, float finest, uint32_t now) {
+    uint32_t want = bounce_grids_least;
+    while (want < bounce_grids && reach > bounce_grid_reach(want - 1, finest))
+        ++want;
+    if (now > bounce_grids) now = bounce_grids;
+    while (now > want && reach < 0.85f * bounce_grid_reach(now - 2, finest))
+        --now;
+    return now > want ? now : want;
+}
 constexpr float bounce_at[3] = {0.5f, 0.37f, 0.5f};   // where a cell's meter sits in it, in cells (kBounceAt there)
 constexpr uint32_t bounce_light_width = bounce_row_squares * bounce_light_tile, bounce_light_height = bounce_rows * bounce_light_tile;
 constexpr uint32_t bounce_reach_width = bounce_row_squares * bounce_reach_tile, bounce_reach_height = bounce_rows * bounce_reach_tile;
@@ -270,7 +291,8 @@ struct alignas(8) Slot {
     // lifted along that face, at full weight: no facing from depths, no fade, no turned rule (`sun_turned` is not read).
     // Marked pixels as before. 0: as before. Before `body`, as `sun_view`.
     uint32_t sun_own;
-    // Bounce light: this hand-off re-lights the meters (0: they are left as they are). `bounce_first`: each grid's first
+    // Bounce light: this hand-off re-lights the meters (0: they are left as they are), that many grids of them
+    // (bounce_grids_least to bounce_grids: bounce_grids_wanted). `bounce_first`: each grid's first
     // cell (the renderer draws the next frame's scenery from these); `bounce_spacing`: the finest grid's meter spacing in
     // units; `bounce_sun`: the sun's or moon's colour as the game lights with it (its direction is `sun_light`);
     // `bounce_sky`: the light of the open sky (the game's ambient colour, times the sky dial); `bounce_back`: how much of

@@ -566,6 +566,8 @@ bool sun_lamps_only_=false;      // ... and takes no other share (sun_body_draw:
 uint64_t ff_lamps_bound_=0;      // the frame (plus 1) whose lamps the bound fixed-function constants left out; 0: none
 uint64_t lamp_ff_out_=0,lamp_ff_kept_=0;   // a character's game lamps left out, and kept (not in the list), since the last 600-frame line
 bool own_lamp(const D3DVECTOR &at) const { return frame_lamp_count_ && frame_lamp_lookup_.contains(at.x,at.y,at.z); }
+uint32_t bounce_grids_lit_=look::bounce_grids_least;     // the grids the helper lights (as far as the drawn land reaches)
+uint64_t bounce_grid_on_[look::bounce_grids]{};          // ... the frame each was last turned on (read once the helper has made it whole)
 int32_t bounce_first_[look::bounce_grids][3]{};   // the grids' first cells at the last hand-off that did,
 float bounce_middle_[4]{};                        // ... and the point they were centred on (Slot::bounce_middle)
 // The point the light's grids and lamps are chosen around this frame (look_sun_frame): the character, as the game's own
@@ -672,8 +674,12 @@ void look_bounce_frame(const SceneRegistry &scene,const ZoneLight &light,bool ow
         for (unsigned i=0;i<2;++i) b.pictures[i]=r_.srv_cpu.at(bounce_srvs_[i]);
         float grid=spacing;
         static_assert(std::size(SceneryRenderer::Bounce{}.grid)==look::bounce_grids);
-        for (unsigned g=0;g<look::bounce_grids;++g,grid*=float(look::bounce_step))
-            b.grid[g]={float(bounce_first_[g][0]),float(bounce_first_[g][1]),float(bounce_first_[g][2]),grid};
+        // (a grid turned on is read once the helper has measured all its meters anew: a round of its turns, 8 jobs; 60
+        // frames leave room for a helper slower than the frames)
+        for (unsigned g=0;g<look::bounce_grids;++g,grid*=float(look::bounce_step)) {
+            const bool read=g<bounce_grids_lit_ && (g<look::bounce_grids_least || r_.frame-bounce_grid_on_[g]>=60);
+            b.grid[g]={float(bounce_first_[g][0]),float(bounce_first_[g][1]),float(bounce_first_[g][2]),read ? grid : 0.f};
+        }
         b.middle={bounce_middle_[0],bounce_middle_[1],bounce_middle_[2],bounce_middle_[3]};
         b.strength=look_used_.bounce_strength; b.floor=look_used_.bounce_floor; b.alone=look_used_.view==ViewBounce;
         memcpy(b.least,bounce_least_,sizeof b.least);
@@ -716,7 +722,19 @@ void look_bounce_frame(const SceneRegistry &scene,const ZoneLight &light,bool ow
 // the camera floats above what it shows; +y is down), and the grid follows a whole cell at a time once the point has
 // moved a quarter of a cell past the middle, so it does not step back and forth.
 void look_bounce_slot(look::Slot &slot) {
-    slot.bounce=1; slot.bounce_spacing=bounce_spacing_now_;
+    // As many grids as the land drawn reaches from the centre (square, as the grids are): the game's own distance, or
+    // Draw Distance's; nothing lit past it.
+    const SceneryRenderer::Reach d=scenery_->color.take_drawn();
+    const float reach=d.min_x>d.max_x ? 0.f : (std::max)((std::max)(fabsf(d.min_x-light_centre_.x),fabsf(d.max_x-light_centre_.x)),
+                                                          (std::max)(fabsf(d.min_z-light_centre_.z),fabsf(d.max_z-light_centre_.z)));
+    const uint32_t grids=look::bounce_grids_wanted(reach,bounce_spacing_now_,bounce_grids_lit_);
+    if (grids!=bounce_grids_lit_) {
+        for (uint32_t g=bounce_grids_lit_;g<grids;++g) bounce_grid_on_[g]=r_.frame;
+        log("native: bounce light: %u grids lit (the land drawn reaches %.0f units; a grid's whole light ends at %.0f, %.0f, %.0f)",grids,double(reach),
+            double(look::bounce_grid_reach(2,bounce_spacing_now_)),double(look::bounce_grid_reach(3,bounce_spacing_now_)),double(look::bounce_grid_reach(4,bounce_spacing_now_)));
+        bounce_grids_lit_=grids;
+    }
+    slot.bounce=grids; slot.bounce_spacing=bounce_spacing_now_;
     const bool kept=bounce_frame_ && bounce_epoch_==sun_epoch_ && bounce_spacing_==bounce_spacing_now_;
     const float lift=light_centre_player_ ? -1.0f : 0.125f*float(look::bounce_count[1][1]);   // cells from the point to a grid's middle
     slot.bounce_middle[0]=light_centre_.x; slot.bounce_middle[1]=light_centre_.y; slot.bounce_middle[2]=light_centre_.z;
