@@ -6,6 +6,7 @@
 // it, and reports are often posted on public pages. The freeze record (watch_frames, below) writes the same kind of line
 // for a game that stops showing frames without crashing.
 #include "crash_record.hpp"
+#include "game_fpu.hpp"
 #include <algorithm>
 #include <cstdarg>
 #include <cstdio>
@@ -122,28 +123,43 @@ unsigned freeze_seconds = 0;
 HANDLE game_handle = nullptr;
 uintptr_t frozen_words[scan_bytes / sizeof(uintptr_t)];   // (the watcher's own: one watcher)
 
-// Stops the game's thread just long enough to copy where it stands and the top of its stack, then lets it go on. Nothing
-// that can take a lock runs while it is stopped (it may hold the heap's, the loader's or the log's); the line is made
-// from the copy afterwards.
-void freeze_line(char *line, size_t size) {
+// The game's thread's processor time against the clock, both in ms: over a freeze, nearly all of it means a loop that
+// never ends, nearly none a wait for something that never comes.
+struct Clock { ULONGLONG at = 0, cpu = 0; };
+Clock clock_now() {
+    Clock now{GetTickCount64(), 0};
+    FILETIME made, ended, kernel, user;
+    if (GetThreadTimes(game_handle, &made, &ended, &kernel, &user))
+        now.cpu = ((ULONGLONG(kernel.dwHighDateTime) << 32 | kernel.dwLowDateTime) + (ULONGLONG(user.dwHighDateTime) << 32 | user.dwLowDateTime)) / 10000;
+    return now;
+}
+
+// Stops the game's thread just long enough to copy where it stands, its x87 control word and the top of its stack, then
+// lets it go on. Nothing that can take a lock runs while it is stopped (it may hold the heap's, the loader's or the
+// log's); the line is made from the copy afterwards. Returns where it stood (0: not read); `x87` its precision in bits
+// (0: not read).
+uintptr_t freeze_line(char *line, size_t size, unsigned &x87) {
+    x87 = 0;
     using Query = LONG(NTAPI *)(HANDLE, int, void *, ULONG, ULONG *);
     struct Basic { LONG status; void *teb; uintptr_t process, thread; uintptr_t affinity; LONG priority, base; } basic{};
     const auto query = reinterpret_cast<Query>(GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "NtQueryInformationThread"));
     if (!query || query(game_handle, 0 /* ThreadBasicInformation */, &basic, sizeof basic, nullptr) < 0 || !basic.teb) {
         snprintf(line, size, "its stack could not be found");
-        return;
+        return 0;
     }
     const auto *tib = static_cast<const NT_TIB *>(basic.teb);
     CONTEXT c{};
-    c.ContextFlags = CONTEXT_CONTROL;
-    if (SuspendThread(game_handle) == DWORD(-1)) { snprintf(line, size, "it could not be stopped to look (%lu)", GetLastError()); return; }
+    c.ContextFlags = CONTEXT_CONTROL | CONTEXT_FLOATING_POINT;
+    if (SuspendThread(game_handle) == DWORD(-1)) { snprintf(line, size, "it could not be stopped to look (%lu)", GetLastError()); return 0; }
     size_t count = 0;
     uintptr_t at = 0;
     if (GetThreadContext(game_handle, &c)) {
 #if defined(_M_IX86)
         const uintptr_t stack = c.Esp; at = c.Eip;
+        x87 = x87_precision_of_word(c.FloatSave.ControlWord);
 #else
         const uintptr_t stack = c.Rsp; at = c.Rip;
+        x87 = x87_precision_of_word(c.FltSave.ControlWord);
 #endif
         const uintptr_t end = uintptr_t(tib->StackBase);
         for (uintptr_t p = stack; count < _countof(frozen_words) && p + sizeof(uintptr_t) <= end; p += sizeof(uintptr_t)) {
@@ -152,29 +168,48 @@ void freeze_line(char *line, size_t size) {
         }
     }
     ResumeThread(game_handle);
-    if (!at) { snprintf(line, size, "its place could not be read (%lu)", GetLastError()); return; }
+    if (!at) { snprintf(line, size, "its place could not be read (%lu)", GetLastError()); return 0; }
     describe_stop(at, frozen_words, count, line, size);
+    return at;
 }
+// Two looks a freeze: the first once no frame has come for freeze_seconds, the second as long again later, so a loop
+// (another place each look) shows apart from a wait (the same place). Each says the thread's processor time since the
+// one before (the first: since its last frame) and its x87 precision (issue 245's Tab froze at 53 bits, not at 24).
 DWORD WINAPI watcher(void *) {
     static char line[2048];
     LONG64 frozen_since = 0;   // the last frame before the freeze reported, 0 while none is
+    Clock base, first;         // the last look while frames came (within a second); the first look of the freeze
+    uintptr_t first_at = 0;
+    bool second = false;
     for (;;) {
         Sleep(1000);
         const LONG64 last = InterlockedCompareExchange64(&last_frame_ms, 0, 0);
-        if (!last) continue;
-        const ULONGLONG gap = GetTickCount64() - ULONGLONG(last);
+        if (!last) { base = Clock{}; continue; }
+        const Clock now = clock_now();
+        const ULONGLONG gap = now.at - ULONGLONG(last);
+        unsigned x87 = 0;
         if (frozen_since) {
-            if (last != frozen_since && log_unless_busy("native: frames again after about %.0f s without one (the freeze above)",
-                                                        double(last - frozen_since) / 1000.0))
-                frozen_since = 0;
+            if (last != frozen_since) {
+                if (log_unless_busy("native: frames again after about %.0f s without one (the freeze above)", double(last - frozen_since) / 1000.0))
+                    frozen_since = 0, base = now;
+                continue;
+            }
+            if (second || gap < 2ull * freeze_seconds * 1000ull) continue;
+            const uintptr_t at = freeze_line(line, sizeof line, x87);
+            if (log_unless_busy("native: still FROZEN after %.0f s; the game's thread used %.1f s of processor time in the last %.1f s, x87 "
+                                "precision %u bits; it stands %s, %s", double(gap) / 1000.0, double(now.cpu - first.cpu) / 1000.0, double(now.at - first.at) / 1000.0,
+                                x87, at && at == first_at ? "at the same place as at first" : "elsewhere than at first", line))
+                second = true;
             continue;
         }
+        if (gap < 1000 || !base.at) base = now;
         if (gap < freeze_seconds * 1000ull) continue;
-        freeze_line(line, sizeof line);
+        first_at = freeze_line(line, sizeof line, x87);
         // (the log's lock taken by the frozen game itself: tried again next second, with a new look at its stack)
-        if (log_unless_busy("native: FROZEN: no frame for %.0f s; the game's thread %lu stands %s", double(gap) / 1000.0,
-                            game_thread, line))
-            frozen_since = last;
+        if (log_unless_busy("native: FROZEN: no frame for %.0f s; the game's thread %lu used %.1f s of processor time in the last %.1f s, "
+                            "x87 precision %u bits; it stands %s", double(gap) / 1000.0, game_thread, double(now.cpu - base.cpu) / 1000.0,
+                            double(now.at - base.at) / 1000.0, x87, line))
+            frozen_since = last, first = now, second = false;
     }
 }
 }
