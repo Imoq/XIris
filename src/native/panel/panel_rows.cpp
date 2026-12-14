@@ -408,8 +408,8 @@ std::vector<Row> bounce(const C &c) {
         // (any card: without GI it sets how much of the game's light cave zones keep)
         slider("cave_light", "Cave Brightness", 0, 200, PCT, 100, "How bright caves are: the game's "
             "own light there, spread by GI. Zones the game marks as caves (Fei'Yin, Gusgen Mines) count as covered throughout; "
-            "when the weather changes such a zone's light (Sealion's Den), it glides between the two. Outdoor zones are lit as "
-            "before. Without GI: how much of the game's light cave zones keep. 100%: as the game gives it.").indent(1).off(!c.on("sun") || !c.on("sun_own"))
+            "when the weather changes such a zone's light (Sealion's Den), it glides between the two. In other zones, places no "
+            "sky reaches (a cave under Qufim Island) keep the same light at every hour, at this brightness. Without GI: how much of the game's light cave zones keep. 100%: as the game gives it.").indent(1).off(!c.on("sun") || !c.on("sun_own"))
             .any_card(),
         state(zone_line(c)),
         slider("glow_light", "Avatar & Monster Glow", 0, 100, PCT, 100, "Avatars, some trusts and some monsters glow in the "

@@ -543,6 +543,22 @@ uint64_t sun_sky_epoch_=UINT64_MAX;
 // all in 2 s (the game's own blends move under a tenth of that). Through a blend toward the sun it never falls: there is no
 // sun until that blend ends (sun_up_), so the cave's light stays until then and hands over to the sun in those 2 s.
 float cave_share_=0.f;
+ZoneLightDay light_day_{};   // the zone's light through the day (zone_light_day), read each second
+bool light_day_ok_=false; uint32_t light_day_said_=UINT32_MAX;
+// Closed-in places hold a steady light: where the meters see no open sky, the least light (Minimum Brightness) is the
+// zone's at its average over the day, not the hour's, and the darker nights' share is taken back out: no sky reaches
+// such a place to tell the hour (a cave far under Qufim Island followed the clock, 7.7 at midnight to 21.8 at noon,
+// December 14, 2026). Outdoors, times Cave Brightness. Each colour's factor on the least light there, the scenery's
+// and the characters' (their own ambient record); the open sky's edge is look_fill_edge.
+float steady_[3]{1.f,1.f,1.f},steady_actor_[3]{1.f,1.f,1.f};
+void look_steady() {
+    const float bright=1.f+(look_used_.cave_light-1.f)*(1.f-cave_share_);   // (a cave zone's own Cave Brightness: bounce_fill)
+    const auto ratio=[&](float average,float now) {
+        const float r=light_day_ok_ && now>0.004f ? average/now : 1.f;
+        return std::clamp(r/(std::max)(night_ambient_,0.05f),0.2f,5.f)*bright;
+    };
+    for (int k=0;k<3;++k) { steady_[k]=ratio(light_day_.scenery[k],light_day_.scenery_now[k]); steady_actor_[k]=ratio(light_day_.actor[k],light_day_.actor_now[k]); }
+}
 uint64_t cave_share_epoch_=UINT64_MAX,cave_share_tick_=0;
 ZoneLightKind cave_kind_{};   // ... and the game's word it came from (the panel's line)
 int cave_said_=-1;
@@ -583,7 +599,7 @@ uint32_t bounce_since_=0;   // the first hand-off (Slot::n, low 32 bits) of the 
 const char *bounce_why_="off";                    // what bounce light is doing (one log line at each change)
 // For the game's own lit draws that read the meters (pipeline.cpp's FFBounce, b4): the main view's space to the world's,
 // on / strength / least light, the grids; the frame they are for, and where this list's copy of them is.
-struct BounceFF { float view_to_world[16]; float bounce[4]; float grid[look::bounce_grids][4]; float middle[4]; float closed[4]; float least[4]; };
+struct BounceFF { float view_to_world[16]; float bounce[4]; float grid[look::bounce_grids][4]; float middle[4]; float closed[4]; float least[4]; float steady[4]; };
 BounceFF bounce_ff_{};
 uint64_t bounce_ff_frame_=UINT64_MAX;
 D3D12_GPU_VIRTUAL_ADDRESS bounce_ff_addr_=0;
@@ -683,6 +699,9 @@ void look_bounce_frame(const SceneRegistry &scene,const ZoneLight &light,bool ow
         b.middle={bounce_middle_[0],bounce_middle_[1],bounce_middle_[2],bounce_middle_[3]};
         b.strength=look_used_.bounce_strength; b.floor=look_used_.bounce_floor; b.alone=look_used_.view==ViewBounce;
         memcpy(b.least,bounce_least_,sizeof b.least);
+        look_steady();
+        const float steady_edge=look_used_.bounce_ours ? look_fill_edge() : 0.f;
+        b.steady[0]=steady_[0]; b.steady[1]=steady_[1]; b.steady[2]=steady_[2]; b.steady[3]=steady_edge;
         // Closed-in places (lamps_enclosed), where the zone's light is traced (in a cave whose light is kept, nothing is):
         // where the meters see no more open sky than native.rt_lamps_enclosed_sky (a share, 0.005 to 0.5; 0.01: at 0.05 a
         // part-covered passage took it in patches, Bastok Markets by the Metalworks) fades to none.
@@ -711,6 +730,7 @@ void look_bounce_frame(const SceneRegistry &scene,const ZoneLight &light,bool ow
         memcpy(bounce_ff_.middle,bounce_middle_,sizeof bounce_ff_.middle);
         bounce_ff_.closed[0]=b.closed_edge; bounce_ff_.closed[1]=1; bounce_ff_.closed[2]=0; bounce_ff_.closed[3]=0;
         bounce_ff_.least[0]=b.least[0]; bounce_ff_.least[1]=b.least[1]; bounce_ff_.least[2]=b.least[2]; bounce_ff_.least[3]=0;
+        bounce_ff_.steady[0]=steady_actor_[0]; bounce_ff_.steady[1]=steady_actor_[1]; bounce_ff_.steady[2]=steady_actor_[2]; bounce_ff_.steady[3]=steady_edge;
         bounce_ff_addr_=0;
         if (!b.alone) bounce_ff_frame_=r_.frame;
     }
@@ -2312,6 +2332,9 @@ void helper_slot_fill(look::Slot &slot,UINT w,UINT h,const float (&jitter)[2],bo
                       (bounce_ff_frame_==r_.frame && bounce_ff_.closed[0]>0 && bounce_ff_.closed[0]<=0.5f ?   // (closed-in places, where drawn so)
                            uint32_t(bounce_ff_.closed[0]*100000.f+.5f)<<look::TracedClosedShift : 0u);
     for (int i=0;i<3;++i) slot.traced_least[i]=bounce_least_[i];
+    look_steady();
+    for (int i=0;i<3;++i) slot.traced_steady[i]=steady_[i];
+    slot.traced_steady[3]=look_used_.bounce_ours ? look_fill_edge() : 0.f;
     slot.traced_set[look::TracedBounce]=look_used_.bounce_strength; slot.traced_set[look::TracedBounces]=float(look_used_.traced_bounces);
     slot.traced_set[look::TracedView]=float(look_used_.traced_view); slot.traced_set[look::TracedCharacters]=look_used_.traced_characters;
     slot.traced_set[look::TracedLamps]=float(look_used_.traced_lamps);   // (Ray Reconstruction's model goes with the key: traced_key)
@@ -3452,6 +3475,20 @@ bool look_sun_frame(const SceneRegistry &scene,const DirectX::XMFLOAT3 &eye,cons
     // them), or where its marker was not found, the light itself: on the game's arc or under its sky, the sun or moon.
     const bool arc=d.z==0.f;
     cave_kind_=environment_.zone_kind();
+    {   // (each frame: the record in use moves with the hour, and the weather can change the records)
+        light_day_ok_=environment_.zone_day(light_day_);
+        const ZoneLightDay &y=light_day_;
+        const uint32_t said=light_day_ok_ ? y.records*7919u+y.nested*131u+uint32_t(y.scenery[0]*1000)*31u+uint32_t(y.scenery[2]*1000) : 0u;
+        if (said!=light_day_said_) {
+            light_day_said_=said;
+            if (light_day_ok_)
+                log("native: the zone's light through the day: %u records (%u in folders), scenery ambient %.3f %.3f %.3f on average, "
+                    "%.3f %.3f %.3f now (%08X; the game's %08X), characters' %.3f %.3f %.3f on average, %.3f %.3f %.3f now",
+                    y.records,y.nested,y.scenery[0],y.scenery[1],y.scenery[2],y.scenery_now[0],y.scenery_now[1],y.scenery_now[2],
+                    y.raw_now,unsigned(light.ambient),y.actor[0],y.actor[1],y.actor[2],y.actor_now[0],y.actor_now[1],y.actor_now[2]);
+            else log("native: the zone's light through the day: not read here");
+        }
+    }
     const ZoneLightKind &kind=cave_kind_;
     const bool open_fixed=kind.known && kind.zone==cave_open_zone_,marked=kind.known && !open_fixed;
     {

@@ -13,7 +13,7 @@
 #include <windows.h>
 
 namespace xi12::look {
-constexpr uint32_t magic = 0x4B4F4F4C, version = 59;   // 32:the effects mask; 33: the true picture; 34: path tracing; 35: each area's fog; 36: the air, the painted colours' dial; 37: the sky's rings; 38: which surfaces mirror, lamp halos, still water; 39: path tracing and streaks in the eyes; 40: frame generation; 41: its answer on a fence of its own ("<mapping>-between"); 42: FSR; 43: FSR frame generation; 44: AMD's Ray Regeneration; 45: sun capabilities; 46: a cave's light; 48: no shared fences under Wine (cpu_fences, look_relay.hpp); 49: DLSS 5; 50: each lamp's own body (lamp_own); 51: the game's sky round the eye; 52: an HDR world (its sunlight and sky dials; NVIDIA's made frames in HDR10's form); 53: DLSS 5's model, its passes, its own skin mask's switch, its amount past 1 on every pixel; 54: the light's parts made at their first use (Generation::sun, bits 1 to 3; XI12_LIGHT_EARLY); 55: the fields nothing read taken out; 56: the plant self-pass (plant_pass), the meters' speed (bounce_speed) and path tracing's sky dial taken out (each was always the same); 57: the eyes that adapt (eye, eye_strength, eye_speed) taken out (never on); 58: each lamp's ceiling (lamp_peak); 59: bounce light's five grids (out past 2,000 units, for Draw Distance)   // 'LOOK'; the parked ray role's block has its own magic
+constexpr uint32_t magic = 0x4B4F4F4C, version = 60;   // 32:the effects mask; 33: the true picture; 34: path tracing; 35: each area's fog; 36: the air, the painted colours' dial; 37: the sky's rings; 38: which surfaces mirror, lamp halos, still water; 39: path tracing and streaks in the eyes; 40: frame generation; 41: its answer on a fence of its own ("<mapping>-between"); 42: FSR; 43: FSR frame generation; 44: AMD's Ray Regeneration; 45: sun capabilities; 46: a cave's light; 48: no shared fences under Wine (cpu_fences, look_relay.hpp); 49: DLSS 5; 50: each lamp's own body (lamp_own); 51: the game's sky round the eye; 52: an HDR world (its sunlight and sky dials; NVIDIA's made frames in HDR10's form); 53: DLSS 5's model, its passes, its own skin mask's switch, its amount past 1 on every pixel; 54: the light's parts made at their first use (Generation::sun, bits 1 to 3; XI12_LIGHT_EARLY); 55: the fields nothing read taken out; 56: the plant self-pass (plant_pass), the meters' speed (bounce_speed) and path tracing's sky dial taken out (each was always the same); 57: the eyes that adapt (eye, eye_strength, eye_speed) taken out (never on); 58: each lamp's ceiling (lamp_peak); 59: bounce light's five grids (out past 2,000 units, for Draw Distance); 60: closed-in places' steady light (traced_steady)   // 'LOOK'; the parked ray role's block has its own magic
 enum : LONG { Starting = 0, Ready = 1, Failed = 2, Stopped = 3 };
 constexpr DWORD exit_other_version = 4;   // the helper's exit code when this block is another XIris version's
 constexpr DWORD exit_dll_missing = 6;     // ... when one of its graphics DLLs could not be loaded (main.cpp; xiris-helper.log names it)
@@ -437,6 +437,10 @@ struct alignas(8) Slot {
     // An HDR world's dials (52; read only with GenerationHdr, 1 to 3, 1: as the game draws it): `hdr_sun` the sun's or
     // moon's share on each lit surface (its shadow as before), `hdr_sky` the open sky (where nothing was drawn).
     float hdr_sun, hdr_sky;
+    // Closed-in places' steady light (60; path tracing and the true picture): each colour's factor on `traced_least` where
+    // the light meters see no open sky (the zone's light over the whole day against the hour's: no sky there to tell the
+    // hour), and [3] the open sky's share at which none of it (0: off).
+    float traced_steady[4];
     // Each lamp's ceiling (58): the most of its brightest colour a surface takes from it, in 255ths (0: 1, the usual). A
     // job emote's light, a unit over the floor, lit it at its full colour, pure white or solid gold (effect_lights.inl).
     uint8_t lamp_peak[max_lamps];
@@ -520,8 +524,8 @@ static_assert(offsetof(Slot, sr) == 304 && offsetof(Slot, sun_strength) == 336 &
               offsetof(Slot, sun_turned) == 368 && offsetof(Slot, sun_own) == 372 && offsetof(Slot, bounce) == 376 &&
               offsetof(Slot, bounce_first) == 384 && offsetof(Slot, bounce_fill) == 476 && offsetof(Slot, bounce_view) == 484 &&
               offsetof(Slot, lamp_count) == 496 && offsetof(Slot, lamp_direct) == 504 && offsetof(Slot, ao_strength) == 512 && offsetof(Slot, shaft_strength) == 524 && offsetof(Slot, bounce_middle) == 540 && offsetof(Slot, right) == 556 && sizeof(Slot::Eye) == 296 &&
-              offsetof(Slot, lamp_kinds) == 852 && offsetof(Slot, edge) == 988 && offsetof(Slot, traced) == 996 && offsetof(Slot, mist) == 1060 && offsetof(Slot, sky_rings) == 1076 && offsetof(Slot, halos) == 1212 && offsetof(Slot, water) == 1220 && offsetof(Slot, nr) == 1552 && offsetof(Slot, nr_colours) == 1576 && offsetof(Slot, lamp_own) == 1608 && offsetof(Slot, hdr_sun) == 2120 && offsetof(Slot, lamp_peak) == 2128 && offsetof(Slot, lamp) == 2640 &&
-              sizeof(Lamp) == 32 && offsetof(Slot, body) == 19024 && sizeof(Slot) == 22096,
+              offsetof(Slot, lamp_kinds) == 852 && offsetof(Slot, edge) == 988 && offsetof(Slot, traced) == 996 && offsetof(Slot, mist) == 1060 && offsetof(Slot, sky_rings) == 1076 && offsetof(Slot, halos) == 1212 && offsetof(Slot, water) == 1220 && offsetof(Slot, nr) == 1552 && offsetof(Slot, nr_colours) == 1576 && offsetof(Slot, lamp_own) == 1608 && offsetof(Slot, hdr_sun) == 2120 && offsetof(Slot, traced_steady) == 2128 && offsetof(Slot, lamp_peak) == 2144 && offsetof(Slot, lamp) == 2656 &&
+              sizeof(Lamp) == 32 && offsetof(Slot, body) == 19040 && sizeof(Slot) == 22112,
               "the slot's layout is part of the ABI");
 static_assert(offsetof(Control, sr_state) == 56 && offsetof(Control, link_serial) == 80 && offsetof(Control, generation) == 88 &&
               offsetof(Control, published) == 136, "the control block's layout is part of the ABI");

@@ -241,6 +241,7 @@ struct BounceJob {
                                         // marked pixels wrote the lamp surface; [3] (every program): bit 0 the picture before
                                         // effects is there
     float least[4];                     // the least light anywhere (minimum brightness); w: the dial on bounced light
+    float steady[4];                    // ... held steady in closed-in places (Slot::traced_steady; w 0: off)
     uint32_t traced[4];                 // path tracing: the bounces traced before the meters are read, a check view, the dial
                                         // on characters' light (a float's bits), lamps picked a pixel
     float traced_dials[4];              // contact shading's strength and reach on the light from all round; surface shine and its roughness
@@ -298,7 +299,7 @@ constexpr uint32_t kSunTable = 0, kLampTable = 12, kAoTable = 24, kRayTables = 3
 // and each pixel's own colour as layered (t10), then the game's sky round the eye (t11, a cube), then the sun pass's hard
 // shadow (t12: its soft edges' `shade`, read by ray tracing's reflections for the glint).
 constexpr uint32_t kTraceTable = kRayTables, kTraceViews = 11, kGenerationViews = kTraceTable + kTraceViews;
-static_assert(sizeof(BounceJob) == 1088 && sizeof(BounceJob) <= kBounceSecond && kBounceSecond + sizeof(BounceJob) <= kBounceThird &&
+static_assert(sizeof(BounceJob) == 1104 && sizeof(BounceJob) <= kBounceSecond && kBounceSecond + sizeof(BounceJob) <= kBounceThird &&
               kBounceThird + sizeof(BounceJob) <= kBounceBlock && kBounceBlock % 256 == 0 && kBounceSecond % 256 == 0 &&
               kBounceThird % 256 == 0, "look_bounce.hlsl's job (VR: a second at kBounceSecond, a third at kBounceThird)");
 constexpr uint32_t kBounceRays = 128;   // look_bounce.hlsl's RAYS
@@ -2739,6 +2740,8 @@ bool Helper::bounce_pass(ID3D12GraphicsCommandList2 *list, const Slot &slot, uns
     for (unsigned k = 0; k < 3; ++k)
         j.least[k] = slot.traced_least[k] > 0.f ? (slot.traced_least[k] < 8.f ? slot.traced_least[k] : 8.f) : 0.f;
     j.least[3] = 1.f;
+    for (unsigned k = 0; k < 4; ++k)
+        j.steady[k] = slot.traced_steady[k] > 0.f ? (slot.traced_steady[k] < 8.f ? slot.traced_steady[k] : 8.f) : 0.f;
     j.traced[0] = 1;
     // (contact shading's own dials shape the corners of the light from all round, in the true picture too)
     j.traced_dials[0] = slot.ao_strength > 0.f ? (slot.ao_strength < 1.f ? slot.ao_strength : 1.f) : 0.f;

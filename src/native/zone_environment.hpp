@@ -65,6 +65,8 @@ public:
     // them), read now; not `known` where the game's marker was not found (the log says why) or between zones.
     ZoneLightKind zone_kind() const { return sets_.zone && active_ == this ? zone_light_kind(*reinterpret_cast<const uint32_t *>(sets_.zone), sets_.number) : ZoneLightKind{}; }
 
+    // The zone's light through the day (zone_light_day): false where it cannot be read (not found, between zones).
+    bool zone_day(ZoneLightDay &out) const { return sets_.day && sets_.zone && active_ == this && zone_light_day(*reinterpret_cast<const uint32_t *>(sets_.zone), out); }
     const ZoneLight *light() const { return fresh_ ? &light_ : nullptr; }
     const PlayerPresence &players() const { return player_; }
     // Your character's entity (0: none) and its index (local_player): the light's centre, Invisible, smooth motion's

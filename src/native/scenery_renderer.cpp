@@ -38,6 +38,7 @@ cbuffer Object : register(b0) {
  float4 closed;     // closed-in places (with bounce light): x the open sky's edge (bounce_closed; 0: off), y how much of the
                     // game's light is kept there (the indoor dial), w: the check view's open sky edge (0: off)
  float4 least;      // bounce light: the least light anywhere, a colour (minimum brightness; 0 none), meters or not
+ float4 steady;     // ... held steady where no sky is seen (look_steady): each colour's factor there; w the open sky's edge (0: off)
  float4 maps;       // material maps (material_maps.hpp): x their tilt's strength on this draw (0: none; below 0, the
                     // pack's normals alone, its pack.ini saying it has no roughness: the finish as without maps); y the check view:
                     // 1 maps, 2 missing from pack, 3 + class for labelled scenery (class 0 unassigned). z: its label's
@@ -222,7 +223,8 @@ float4 shade(Vertex v,float visibility,out float3 shadowed,float3 added,bool cut
                                normalize(mul(float4(face,0),view_to_world).xyz),sky);
   met_light=met.rgb;
   alone=met.rgb*bounce.y;
-  swap=(max(alone,max(met.a*bounce.z*ambient.rgb,least.rgb))-met.a*ambient.rgb)*v.color.rgb;
+  const float3 held=steady.w>0 ? lerp(1,steady.rgb,bounce_closed(met,sky,steady.w)) : 1;   // (closed in: the day's light, not the hour's)
+  swap=(max(alone,held*max(met.a*bounce.z*ambient.rgb,least.rgb))-met.a*ambient.rgb)*v.color.rgb;
   if(closed.x>0) inside=bounce_closed(met,sky,closed.x);
   if(closed.w>0) no_sky=bounce_closed(met,sky,closed.w);
  }
@@ -571,6 +573,7 @@ struct Constants {
  XMFLOAT4 bounce; XMFLOAT4X4 view_to_world; XMFLOAT4 bounce_grid[5]; XMFLOAT4 bounce_middle;   // bounce light only (zero otherwise)
  XMFLOAT4 closed;   // ... and closed-in places
  XMFLOAT4 least;    // ... and the least light anywhere
+ XMFLOAT4 steady;   // ... held steady in closed-in places
  XMFLOAT4 maps;     // the material maps' strength on this draw (0: none; below 0: their normals alone)
  XMFLOAT4 water,water_size,water_sheets;   // our own water on this draw (zero otherwise)
  XMFLOAT4 layer;              // a ground layer's surface draw (zero otherwise)
@@ -1248,6 +1251,7 @@ bool SceneryRenderer::render(const SceneRegistry &scene,const SceneryTarget &tar
         if(bounce && !(sun_areas_ && o.area)) {
             c.bounce={1,bounce_.strength,bounce_.floor,bounce_.alone?1.f:0.f}; c.view_to_world=view_to_world;
             c.least={bounce_.least[0],bounce_.least[1],bounce_.least[2],0};
+            c.steady={bounce_.steady[0],bounce_.steady[1],bounce_.steady[2],bounce_.steady[3]};
             memcpy(c.bounce_grid,bounce_.grid,sizeof c.bounce_grid); c.bounce_middle=bounce_.middle;
             // Closed-in places, where our ray traces the zone's light (a cave's kept light has no piece receiving it).
             if(sun_own_ && !sun_fixed_ && bounce_.closed_edge>0) c.closed={bounce_.closed_edge,bounce_.closed_light,0,0};

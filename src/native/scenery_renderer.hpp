@@ -140,6 +140,9 @@ public:
         // kept there (the indoor dial), the check view.
         float closed_edge=0,closed_light=1;
         float closed_view=0;
+        // Closed-in places' steady light (look_steady): each colour's factor on the least light there; w the open sky's
+        // edge (0: off).
+        float steady[4]{};
         // Path tracing reads the relief's share of the meters' light from the lamp surface (scenery_renderer.cpp's
         // relief_marked).
         bool relief=false;
