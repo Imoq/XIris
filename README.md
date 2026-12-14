@@ -1,5 +1,7 @@
 # XIris
 
+[![Discord](https://img.shields.io/badge/Discord-Join-5865F2?logo=discord&logoColor=white)](https://discord.gg/BWa8JWFbDD)
+
 **A modern graphics engine for Final Fantasy XI.**
 
 XIris replaces FFXI's original Direct3D 8 renderer with a custom Direct3D 12 engine. It improves performance, movement, image quality and visibility while preserving the game's original artwork and gameplay.
