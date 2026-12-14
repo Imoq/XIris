@@ -137,8 +137,8 @@ bool lamp_ring(uint2 px, out float3 colour) {
     return best < band;
 }
 // The light-alone check (lamp_more.x & 4): in place of pixel `px`, how much lamp light reaches its point as a colour,
-// dark blue faint, then cyan, green, yellow, red strongest (1.5 of the brightest colour, the picture's ceiling), on a
-// log scale; grey (the `picture` dimmed) where none does. Every lamp in reach, as lamp_gives has it facing the point and
+// dark blue faint, then cyan, green, yellow, red strongest (1.5 of the brightest colour, the picture's ceiling), by its
+// square root; grey (the `picture` dimmed) where none does. Every lamp in reach, as lamp_gives has it facing the point and
 // with nothing in the way: how far each light goes, not its shadows. The picture's brightness shades it a little.
 float3 lamp_heat(uint2 px, float3 picture) {
     const float grey = 0.25 * dot(picture, float3(0.3, 0.59, 0.11));
@@ -158,7 +158,7 @@ float3 lamp_heat(uint2 px, float3 picture) {
     if (amount < 0.002) return grey;
     const float3 ramp[6] = { float3(0.05, 0.03, 0.4), float3(0.1, 0.35, 1), float3(0, 0.85, 0.9),
                              float3(0.2, 0.9, 0.2), float3(1, 0.9, 0.1), float3(1, 0.1, 0.05) };
-    const float x = 5 * saturate(log2(1 + 64 * min(amount, 1.5)) / log2(97));
+    const float x = 5 * sqrt(saturate(amount / 1.5));   // (a square root: a log scale left most of a lit square red to green)
     const uint j = min(uint(x), 4u);
     return lerp(ramp[j], ramp[j + 1], x - j) * (0.8 + grey);
 }

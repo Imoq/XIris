@@ -2488,7 +2488,7 @@ uint32_t Helper::fill_lamps(const Slot &slot) {
     const float meters = slot.lamp_gain > 0 ? (slot.lamp_gain < 3.f ? slot.lamp_gain : 3.f) : 0.f;
     std::memcpy(&b.set[1], &direct, sizeof direct);
     std::memcpy(&b.more[1], &meters, sizeof meters);
-    b.more[0] = slot.lamp_show != 0;
+    b.more[0] = slot.lamp_show;   // (its checks by bit: look_protocol.hpp)
     b.more[3] = slot.lamp_body;   // (the lamp body's reach, a float's bits; 0: none)
     if (!n)
         return 0;
