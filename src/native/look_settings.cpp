@@ -469,6 +469,8 @@ std::string look_describe(const LookOptions &o) {
     s += o.mip_bias ? ", sharper textures" : ", textures as the game's";
     s += o.aniso ? ", 16x texture filtering" : ", the game's texture filtering";
     if (o.gear_shine) s += ", gear shine as on the PS2";
+    if (o.sky_living) s += ", the living sky (a trial: colour " + std::to_string(int(o.sky_colour * 100 + 0.5f)) + " %, glow " +
+                          std::to_string(int(o.sky_glow * 100 + 0.5f)) + " %, sunlight " + std::to_string(int(o.sky_sunlight * 100 + 0.5f)) + " %)";
     if (o.mist > 0.f) {
         char mist[48];
         snprintf(mist, sizeof mist, ", ground mist %.0f %%", 100 * o.mist);

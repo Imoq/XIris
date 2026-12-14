@@ -280,6 +280,7 @@ float sun_fade_=1.f,sun_ray_[3]{},sun_ray_view_[3]{};
 // Darker nights (look_settings.hpp's night): this frame's factors on the outdoor ambient light and on the sun's or moon's
 // (1: as the game has them), and the arc's last clock (3600 ticks a game minute; -1 before the first).
 float night_ambient_=1.f,night_moon_=1.f; int night_clock_=-1;
+float sun_tint_[3]{1.f,1.f,1.f};   // the living sky's colour on our sun's or moon's light (look_sun_frame), with night_moon_
 bool sun_ray_shaped_=false;
 uint32_t sun_shape_serial_=0;    // counts every change of the three, for the constants built from them
 // The game's light along its path last frame (degrees: 0 and 180 at the horizons, 90 overhead; below 0: none), the frame
@@ -660,7 +661,7 @@ void look_bounce_frame(const SceneRegistry &scene,const ZoneLight &light,bool ow
     bounce_sun_[0]=light.light.Diffuse.r*sun_fade_; bounce_sun_[1]=light.light.Diffuse.g*sun_fade_; bounce_sun_[2]=light.light.Diffuse.b*sun_fade_;
     bounce_sky_[0]=float((light.ambient>>16)&255)/255; bounce_sky_[1]=float((light.ambient>>8)&255)/255; bounce_sky_[2]=float(light.ambient&255)/255;
     // Minimum brightness: that share of the zone's own ambient colour, in caves too (before the balance and the dial).
-    for (unsigned i=0;i<3;++i) bounce_sun_[i]*=night_moon_, bounce_sky_[i]*=night_ambient_;   // darker nights (the floor too)
+    for (unsigned i=0;i<3;++i) bounce_sun_[i]*=night_moon_*sun_tint_[i], bounce_sky_[i]*=night_ambient_;   // darker nights (the floor too)
     for (unsigned i=0;i<3;++i) bounce_least_[i]=bounce_sky_[i]*look_used_.min_light;
     if (look_used_.sun_darkness) look_move_light(bounce_sky_,bounce_sun_,look_used_.sun_darkness);
     for (float &c:bounce_sky_) c*=look_used_.bounce_sky;
@@ -2348,7 +2349,7 @@ void helper_slot_fill(look::Slot &slot,UINT w,UINT h,const float (&jitter)[2],bo
     // none; during a weather blend toward one, they fade with it).
     const float open=1.f-cave_share_;
     slot.shaft_strength=slot.sun && sun_celestial_ && look_used_.shafts ? look_used_.shaft_strength*open : 0.f;
-    for (unsigned i=0;i<3;++i) slot.shaft_colour[i]=sun_light_diffuse_[i]*sun_fade_*night_moon_;
+    for (unsigned i=0;i<3;++i) slot.shaft_colour[i]=sun_light_diffuse_[i]*sun_fade_*night_moon_*sun_tint_[i];
     // The air: ground mist in the shafts' walk (so it needs the same light: a zone lit by the sun or moon), and how thick
     // the air is: by the dial, the game's own fog range against kAirFogEnd (a clear day's), between a third and four times.
     slot.mist=slot.sun && sun_celestial_ ? look_used_.mist*open : 0.f;
@@ -3529,6 +3530,29 @@ bool look_sun_frame(const SceneRegistry &scene,const DirectX::XMFLOAT3 &eye,cons
         const float dark=(marked || d.z==0.f) && own_state==SunOwnOn && night_clock_>=0 ?
             look_used_.night*look_night_share(float(night_clock_%5184000)/3600.f)*(1.f-cave_share_) : 0.f;
         night_ambient_=1.f-0.75f*dark; night_moon_=1.f-0.35f*dark;
+    }
+    {   // the living sky (Sunlight Color): our sun's light coloured as through the air, gold to orange the lower it is (the
+        // air it crosses beyond the zenith's: Kasten and Young's air mass, Rayleigh's reddening, its brightness half kept),
+        // less so under a dull sky; the moon's cool. On the game's arc only (its light the sun's or the moon's).
+        float toward[3];
+        sun_tint_[0]=sun_tint_[1]=sun_tint_[2]=1.f;
+        const float k=look_used_.sky_living && own_state==SunOwnOn ? look_used_.sky_sunlight*(1.f-cave_share_) : 0.f;
+        if (k>0.f && environment_.sun_toward(toward)) {
+            const float length=sqrtf(d.x*d.x+d.y*d.y+d.z*d.z);
+            const bool sun=d.x*toward[0]+d.y*toward[1]+d.z*toward[2]<0.f;   // (its light travels away from the sun)
+            if (sun) {
+                const float e=(std::max)(0.02f,d.y/length),degrees=e*57.29578f;   // (+y is down: the light comes from above)
+                const float beyond=1.f/(e+0.15f*powf(degrees+3.885f,-1.253f))-1.f;
+                const float tau[3]{0.035f,0.09f,0.22f},clear=0.4f+0.6f*sky_clear_;
+                float t[3],peak=0.f;
+                for (int i=0;i<3;++i) peak=(std::max)(peak,t[i]=expf(-tau[i]*beyond*k*clear));
+                const float luminance=(0.2126f*t[0]+0.7152f*t[1]+0.0722f*t[2])/peak;
+                for (int i=0;i<3;++i) sun_tint_[i]=t[i]/peak/sqrtf(luminance);
+            } else {
+                const float cool[3]{0.82f,0.93f,1.18f};
+                for (int i=0;i<3;++i) sun_tint_[i]=(std::max)(0.f,1.f+(cool[i]-1.f)*k);
+            }
+        }
     }
     sun_celestial_=sunlike;
     // Without GI, a cave's light is kept as the game draws it from halfway through a blend toward it, and through all of a

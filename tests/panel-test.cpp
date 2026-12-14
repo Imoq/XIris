@@ -436,6 +436,21 @@ int main() {
         }
         CHECK(has("experimental", v, "water") && !has("surfaces", v, "water") && command("water", "1") == "water on" &&
               command("water", "0") == "water off" && remembered("water"));
+        // The living sky, a trial: beside it, any card, remembered; its three dials greyed until it is on, and not by
+        // XIris's graphics off (the sky is the game's own draws).
+        CHECK(has("experimental", v, "sky_living") && command("sky_living", "1") == "sky living on" && remembered("sky_living") &&
+              find(rows("experimental", v), "sky_living").any_card);
+        for (const char *dial : { "sky_colour", "sky_glow", "sky_sunlight" })
+        {
+            Values on = v;
+            on["sky_living"] = "1";
+            CHECK(has("experimental", v, dial) && find(rows("experimental", v), dial).off && !find(rows("experimental", on), dial).off &&
+                  remembered(dial));
+            on["look"] = "0";
+            CHECK(!find(rows("experimental", on), dial).off && !find(rows("experimental", on), "sky_living").off);
+        }
+        CHECK(command("sky_colour", "1.5") == "sky colour 1.500" && command("sky_glow", "0") == "sky glow 0.000" &&
+              command("sky_sunlight", "2") == "sky sunlight 2.000");
         CHECK(has("light", v, "bounce_lamp_strength") && find(rows("light", v), "bounce_lamp_strength").indent == 0);
         // Effect Lighting: its switch and the button to its window on the Light tab; each group's strength, whose effects
         // light, its range and most lights in the window, greyed with the switch off.
