@@ -812,9 +812,15 @@ float2 lamp_pixel(uint2 xy, bool trace) {
     float3 light;
     float shadow, width;
     bool some = lamp_light(xy, softly, trace, light, shadow, width);
-    float3 ball;
-    if (lamp_more.x && lamp_ball(xy, ball)) {   // the check: the ball in place of this pixel, which takes no lamp light
-        lit[xy] = float4(ball, lit[xy].a);
+    // The checks (look_lamps.hlsli): the light alone in place of the picture, reach rings over it, balls over both; such a
+    // pixel takes no lamp light.
+    float3 shown = 0, c;
+    bool over = false;
+    if (lamp_more.x & 4) shown = lamp_heat(xy, lit[xy].rgb), over = true;
+    if ((lamp_more.x & 2) && lamp_ring(xy, c)) shown = c, over = true;
+    if ((lamp_more.x & 1) && lamp_ball(xy, c)) shown = c, over = true;
+    if (over) {
+        lit[xy] = float4(shown, lit[xy].a);
         some = false;
         light = 0;
     }

@@ -20,6 +20,7 @@
 #include "vr_cursor.hpp"
 #include "vr_settings.hpp"
 #include "look_settings.hpp"
+#include "lamp_labels.hpp"
 #include "helper_start_note.hpp"
 #include "panel/panel.hpp"
 #include "imgui.h"

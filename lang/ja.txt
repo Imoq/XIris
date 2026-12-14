@@ -513,6 +513,10 @@ AO Only=AO のみ表示
 Ambient occlusion by itself on white, to see where it falls. Path tracing (which shades corners itself) is off while it shows.=白地上で AO の陰影のみ表示します（表示中はパストレーシング一時停止）。
 Show Light Sources=光源位置を球で表示
 Every lamp light near you as a ball of its color, where its light comes from, through walls too. Dark rim: the game's light; white rim: moved to the visible flame; green rim: added by XIris.=周辺ランプの光源位置を色球で表示（黒縁=元、白縁=炎位置移動、緑縁=XIris 追加）。
+Show Lamp Reach=ランプの届く範囲を表示
+A ring in each lamp light's color where its light ends, on the ground and walls around it. Lamps lit from their flame (Flame-First Lamps) also get a label: their kind, size, reach and strength.=各ランプの光が届かなくなる位置に、その光の色で輪を地面や壁に描きます。炎から点灯するランプ（炎優先ランプ）には、種類・大きさ・届く範囲・強さのラベルも付きます。
+Lamp Light Only=ランプの光のみ
+In place of the picture: only the lamps' light, as colors. Dark blue is faint, then green and yellow, red is strongest; grey is no lamp light. Sun, sky and the game's own light are left out. Walls do not block it here: it shows how far each light reaches.=画面の代わりにランプの光だけを色で表示します。濃い青は弱く、緑・黄と続き、赤が最も強い光です。灰色はランプの光がない場所です。太陽、空、ゲーム本来の光は含みません。壁で遮られないため、各光の届く範囲がわかります。
 Material Map Coverage=マテリアルマップ適用状況
 Material colors: grey unassigned, blue-grey stone, brown wood, cyan metal, gold sand, dark brown soil, white snow, purple fabric, beige paper, green plants, light blue ice, terracotta ceramic, deep blue water. Bright green: a pack's maps in use. Red: the pack has none for that texture.=マテリアルの色：灰色は未分類、青灰色は石、茶色は木、シアンは金属、金色は砂、焦げ茶は土、白は雪、紫は布、ベージュは紙、緑は植物、水色は氷、テラコッタは陶器、濃い青は水。明るい緑：パックのマップを使用中。赤：そのテクスチャのマップがパックにない。
 With surface shine set by the surface, colours show the built-in material class. Grey marks unassigned scenery and green marks active pack maps. In the pack-only view, green marks matches and red marks textures missing from the pack.=表面ごとに反射を決める設定では、色で組み込みの材質分類を表示します。灰色は未分類の背景、緑は適用中のパックのマップです。パックのみの表示では、緑は一致、赤は対応するテクスチャがパックにないことを示します。

@@ -687,7 +687,7 @@ std::vector<Row> checks(const C &c) {
     const std::string on = c.str("check_on", ""), off = c.str("check_off", "");
     // (what Turn All Diagnostics Off puts back, from the values as they are now)
     std::vector<const char *> to_off, to_on;
-    for (const char *k : { "lamps_balls", "material_check", "sun_stage", "sun_run" }) if (c.on(k)) to_off.push_back(k);
+    for (const char *k : { "lamps_balls", "lamps_rings", "lamps_heat", "material_check", "sun_stage", "sun_run" }) if (c.on(k)) to_off.push_back(k);
     for (const char *k : { "sun_tuning", "characters_ambient" }) if (c.num(k) == 0) to_on.push_back(k);
     R view = row(Kind::View, "view", "Lighting View", "In place of the picture: one view of "
         "how XIris draws it. One view at a time: choosing one here, a Path Tracing View or AO Only sets the others back "
@@ -727,6 +727,12 @@ std::vector<Row> checks(const C &c) {
         toggle("lamps_balls", "Show Light Sources", "Every lamp light near you as a ball of its color, where its light comes "
             "from, through walls too. Dark rim: the game's light; white rim: moved to the visible flame; green rim: added by XIris.")
             .check().rays(),
+        toggle("lamps_rings", "Show Lamp Reach", "A ring in each lamp light's color where its light ends, on the ground and walls "
+            "around it. Lamps lit from their flame (Flame-First Lamps) also get a label: their kind, size, reach and strength.")
+            .check().rays(),
+        toggle("lamps_heat", "Lamp Light Only", "In place of the picture: only the lamps' light, as colors. Dark blue is faint, "
+            "then green and yellow, red is strongest; grey is no lamp light. Sun, sky and the game's own light are left out. "
+            "Walls do not block it here: it shows how far each light reaches.").check().rays(),
         toggle("material_check", "Material Map Coverage", "With surface shine set by the surface, colours show the built-in "
             "material class. Grey marks unassigned scenery and green marks active pack maps. In the pack-only view, "
             "green marks matches and red marks textures missing from the pack.").check(),
@@ -852,7 +858,7 @@ const std::unordered_map<std::string, std::vector<Section>> &layouts() {
                           ">dlss5_automask", ">>dlss5_skin", ">dlss5_mix", ">>dlss5_keep", ">>dlss5_colors", ">>dlss5_brighten", ">>dlss5_darken",
                           ">>dlss5_characters", ">>dlss5_effects", ">>dlss5_sky", ">>dlss5_lights", ">dlss5_compare" }, nullptr } } },
         { "checks", {
-            { "Views", { "@checks", "view", "traced_view", "ao_view", "lamps_balls", "material_check" }, nullptr },
+            { "Views", { "@checks", "view", "traced_view", "ao_view", "lamps_balls", "lamps_rings", "lamps_heat", "material_check" }, nullptr },
             { "Time of Day", { "sun_stage", ">sun_hour", "sun_run", ">sun_day_minutes" }, nullptr },
             { "Compare Lighting", { "sun_tuning", "characters_ambient" }, nullptr } } },
     };

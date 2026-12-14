@@ -1581,6 +1581,31 @@ void look_lamps_frame(bool own) {
                 flame_lamps_least_=(std::min)(flame_lamps_least_,uint32_t(flame_lit.size())); flame_lamps_most_=(std::max)(flame_lamps_most_,uint32_t(flame_lit.size()));
                 flame_lamps_took_most_=(std::max)(flame_lamps_took_most_,flame_took); flame_off_most_=(std::max)(flame_off_most_,flame_off);
             }
+            // The reach check's labels (lamp_labels.hpp): each flame-first lamp lit within 40 units of the camera, at its
+            // flame on the screen (the camera last captured): its kind and size, and the reach and strength its light has.
+            if (look_used_.lamps_rings) {
+                std::vector<LampLabel> labels;
+                const DirectX::XMFLOAT4X4 &m=motion_now_.vp;   // (row vectors)
+                for (const FlameLit &l:flame_lit) {
+                    const FlameLamp &lamp=flame_lamps_[l.lamp];
+                    const DirectX::XMFLOAT3 &p=lamp.at;
+                    const float cx=p.x*m._11+p.y*m._21+p.z*m._31+m._41, cy=p.x*m._12+p.y*m._22+p.z*m._32+m._42;
+                    const float cw=p.x*m._14+p.y*m._24+p.z*m._34+m._44;
+                    if (cw<=0.1f || cw>40.f) continue;
+                    const float x=cx/cw*.5f+.5f, y=.5f-cy/cw*.5f;
+                    if (x<0.f || x>1.f || y<0.f || y>1.f) continue;
+                    const bool given=l.took || l.twin;   // (a light of the game's, its own or its twin's, as the rules above left it)
+                    const float reach=given ? l.took_reach : l.reach, power=given ? l.took_power : l.power;
+                    char text[112];
+                    if (lamp.holder) snprintf(text,sizeof text,"%s, %s\nreach %.1f, strength %.1f",kLampKinds[lamp.holder->kind].name,
+                                              kLampTiers[lamp.holder->tier],reach,power);
+                    else snprintf(text,sizeof text,"no kind\nreach %.1f, strength %.1f",reach,power);
+                    labels.push_back({x,y,text});
+                }
+                std::lock_guard<std::mutex> lock(lamp_labels_mutex);
+                lamp_labels.swap(labels);
+                lamp_labels_at=GetTickCount64();
+            }
             if (lamp_restarts_!=registry->restarts()) {   // the game's lamp objects started anew: nothing may have blinked
                 if (lamp_restarts_) log("native: lamps you see: the game's lamp objects started anew (a part of the zone swapped): this frame's list "
                     "has %zu lights before the nearest are chosen, %u lit from their flame and %u given one; the frame before %u, %u and %u",
@@ -1769,7 +1794,7 @@ void look_lamps_slot(look::Slot &slot) {
             slot.lamp_kinds[i/16]|=uint32_t(frame_lamp_kinds_[i]&3)<<(2*(i%16));
         }
         slot.lamp_count=frame_lamp_count_;
-        slot.lamp_show=slot.lamp_direct>0 && look_used_.lamps_balls;
+        slot.lamp_show=slot.lamp_direct>0 ? (look_used_.lamps_balls ? 1u : 0u)|(look_used_.lamps_rings ? 2u : 0u)|(look_used_.lamps_heat ? 4u : 0u) : 0u;
         // A lamp's glass (SceneRegistry::lamp_glass: its lantern, within 1.5 units of the flame) is lit evenly by it.
         // The glass glows within 0.4 units of its light: Port Jeuno's wall lamps are one surface, glass and bracket, and at
         // 1.5 units the bracket glowed with it; the glass sits within 0.4 of the flame.

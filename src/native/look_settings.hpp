@@ -151,9 +151,11 @@ struct LookOptions {
     // with the distance of what casts it, by soft edges' filter.
     float lamp_size = 0.3f;
     // With lamps as our own lights. `lamps_balls`: a check: every lamp the picture is
-    // lit by is shown as a ball of its colour. `lamps_all`: every lamp whose light comes within 300 units of the
+    // lit by is shown as a ball of its colour. `lamps_rings`: a check: a ring where each lamp's light ends, and a label on
+    // each flame-first lamp (its kind, size, reach and strength). `lamps_heat`: a check: the lamps' light alone, in false
+    // colour (dark blue faint to red strong), in place of the picture. `lamps_all`: every lamp whose light comes within 300 units of the
     // character is lit (up to 512), in the picture and the light meters alike; off, the 32 nearest (as before).
-    uint32_t lamps_balls = 0, lamps_all = 0;
+    uint32_t lamps_balls = 0, lamps_rings = 0, lamps_heat = 0, lamps_all = 0;
     // Flame-first lamps, a trial beside the rules above (with lamps as our own lights): every flame and lamp of the whole
     // game's list (flame_table.hpp) gives a light from its own picture once the game has drawn it in this zone: at the
     // flame's place, its colour and its share of full strength as the game draws it, its reach and power by its drawn
@@ -483,6 +485,8 @@ inline constexpr LookSetting kLookSettings[] = {
     look_switch("lamp_halos", "glows lamps", "native.lamp_halos", &LookOptions::lamp_halos),
     look_number("rock_soft", "sun rocksoft", "native.rt_sun_rocksoft", &LookOptions::rock_soft, 0, 1).own(),   // (a slider's 0 is 0)
     look_switch("lamps_balls", "lamps balls", "native.rt_lamps_balls", &LookOptions::lamps_balls),
+    look_switch("lamps_rings", "lamps rings", "native.rt_lamps_rings", &LookOptions::lamps_rings),
+    look_switch("lamps_heat", "lamps heat", "native.rt_lamps_heat", &LookOptions::lamps_heat),
     look_switch("lamps_all", "lamps all", "native.rt_lamps_all", &LookOptions::lamps_all),
     look_switch("lamps_plants", "lamps plants", "native.rt_lamps_plants", &LookOptions::lamps_plants),
     look_switch("lamps_crystals", "lamps crystals", "native.rt_lamps_crystals", &LookOptions::lamps_crystals),
@@ -644,14 +648,14 @@ inline void look_hold_for_check(LookOptions &e) {
     const uint32_t v = e.view < ViewCount ? e.view : uint32_t(ViewPicture);
     const bool part = e.traced_view != 0;                                    // one part of path tracing's light
     const bool gi = (v >= ViewBounce && v <= ViewTruth) || part;             // GI's views, where no sky is seen, the reference
-    const bool own = (v >= ViewSunOnly && v <= ViewTruth) || part || e.ao_view || e.lamps_balls || e.material_check ||
+    const bool own = (v >= ViewSunOnly && v <= ViewTruth) || part || e.ao_view || e.lamps_balls || e.lamps_rings || e.lamps_heat || e.material_check ||
                      !e.sun_tuning || !e.scenery_paint || !e.characters_ambient;   // (those three are checks while off)
     if (v >= ViewMotion && v <= ViewKind) e.motion = 1;
     if (own || v == ViewSun) e.sun = 1;
     if (own) e.sun_own = 1;
     if (gi) e.sun_bounce = 1;
     if (v == ViewClosed && !e.lamps_enclosed) e.bounce_ours = 1;   // (either says where no sky is seen)
-    if (e.lamps_balls) e.lamps_own = 1;
+    if (e.lamps_balls || e.lamps_rings || e.lamps_heat) e.lamps_own = 1;
     if (part) {   // path tracing and what it starts from (look_effective's gate)
         e.traced = e.bounce_ours = e.lamps_own = 1;
         if (!e.dlss) e.dlss = DlssDlaa;
@@ -706,7 +710,7 @@ inline LookOptions look_effective(const LookOptions &o) {
         if (e.view == ViewSunOnly || e.view == ViewNoSun) e.view = ViewPicture;
     } else e.sun_strength = 1.f;   // with our own light, Shadow darkness sets the shade (strength would split it in two)
     if (e.sun_rock == RockFlat) e.rock_soft = 0.f;   // flat lights each face by its own facing: no cut to soften
-    if (!e.lamps_own) e.lamps_balls = e.lamps_flames = 0;   // they shape and show our own lamp light
+    if (!e.lamps_own) e.lamps_balls = e.lamps_rings = e.lamps_heat = e.lamps_flames = 0;   // they shape and show our own lamp light
     if (!e.lamps_own) e.lamps_body = 0;
     if (!e.sun_bounce && ((e.view >= ViewBounce && e.view <= ViewBounceRays) || e.view == ViewTruth)) e.view = ViewPicture;   // nothing to show
     if (!e.sun || !e.sun_own || !e.sun_bounce) e.lamps_enclosed = e.bounce_ours = 0;   // (the meters tell where no sky is seen)
@@ -768,7 +772,7 @@ inline void look_check_holds(const LookOptions &o, std::string &on, std::string 
     on.clear(), off.clear();
     if (!o.look) return;
     LookOptions plain = o, held = o;
-    plain.view = ViewPicture, plain.traced_view = plain.ao_view = plain.lamps_balls = plain.material_check = 0;
+    plain.view = ViewPicture, plain.traced_view = plain.ao_view = plain.lamps_balls = plain.lamps_rings = plain.lamps_heat = plain.material_check = 0;
     plain.sun_tuning = plain.scenery_paint = plain.characters_ambient = 1;
     look_hold_for_check(held);
     const LookOptions a = look_effective(plain), b = look_effective(o);

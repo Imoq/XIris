@@ -1509,8 +1509,12 @@ void traced(uint3 id : SV_DispatchThreadID) {
     float3 colour, albedo, normal, specular, mirrored = 0;
     float4 mirror_light = 0;
     float rough, far;
-    float3 ball = 0;
-    const bool balled = lamp_more.x && lamp_ball(px, ball);   // the check: the ball in this pixel's place, a pixel not ours
+    // The lamp checks (look_lamps.hlsli; as the lamp pass's): in this pixel's place, a pixel not ours.
+    float3 ball = 0, c;
+    bool balled = false;
+    if (lamp_more.x & 4) ball = lamp_heat(px, truth_base(px)), balled = true;
+    if ((lamp_more.x & 2) && lamp_ring(px, c)) ball = c, balled = true;
+    if ((lamp_more.x & 1) && lamp_ball(px, c)) ball = c, balled = true;
     if (!balled && truth_pixel(px, rng, clamp(traced_job.x & 255, 1, kTruthBounces), true, colour, albedo, normal, rough, specular, far, mirrored, mirror_light)) {
         if (traced_job.y == 5) colour = albedo;
         if (traced_job.y == 6) colour = normal * 0.5 + 0.5;

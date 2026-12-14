@@ -8,6 +8,7 @@
 #include "panel_i18n.hpp"
 #include "panel_rows.hpp"
 #include "../look_settings.hpp"
+#include "../lamp_labels.hpp"
 #include "xi.hpp"
 #include "file_layout.hpp"
 #include "imgui.h"
@@ -944,6 +945,23 @@ void effects_window() {
     if (ImGui::Begin(title.c_str(), &effects_open, ImGuiWindowFlags_AlwaysAutoResize)) draw(rows("effect_lights", values));
     ImGui::End();
 }
+// The lamp reach check's labels (lamp_labels.hpp), behind every window: a dark box above each lamp's flame, a line down
+// to it. Only while the helper writes them (it stops when the check is off or no lamp is near).
+bool lamp_labels_fresh(ULONGLONG now) {
+    std::lock_guard<std::mutex> lock(native::lamp_labels_mutex);
+    return !native::lamp_labels.empty() && now - native::lamp_labels_at < 500;
+}
+void lamp_labels_window(unsigned width, unsigned height) {
+    std::lock_guard<std::mutex> lock(native::lamp_labels_mutex);
+    ImDrawList *d = ImGui::GetBackgroundDrawList();
+    for (const native::LampLabel &l : native::lamp_labels) {
+        const ImVec2 at(l.x * float(width), l.y * float(height)), size = ImGui::CalcTextSize(l.text.c_str());
+        const ImVec2 a(at.x - size.x * .5f - 4, at.y - size.y - 16), b(at.x + size.x * .5f + 4, at.y - 12);
+        d->AddLine(ImVec2(at.x, at.y - 12), at, IM_COL32(255, 255, 255, 200));
+        d->AddRectFilled(a, b, IM_COL32(0, 0, 0, 170), 3);
+        d->AddText(ImVec2(a.x + 4, a.y + 2), IM_COL32(255, 255, 255, 255), l.text.c_str());
+    }
+}
 void fps_window() {
     LARGE_INTEGER t;
     QueryPerformanceCounter(&t);
@@ -1017,7 +1035,8 @@ ImDrawData *frame(unsigned width, unsigned height) {
     const bool fps_on = fps != saved.end() && fps->second == "1";
     if (!values_at || now - values_at >= (open ? 250u : fps_on ? 500u : 1000u)) read_values();
     const std::string notice = open ? std::string() : value("state_zone_notice");
-    const bool shows = open || fps_on || !notice.empty();
+    const bool labels = lamp_labels_fresh(now);
+    const bool shows = open || fps_on || !notice.empty() || labels;
     active = shows;
     if (!shows || !width || !height) {
         mouse_taken = false, fps_since = -1;
@@ -1036,6 +1055,7 @@ ImDrawData *frame(unsigned width, unsigned height) {
     scale_to(height);
     mouse_in(width, height);
     ImGui::NewFrame();
+    if (labels) lamp_labels_window(width, height);
     if (open) panel_window(now);
     if (open && effects_open && value("ready") == "1") effects_window();
     if (fps_on) fps_window();
