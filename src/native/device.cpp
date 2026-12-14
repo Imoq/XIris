@@ -6317,21 +6317,24 @@ namespace xi12::native
 			const float n = sqrtf(toward[0] * toward[0] + toward[1] * toward[1] + toward[2] * toward[2]);
 			for (int i = 0; i < 3; ++i) f.sun[i] = toward[i] / n;
 			const float height = -f.sun[1];   // the sine of the sun's elevation
+			// A zone whose sky and light are the same all day (one light record: Abyssea's red-brown) has none of the hour's
+			// own colour (below), and teaches nothing of how clear the sky is: it draws no glow round the sun, which zeroed
+			// it for the next zone's dawn and dusk.
+			ZoneLightDay day;
+			const float hours = environment_.zone_day(day) && day.records <= 1 ? 0.f : 1.f;
 			float c[3];
 			const float peak = sky_glow_colour(sun_glow_, sun_glow_frame_, c);
 			// How clear the sky round the sun is: the noon glow, 0x60, whole; half that still whole, less only as a weather
 			// fades it. Read while the sun is up; held through twilight, when the game draws no glow.
-			if (height > 0.02f)
+			if (height > 0.02f && hours > 0.f)
 			{
 				sky_clear_ = peak > 0.01f ? (std::min)(1.f, 2.f * peak / 0.376f) : 0.f;
 				if (peak > 0.01f) for (int i = 0; i < 3; ++i) sky_clear_hue_[i] = c[i] / peak;
 			}
 			auto clamp01 = [](float v) { return v < 0.f ? 0.f : v > 1.f ? 1.f : v; };
-			// As much of the hour's own colour as the zone's sky has: none where its sky and light are the same all day (one
-			// light record: Abyssea's red-brown); the low sun's glow and twilight's band as warm as the game's own horizon is
-			// (its lowest ring, last frame's: this frame's are read as the dome draws, after this; look_sky_dawn).
-			ZoneLightDay day;
-			const float hours = environment_.zone_day(day) && day.records <= 1 ? 0.f : 1.f;
+			// As much of the hour's own colour as the zone's sky has: none in such a zone; the low sun's glow and twilight's
+			// band as warm as the game's own horizon is (its lowest ring, last frame's: this frame's are read as the dome
+			// draws, after this; look_sky_dawn).
 			float dawn = hours;
 			if (sky_rings_frame_ != UINT64_MAX && r_.frame - sky_rings_frame_ <= 2 && sky_ring_count_ >= 2)
 			{
