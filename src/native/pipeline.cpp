@@ -65,9 +65,9 @@ cbuffer VSCommon : register(b3) {
 		     "     cur.rgb = lerp(cur.rgb, cur.rgb * sky_glow.rgb * 1.6, saturate(sk_g * 0.6));\n"
 		     "   }\n"
 		     "   cur.rgb = lerp(cur.rgb, sk_l * sky_night.rgb, sky_night.w);\n"
-		     // (the moon's glow a quarter as strong within about 6 degrees of it, eased up to whole by 12: the game adds its moon
+		     // (the moon's glow 60 % as strong within about 6 degrees of it, eased up to whole by 12 (less left a dark patch): the game adds its moon
 		     // over the dome, and light behind it washed its picture out into a white ball)
-		     "   float sk_m = saturate(-sk_d); float sk_mg = 0.4 * pow(sk_m, 6) * (0.25 + 0.75 * smoothstep(0, 0.02, 1 - sk_m)) * sky_moon.w;\n"
+		     "   float sk_m = saturate(-sk_d); float sk_mg = 0.4 * pow(sk_m, 6) * (0.6 + 0.4 * smoothstep(0, 0.02, 1 - sk_m)) * sky_moon.w;\n"
 		     "   cur.rgb = 1 - (1 - saturate(cur.rgb)) * (1 - saturate(sky_moon.rgb * sk_mg)); }\n";
 	}
 
