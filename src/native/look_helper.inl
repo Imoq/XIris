@@ -3374,7 +3374,9 @@ bool look_sun_frame(const SceneRegistry &scene,const DirectX::XMFLOAT3 &eye,cons
         LARGE_INTEGER started,ended;
         QueryPerformanceCounter(&started);
         // The texture level's bias the helper takes for cut-outs: our cut-outs' own sampler, this frame's bias.
-        sun_assets_->ray_textures((look_traced_wanted() || look_rt_mirrors()) && look_used_.traced_shine>0);   // (the mirror ray reads textures)
+        // (the mirror ray reads textures: for the water's mirror too, with Reflection Strength at 0)
+        sun_assets_->ray_textures((look_traced_wanted() || look_rt_mirrors()) &&
+                                  (look_used_.traced_shine>0 || look_used_.traced_water>0));
         sun_stats_=sun_assets_->publish_sun(scene,sun_service_,eye,scenery_->color.base_sampler(false,look_main_shift().bias,false));   // (rays: no anisotropy)
         QueryPerformanceCounter(&ended);
         const double ms=double(ended.QuadPart-started.QuadPart)*tick_ms;
