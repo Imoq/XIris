@@ -102,7 +102,7 @@ Path Tracing uses the Upscaling tab's mode, as every lighting does. It cannot ru
 the Upscaling tab offers no Off, and choosing Path Tracing with upscaling off sets Quality. A character saved while path
 tracing had a mode of its own keeps that mode as its upscaling mode, where path tracing was chosen. With DLSS as the upscaler, NVIDIA Ray Reconstruction removes the grain; with FSR, XIris's own
 grain filter does it before FSR upscales the picture, on any graphics card with ray tracing. The Ray Reconstruction Model
-row is greyed with FSR. **AMD Ray Regeneration** (off at first, `native.rt_traced_regen`) lets AMD's own grain remover do it
+row is greyed with FSR; it starts at Preset E, which keeps the night's small stars that NVIDIA's default model drops. **AMD Ray Regeneration** (off at first, `native.rt_traced_regen`) lets AMD's own grain remover do it
 instead with FSR, on Radeon RX 9000 cards and newer under Windows 11; elsewhere XIris's filter runs, and the row says so. It has
 not yet been tested on such a card.
 If it is switched on but cannot run, the row under it names what is missing.

@@ -1464,11 +1464,11 @@ int main() {
         }
         CHECK(start.traced_shine == 0.f && look_apply_command(w, "traced shine 0.5") && w.traced_shine == 0.5f && !look_apply_command(w, "traced shine 2") &&
               look_apply_command(w, "traced rough 0.2") && look_apply_command(w, "traced lamps 2") && w.traced_lamps == 2 &&
-              look_apply_command(w, "traced preset e") && w.traced_preset == 2 && look_apply_command(w, "traced view bounced") && w.traced_view == 2 &&
+              LookOptions{}.traced_preset == 2 && look_apply_command(w, "traced preset d") && w.traced_preset == 1 && look_apply_command(w, "traced view bounced") && w.traced_view == 2 &&
               LookOptions{}.traced_characters == 1.f && look_apply_command(w, "traced characters 1.5") && look_apply_command(w, "lamps spells 0.5") && w.spell_light == 0.5f &&
               look_apply_command(w, "lamps spellreach 12") && w.spell_reach == 12.f);
         CHECK(look_apply_command(w, "traced shine 0") && look_apply_command(w, "traced rough 0.35") && look_apply_command(w, "traced lamps 1") &&
-              look_apply_command(w, "traced preset default") && look_apply_command(w, "traced view off") && look_apply_command(w, "traced characters 1") &&
+              look_apply_command(w, "traced preset e") && look_apply_command(w, "traced view off") && look_apply_command(w, "traced characters 1") &&
               look_apply_command(w, "lamps spells 1") && look_apply_command(w, "lamps spellreach 7"));
         // Weapon glows' light (issue 135): on at full by default, 0 to 3, reported.
         CHECK(LookOptions{}.weapon_light == 1.f && look_apply_command(w, "lamps weapons 0.5") && w.weapon_light == 0.5f &&
