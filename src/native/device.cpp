@@ -6219,6 +6219,8 @@ namespace xi12::native
 		bool sky_draw_was_ = false;              // the game's own draw just keyed was the sky's (the sky round the eye redraws it)
 		uint32_t sun_glow_ = 0;                  // the game's glow round the sun (its TFACTOR) ...
 		uint64_t sun_glow_frame_ = UINT64_MAX;   // ... and the frame it was drawn in
+		uint32_t moon_card_ = 0;                 // the game's moon card's colour (its TFACTOR) ...
+		uint64_t moon_card_frame_ = UINT64_MAX;  // ... and the frame it was drawn in
 		float sky_clear_ = 1.f, sky_clear_hue_[3] = { 1, 1, 1 };   // the sun glow's strength and colour when the sun was last up
 		D3DMATRIX sky_dome_turn_ = {};                // the dome's view this frame: the camera's turn ...
 		uint64_t sky_dome_turn_frame_ = UINT64_MAX;   // ... and its frame
@@ -6227,8 +6229,34 @@ namespace xi12::native
 		// The game's glow round the sun: an additive dome its weather effects lay at the sun's place with no texture,
 		// coloured by TFACTOR for the hour and faded with the weather (the moon has its own, so its place must lie toward
 		// the sun: its world's translation through the view, into the world's axes by the camera's turn).
+		// The game's moon: one textured additive card about 900 units out toward the moon (the sun's opposite), tinted by
+		// TFACTOR, which the game changes from day to day (near black on some days) and fades in after a zone change.
+		void moon_card_note(UINT prims)
+		{
+			if (!look_used_.sky_living || prims != 2 || (vs_ & 0x80000000) || (vs_ & D3DFVF_POSITION_MASK) != D3DFVF_XYZ ||
+				!(vs_ & D3DFVF_TEXCOUNT_MASK) || !tex_[0] || !rs_[D3DRS_ALPHABLENDENABLE] || rs_[D3DRS_DESTBLEND] != D3DBLEND_ONE ||
+				rs_[D3DRS_ZWRITEENABLE])
+				return;
+			const D3DMATRIX &world = xf_[10], &view = xf_[0], &camera = camera_view_;
+			if (view._41 != 0 || view._42 != 0 || view._43 != 0)
+				return;
+			const float t[3] = { world._41, world._42, world._43 };
+			float eye[3], way[3];
+			for (int j = 0; j < 3; ++j)
+				eye[j] = t[0] * (&view._11)[j] + t[1] * (&view._21)[j] + t[2] * (&view._31)[j];
+			for (int j = 0; j < 3; ++j)   // (the camera's turn undone: its transpose)
+				way[j] = eye[0] * (&camera._11)[j * 4] + eye[1] * (&camera._11)[j * 4 + 1] + eye[2] * (&camera._11)[j * 4 + 2];
+			const float length = sqrtf(way[0] * way[0] + way[1] * way[1] + way[2] * way[2]);
+			float toward[3];
+			if (!(length > 800.f && length < 1000.f) || !environment_.sun_toward(toward))
+				return;
+			const float n = sqrtf(toward[0] * toward[0] + toward[1] * toward[1] + toward[2] * toward[2]);
+			if (-(way[0] * toward[0] + way[1] * toward[1] + way[2] * toward[2]) / (length * n) >= 0.99f)
+				moon_card_ = rs_[D3DRS_TEXTUREFACTOR], moon_card_frame_ = r_.frame;
+		}
 		void sun_glow_note(UINT prims)
 		{
+			moon_card_note(prims);
 			if (!look_used_.sky_living || prims < 64 || (vs_ & 0x80000000) || (vs_ & D3DFVF_POSITION_MASK) != D3DFVF_XYZ ||
 				!rs_[D3DRS_ALPHABLENDENABLE] || rs_[D3DRS_DESTBLEND] != D3DBLEND_ONE || rs_[D3DRS_ZWRITEENABLE] ||
 				rs_[D3DRS_FOGENABLE] || (tss_[0][D3DTSS_COLORARG1] & 0xF) == D3DTA_TEXTURE ||
@@ -6301,7 +6329,15 @@ namespace xi12::native
 			const float night = clamp01((-height - 0.04f) / 0.16f);
 			for (int i = 0; i < 3; ++i) f.night[i] = cool[i], f.moon[i] = white[i];
 			f.night[3] = night * 0.5f * look_used_.sky_colour * living;
-			f.moon[3] = night * 0.45f * look_used_.sky_glow * (0.4f + 0.6f * sky_clear_) * living;
+			// The glow as bright as the game draws its moon: its brightest channel and its alpha, 0x80 each whole (none when
+			// the game drew no moon card lately).
+			float moon_seen = 0.f;
+			if (moon_card_frame_ != UINT64_MAX && r_.frame - moon_card_frame_ <= 2)
+			{
+				const uint32_t m = moon_card_, peak = (std::max)((m >> 16) & 255, (std::max)((m >> 8) & 255, m & 255));
+				moon_seen = (std::min)(1.f, float(peak) / 128.f * float(m >> 24) / 128.f);
+			}
+			f.moon[3] = night * 0.45f * look_used_.sky_glow * (0.4f + 0.6f * sky_clear_) * moon_seen * living;
 		}
 		// A draw of the game's sky: its dome (as sky_dome_strip reads it) or a cloud layer (textured, alpha-blended, its
 		// world holding the camera's turn and scaled out round the eye: the census's cloud caps and bands, December 13,
