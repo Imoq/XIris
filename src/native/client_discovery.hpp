@@ -111,7 +111,9 @@ const char *discover_celestial_clock(ClientText text, CelestialClockHooks &out);
 // and +0x28 (a resource, its record from +0x30). Each offset is checked against the game's own instruction that uses it.
 // `number`: where the zone object keeps the zone's number (+0x1B4), from the game's own read of it (0: not found; the
 // marker works without it, only no zone is known by its number).
-struct ZoneLightSets { uintptr_t zone = 0; uint32_t number = 0; };
+// `day`: the zone's light through the day can be read (zone_light_day): the blender's folder of its weather's records
+// at +0x0C and their hours, as the game's own search of it (the record at or before an hour) reads them.
+struct ZoneLightSets { uintptr_t zone = 0; uint32_t number = 0; bool day = false; };
 const char *discover_zone_light_sets(ClientText text, const CelestialClockHooks &arc, ZoneLightSets &out);
 // The light the zone object at `object` uses now (the global's value, read in the game's frame): `fixed` 0 the sun and
 // moon, 1 a fixed light, between while a weather of one kind blends into one of the other (the new one's weight);
@@ -119,6 +121,15 @@ const char *discover_zone_light_sets(ClientText text, const CelestialClockHooks 
 // zones): nothing to go by. `zone`: the zone's number, read at `number` (-1 without it).
 struct ZoneLightKind { bool known = false, blending = false, from = false, to = false; float fixed = 0, weight = 1; int zone = -1; };
 ZoneLightKind zone_light_kind(uintptr_t object, uint32_t number = 0);
+// The zone's light through the day (ZoneLightSets::day): the records of the weather in use, in the blender's folder
+// (+0x0C), walked as the game's search walks it but read only (that search marks the folders it passes): the first
+// entry at **(folder+8), each next at **(entry+8), its kind at +0x24 (low 7 bits: 0x2F a record, 1 a folder opening, 0
+// one closing), a record's hour at +0x20 (four digits, HHMM), its values from +0x30 as zone_light_kind's. Each record's
+// ambient colours: the scenery's at +0x34, the characters' at +0x14 (bytes red, green, blue). `scenery` and `actor`: their average
+// over the day (each record held, blending to the next by the hour); `*_now`: the record in use now (+0x18, a blend).
+// False where nothing could be read (no object, no record, a fault).
+struct ZoneLightDay { unsigned records = 0, nested = 0; float scenery[3]{}, actor[3]{}, scenery_now[3]{}, actor_now[3]{}; uint32_t raw_now = 0; };
+bool zone_light_day(uintptr_t object, ZoneLightDay &out);
 
 // The sun's way in the zone object (`arc.zone`'s pointer) at `offset`: three floats, the way the sun's light travels (+y
 // down: the sun is up while y >= 0), written by the arc routine each frame with its orbit's tilt; a fixed light's own

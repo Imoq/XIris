@@ -393,7 +393,7 @@ cbuffer VSCommon : register(b3) {
 		if (bounce)
 			s << "Texture2D<float4> bounce_light : register(t11); Texture2D<float2> bounce_reach : register(t12);\n"
 			     "SamplerState bounce_linear : register(s5);\n"
-			     "cbuffer FFBounce : register(b4) { row_major float4x4 view_to_world; float4 bounce; float4 bounce_grid[5]; float4 bounce_middle; float4 closed; float4 least; };\n"
+			     "cbuffer FFBounce : register(b4) { row_major float4x4 view_to_world; float4 bounce; float4 bounce_grid[5]; float4 bounce_middle; float4 closed; float4 least; float4 steady; };\n"
 			  << kBounceRead;
 		s << "struct VSIn {";
 		uint32_t present = 0;
@@ -502,7 +502,7 @@ cbuffer VSCommon : register(b3) {
 				s << " { float3 wn = normalize(mul(float4(dot(N, N) > 0 ? normalize(N) : float3(0, 0, -1), 0), view_to_world).xyz);\n"
 				     "   float sky; float4 met = bounce_read(mul(float4(P, 1), view_to_world).xyz, wn, wn, sky);\n"
 				     "   float inside = closed.x > 0 ? bounce_closed(met, sky, closed.x) : 0;\n"
-				     "   float3 flat = met.a * global_ambient.rgb, peak = amb - global_ambient.rgb + min(1, 220.0 / 255 * body.x); amb += (lerp(max(max(met.rgb * bounce.y, least.rgb) * body.x * body.z, bounce.z * flat), flat, body.y) - flat) * (1 - inside);\n"
+				     "   float3 flat = met.a * global_ambient.rgb, peak = amb - global_ambient.rgb + min(1, 220.0 / 255 * body.x); amb += (lerp(max(max(met.rgb * bounce.y, least.rgb * (steady.w > 0 ? lerp(1, steady.rgb, bounce_closed(met, sky, steady.w)) : 1)) * body.x * body.z, bounce.z * flat), flat, body.y) - flat) * (1 - inside);\n"
 				     // (the target flash, as the game pulls its flat light toward 220, times the body's light factor, by the flash's
 				     // strength; under path tracing (body.w negative) none: path tracing lights it, so mirrors never show it)
 				     "   amb = lerp(amb, peak, max(body.w, 0));\n"
