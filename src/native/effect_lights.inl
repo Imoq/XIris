@@ -347,7 +347,7 @@ EffectLightNow effect_light_enter(uintptr_t element) {
         const auto &r=GameTime::entity_ranges();
         const auto pet=[&](uintptr_t actor) { const uint32_t i=effect_actor_index(actor); return r.players_end && i!=UINT32_MAX && i>=r.players_end; };
         const bool glow=!s.status && s.links>2 && s.chain[2]==effect_tag("aura");   // (lop0 < aura < the weapon's file)
-        group=effect_group(s.action,s.chain,s.links,glow,!s.action && (pet(s.actors[0]) || pet(s.actors[1])));
+        group=effect_group(s.action,s.chain,s.links,glow,s.action==11 ? pet(s.actors[0]) : !s.action && (pet(s.actors[0]) || pet(s.actors[1])));
         who=effect_who_of(s.actors[0]);
         if(group==EffectGlows || group==EffectEmotes) effect_light_source_=s.script;   // (each character's its own light)
         if(group && s.file) {

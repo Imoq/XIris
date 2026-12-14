@@ -44,9 +44,12 @@ constexpr bool effect_job_emote(const uint32_t *chain, size_t links) {
 // The group of an effect element: `action` its script's action kind (0: none or no script), `chain` the names from its
 // generator up to the top resource of its data file (the top last), `glow` a looping glow on gear (an `aura` folder in a
 // script without an action: Relic, Mythic and Empyrean weapons; the game's data has `aura` folders in weapon files only),
-// `pet` the script's caster or target a pet or trust. A job emote has no action either (effect_job_emote).
+// `pet` the script's caster or target a pet or trust (with action 11, its caster). A job emote has no action either
+// (effect_job_emote).
 // The action kinds (the game's): weapon skills 3, magic 4, items 5, job abilities 6, monsters' moves 11, pets' abilities
-// 13, Dancer 14, Rune Fencer 15; melee 1 and ranged 2 give none. Without an action: a synthesis (its crystal effect's top,
+// 13, Dancer 14, Rune Fencer 15; melee 1 and ranged 2 give none. Jug pets' and automatons' moves come as monsters'
+// moves (11): a pet casting one counts as a pet (the ability census of December 13, 2026: 132 of 158 pets' moves).
+// Without an action: a synthesis (its crystal effect's top,
 // `cris`, whatever the outcome), the circle under a caster before the spell's own script runs (`syst`'s casting
 // folders), a pet's or trust's arrival. A cure's sparkles on its target (`damv`, run by the scripts `curv` and `misv`)
 // give none: lit in play (December 9, 2026), the target went dark as they ended and nothing else looked better.
@@ -57,7 +60,7 @@ constexpr EffectGroup effect_group(uint32_t action, const uint32_t *chain, size_
     case 4: return EffectSpells;
     case 6: case 14: case 15: return EffectAbilities;
     case 3: return EffectSkills;
-    case 11: return EffectMonsters;
+    case 11: return pet ? EffectPets : EffectMonsters;
     case 13: return EffectPets;
     case 5: return EffectItems;
     case 0: break;
