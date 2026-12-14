@@ -3919,9 +3919,10 @@ namespace xi12::native
             if (scene_registry) scene_registry->observe_draw(streams_[0].vb, xf_[10]);
 #endif
 			const UINT n = index_count(type, prims);
+			const uint8_t *dome = nullptr;
 			if (type == D3DPT_TRIANGLESTRIP && vs_ == (D3DFVF_XYZ | D3DFVF_DIFFUSE) && streams_[0].stride >= 16)
-				if (const uint8_t *v = stream_vertices(start, n))
-					sky_dome_strip(v, streams_[0].stride, n);
+				if ((dome = stream_vertices(start, n)))
+					sky_dome_strip(dome, streams_[0].stride, n);
 			if (dump_)
 				if (const uint8_t *v = stream_vertices(start, 4))
 					dump_vertices(v, streams_[0].stride, (std::min)(n, 4u));
@@ -3933,6 +3934,7 @@ namespace xi12::native
 			}
 			else
 				draw_vertices(n, start);
+			if (dome) sky_skirt(dome, streams_[0].stride, n);
             if(full_distortion_consumer_) finish_full_distortion(type,start,prims);
             full_distortion_consumer_=false;
 			return D3D_OK;
@@ -6401,6 +6403,30 @@ namespace xi12::native
 				if (!known && sky_ring_count_ < 16)
 					sky_rings_[sky_ring_count_++] = {height, c & 0xFFFFFF};
 			}
+		}
+
+		// Below the dome's horizon ring the game leaves its clear colour, the same as that ring: from above the land (a
+		// cliff, a tower) a band down to the sea's or the land's own horizon. The living sky colours the dome, which left
+		// that band plain, with a hard edge at dusk; so the band is drawn as well, a skirt from the horizon ring to straight
+		// below in the ring's colour, coloured as the dome is. (Its order runs back round the ring, so it faces the eye as
+		// the dome's strips do.)
+		void sky_skirt(const uint8_t *v, UINT stride, UINT count)
+		{
+			if (!look_used_.sky_living || !sky_draw_was_ || sky_draw_cloud_ || count < 4 || count > 258 || (count & 1))
+				return;
+			float skirt[258][4];
+			for (UINT k = 0; k < count / 2; ++k)
+			{
+				float *lower = skirt[count - 2 - 2 * k];
+				upload_read(v + SIZE_T(2 * k) * stride, lower, 16);   // (a strip's even corners: its lower ring)
+				const float r = sqrtf(lower[0] * lower[0] + lower[1] * lower[1] + lower[2] * lower[2]);
+				if (!(r > 1.f) || fabsf(lower[1]) > 1e-3f * r)
+					return;   // (not the horizon's strip)
+				float *pole = skirt[count - 1 - 2 * k];
+				pole[0] = 0, pole[1] = r, pole[2] = 0;   // (+y is down)
+				memcpy(&pole[3], &lower[3], 4);   // (the colour's bits)
+			}
+			draw_up(D3DPT_TRIANGLESTRIP, count - 2, skirt, 16);
 		}
 
 		void dump_vertices(const uint8_t *p, UINT stride, UINT count)
