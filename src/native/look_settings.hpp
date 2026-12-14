@@ -259,8 +259,9 @@ struct LookOptions {
     uint32_t traced_view = 0;
     // ... `traced_lamps`: how many lamps and torches a pixel picks at random each frame, by how much each would give (0:
     // a ray to every lamp in reach, as today's lamp pass; 1 or 2: the cost no longer grows with the lamps). `traced_preset`:
-    // Ray Reconstruction's model (0 NVIDIA's default, 1 D, 2 E, 3 F).
-    uint32_t traced_lamps = 1, traced_preset = 0;
+    // Ray Reconstruction's model (0 NVIDIA's default, 1 D, 2 E, 3 F). E at first: NVIDIA's default (F) drops about half of
+    // the night's small stars, whole patches of sky at a time, where E keeps them, with the same grain.
+    uint32_t traced_lamps = 1, traced_preset = 2;
     // ... surface shine: our scenery mirrors what is around it, by `traced_shine` (0: matte, as the game draws it; to 1:
     // a quarter looking straight at a surface, all of it at a grazing look), spread by `traced_rough` (0.05 a mirror to 1).
     // One dial for all scenery: the game's files say nothing of which surfaces shine.
