@@ -45,8 +45,8 @@ cbuffer VSCommon : register(b3) {
 	                                  "float4 sky_kind; };\n";
 	// The living sky over the game's own colour, steered by it (PSCommon's sky part; its weights are 0 when it is off):
 	// on the dome a colour lift that lifts the palest most and leaves the horizon (where the land's fog meets it) as the
-	// game drew it, twilight's pink band opposite the sun, and the low sun's glow, a tight core and a wide fan along the
-	// horizon, screened over the sky so it never burns out; on the clouds, gold on the low sun's side. At night the sky
+	// game drew it, twilight's pink band opposite the sun, and the low sun's glow, a wide fan along the horizon (the game's
+	// own glow is the bright core round the sun), screened over the sky so it never burns out; on the clouds, gold on the low sun's side. At night the sky
 	// and clouds take the moon's cool light and a soft glow round the moon. Then the sun disc on the dome: the angle
 	// from the sun's middle as a chord (the way and the radius alike), its edge smoothed over a pixel, darker toward its
 	// rim (as the real sun's: 60 % at the very edge).
@@ -60,7 +60,7 @@ cbuffer VSCommon : register(b3) {
 		     "     cur.rgb = max(0, sk_l + (cur.rgb - sk_l) * (1 + sk_v));\n"
 		     "     float sk_t = (sk_e - 0.1) / 0.09; float sk_b = exp(-sk_t * sk_t) * saturate(0.2 - 0.8 * sk_d) * sky_up.w;\n"
 		     "     cur.rgb = lerp(cur.rgb, cur.rgb * float3(1.2, 0.82, 1.05) + float3(0.05, 0.015, 0.04), saturate(sk_b));\n"
-		     "     float sk_g = (0.5 * pow(saturate(sk_d), 8) + 0.5 * pow(saturate(sk_d * 0.5 + 0.5), 3) * sk_h * sk_h) * sky_sun.w * sky_glow.w;\n"
+		     "     float sk_g = 0.6 * pow(saturate(sk_d * 0.5 + 0.5), 4) * sk_h * sky_sun.w * sky_glow.w;\n"
 		     "     cur.rgb = 1 - (1 - saturate(cur.rgb)) * (1 - saturate(sky_glow.rgb * sk_g));\n"
 		     "   } else {\n"
 		     "     float sk_g = pow(saturate(sk_d * 0.5 + 0.5), 3) * sky_sun.w * sky_glow.w;\n"

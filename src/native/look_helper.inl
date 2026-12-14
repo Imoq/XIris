@@ -3501,7 +3501,7 @@ bool look_sun_frame(const SceneRegistry &scene,const DirectX::XMFLOAT3 &eye,cons
                 const float beyond=1.f/(e+0.15f*powf(degrees+3.885f,-1.253f))-1.f;
                 const float tau[3]{0.035f,0.09f,0.22f},clear=0.4f+0.6f*sky_clear_;
                 float t[3],peak=0.f;
-                for (int i=0;i<3;++i) peak=(std::max)(peak,t[i]=expf(-tau[i]*beyond*0.6f*k*clear));
+                for (int i=0;i<3;++i) peak=(std::max)(peak,t[i]=expf(-tau[i]*beyond*k*clear));
                 const float luminance=(0.2126f*t[0]+0.7152f*t[1]+0.0722f*t[2])/peak;
                 for (int i=0;i<3;++i) sun_tint_[i]=t[i]/peak/sqrtf(luminance);
             } else {

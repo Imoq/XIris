@@ -6202,8 +6202,8 @@ namespace xi12::native
 		// The living sky and the sun disc (look_settings' sky_living and sun_disc, trials), drawn into the game's sky dome
 		// and cloud layers per pixel (FFVS_SKY; PSCommon's sky part). Once a frame (sky_frame_): the sun's way in the
 		// world's axes (ZoneEnvironment::sun_toward; the moon's is its opposite, as the game's arc places them), weights
-		// by its height, and the colours of the game's own glows round the sun and the moon, last frame's (the dome is
-		// drawn first). Per draw (sky_draw_): the ways in the draw's own axes, the ones its vertices come in.
+		// by its height, and the colour of the game's own glow round the sun, last frame's (the dome is drawn first).
+		// Per draw (sky_draw_): the ways in the draw's own axes, the ones its vertices come in.
 		struct SkyFrame
 		{
 			float sun[3] = {}, disc[4] = {}, disc_colour[4] = {}, glow[4] = {}, night[4] = {}, moon[4] = {};
@@ -6215,16 +6215,16 @@ namespace xi12::native
 		uint64_t sky_draw_serial_ = 0;           // ... counted, so the bound constants follow it (pscommon_sky_)
 		uint64_t pscommon_sky_ = 0;              // the sky draw the bound pixel constants carry (0: none)
 		bool sky_draw_was_ = false;              // the game's own draw just keyed was the sky's (the sky round the eye redraws it)
-		uint32_t sun_glow_ = 0, moon_glow_ = 0;  // the game's glows round the sun and the moon (their TFACTOR) ...
-		uint64_t sun_glow_frame_ = UINT64_MAX, moon_glow_frame_ = UINT64_MAX;   // ... and the frames they were drawn in
+		uint32_t sun_glow_ = 0;                  // the game's glow round the sun (its TFACTOR) ...
+		uint64_t sun_glow_frame_ = UINT64_MAX;   // ... and the frame it was drawn in
 		float sky_clear_ = 1.f, sky_clear_hue_[3] = { 1, 1, 1 };   // the sun glow's strength and colour when the sun was last up
 		D3DMATRIX sky_dome_turn_ = {};                // the dome's view this frame: the camera's turn ...
 		uint64_t sky_dome_turn_frame_ = UINT64_MAX;   // ... and its frame
 		static constexpr float kSkyUp[3] = { 0, -1, 0 };   // (+y is down)
 
-		// The game's glows round the sun and the moon: additive domes its weather effects lay at their places with no
-		// texture, coloured by TFACTOR for the hour and faded with the weather; which one by its world's translation
-		// through the view, into the world's axes by the camera's turn.
+		// The game's glow round the sun: an additive dome its weather effects lay at the sun's place with no texture,
+		// coloured by TFACTOR for the hour and faded with the weather (the moon has its own, so its place must lie toward
+		// the sun: its world's translation through the view, into the world's axes by the camera's turn).
 		void sun_glow_note(UINT prims)
 		{
 			if ((!look_used_.sun_disc && !look_used_.sky_living) || prims < 64 || (vs_ & 0x80000000) || (vs_ & D3DFVF_POSITION_MASK) != D3DFVF_XYZ ||
@@ -6249,7 +6249,6 @@ namespace xi12::native
 			const float n = sqrtf(toward[0] * toward[0] + toward[1] * toward[1] + toward[2] * toward[2]);
 			const float cosine = (way[0] * toward[0] + way[1] * toward[1] + way[2] * toward[2]) / (length * n);
 			if (cosine >= 0.97f) sun_glow_ = rs_[D3DRS_TEXTUREFACTOR], sun_glow_frame_ = r_.frame;
-			else if (cosine <= -0.97f) moon_glow_ = rs_[D3DRS_TEXTUREFACTOR], moon_glow_frame_ = r_.frame;
 		}
 		// A glow's colour, TFACTOR's (the game draws it at twice the vertices' half) by its alpha (0x80 whole), with its
 		// brightest channel; 0 when not drawn within the last two frames.
@@ -6301,18 +6300,13 @@ namespace xi12::native
 			f.glow[3] = 0.9f * look_used_.sky_glow * sky_clear_ * living;
 			// Twilight's pink band: the sun from 11 degrees below the horizon to 2 above, whole round 3 below.
 			f.twilight = clamp01((height + 0.2f) / 0.1f) * clamp01((0.04f - height) / 0.08f) * 0.7f * look_used_.sky_glow * sky_clear_ * living;
-			// The night: the moon's cool light, from 2 degrees below the horizon, whole from 11.
-			const float cool[3] = { 0.78f, 0.98f, 1.5f };
-			for (int i = 0; i < 3; ++i) f.night[i] = cool[i];
-			f.night[3] = clamp01((-height - 0.04f) / 0.16f) * 0.35f * look_used_.sky_colour * living;
-			// The glow round the moon: the game's own (its phase and weather), lightened toward a cool white.
-			const float moon_peak = sky_glow_colour(moon_glow_, moon_glow_frame_, c);
-			if (moon_peak > 0.005f)
-			{
-				const float white[3] = { 0.8f, 0.9f, 1.f };
-				for (int i = 0; i < 3; ++i) f.moon[i] = c[i] / moon_peak + (white[i] - c[i] / moon_peak) * 0.6f;
-				f.moon[3] = (std::min)(1.f, moon_peak / 0.05f) * 0.35f * look_used_.sky_glow * living;
-			}
+			// The night: the moon's cool light, from 2 degrees below the horizon, whole from 11; a glow round the moon (the
+			// game's own is too faint to read: a cool white, less under a dull sky).
+			const float cool[3] = { 0.7f, 0.95f, 1.6f }, white[3] = { 0.75f, 0.85f, 1.f };
+			const float night = clamp01((-height - 0.04f) / 0.16f);
+			for (int i = 0; i < 3; ++i) f.night[i] = cool[i], f.moon[i] = white[i];
+			f.night[3] = night * 0.5f * look_used_.sky_colour * living;
+			f.moon[3] = night * 0.45f * look_used_.sky_glow * (0.4f + 0.6f * sky_clear_) * living;
 		}
 		// A draw of the game's sky: its dome (as sky_dome_strip reads it) or a cloud layer (textured, alpha-blended, its
 		// world holding the camera's turn and scaled out round the eye: the census's cloud caps and bands, December 13,
