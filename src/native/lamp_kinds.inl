@@ -19,6 +19,7 @@
 {"ari_rock_lt01_a1",0.00f,4,1},   // fire on a rock, 23 lamps, flame 1.16
 {"ari_rock_lt02_a1",0.00f,4,1},   // fire on a rock, 26 lamps, flame 1.16
 {"atm_lamp01_m",0.00f,6,1},   // street lamp, 1248 lamps, glow 0.00
+{"auc_hikari",0.00f,3,2},   // wall torch, 6 lamps, flame 0.97
 {"bas_light1_m",0.00f,2,2},   // wall lamp, 23 lamps, glow 3.94
 {"bas_light_m",0.00f,6,2},   // street lamp, 16 lamps, glow 3.17
 {"bo1_tower3",0.00f,7,1},   // standing torch, 31 lamps, flame 0.71
@@ -36,6 +37,8 @@
 {"db02_ramp_c",0.00f,2,1},   // wall lamp, 71 lamps, glow 1.50
 {"db02_taimatu",0.00f,7,0},   // standing torch, 37 lamps, flame 0.37
 {"dr_frm",0.00f,2,1},   // wall lamp, 14 lamps, glow 2.00
+{"ekken_bk",0.00f,3,2},   // wall torch, 4 lamps, flame 0.68
+{"ekken_m",0.00f,3,1},   // wall torch, 8 lamps, flame 0.39
 {"firewood",0.59f,9,1},   // campfire, 6 lamps, flame 2.70
 {"gaitou01",0.00f,6,2},   // street lamp, 15 lamps, glow 3.94
 {"gaitou02",0.00f,6,1},   // street lamp, 20 lamps, glow 1.97
@@ -45,11 +48,22 @@
 {"gatehouse03",0.00f,2,2},   // wall lamp, 36 lamps, glow 4.72
 {"gb_light02",0.00f,2,1},   // wall lamp, 375 lamps, glow 1.56
 {"gb_p09",0.00f,2,2},   // wall lamp, 63 lamps, glow 7.81
+{"gete01a",0.00f,5,1},   // ceiling lamp, 2 lamps, glow 1.97
+{"gete02a",12.20f,5,1},   // ceiling lamp, 3 lamps, glow 3.94
+{"gete02a",18.89f,5,1},   // ceiling lamp, 6 lamps, glow 3.94
 {"guard01",0.00f,2,0},   // wall lamp, 34 lamps, glow 0.58
 {"guard_fire",0.00f,7,1},   // standing torch, 27 lamps, flame 0.58
+{"hasira01",0.00f,5,1},   // ceiling lamp, 3 lamps, glow 1.97
+{"hasira04",0.00f,7,0},   // standing torch, 4 lamps, flame 0.39
+{"hasira05",0.00f,7,1},   // standing torch, 12 lamps, flame 0.78
+{"hiyoke",0.00f,5,1},   // ceiling lamp, 4 lamps, glow 1.97
+{"iriguti1",0.00f,5,1},   // ceiling lamp, 4 lamps, glow 0.98
+{"iriguti1a",0.00f,5,1},   // ceiling lamp, 8 lamps, glow 1.57
 {"jag_k_fire_li",0.00f,6,2},   // street lamp, 16 lamps, glow 6.00
 {"juh_light01_h",0.00f,2,2},   // wall lamp, 60 lamps, glow 3.20
 {"ka_rmp",0.00f,2,2},   // wall lamp, 16 lamps, glow 5.20
+{"kaidan",0.00f,5,1},   // ceiling lamp, 6 lamps, glow 2.76
+{"kaidan2",0.00f,5,1},   // ceiling lamp, 6 lamps, glow 2.76
 {"kog_lump_m",0.00f,8,2},   // brazier, 34 lamps, flame 1.47
 {"lal_28",0.00f,2,2},   // wall lamp, 20 lamps, glow 7.00
 {"lamp",0.70f,1,0},   // table lamp, 192 lamps, glow 1.97
@@ -59,6 +73,7 @@
 {"lamp1_cho",0.00f,5,1},   // ceiling lamp, 16 lamps, glow 0.62
 {"lamp2",0.00f,2,1},   // wall lamp, 102 lamps, glow 1.18
 {"lamp2_cho",0.00f,2,0},   // wall lamp, 26 lamps, glow 0.47
+{"lamp3",0.00f,5,1},   // ceiling lamp, 13 lamps, glow 0.83
 {"lamp_01",0.00f,2,1},   // wall lamp, 82 lamps, glow 1.18
 {"lamp_h",0.00f,7,1},   // standing torch, 134 lamps, flame 0.78
 {"lamp_m",0.00f,7,1},   // standing torch, 80 lamps, flame 0.78
@@ -75,6 +90,7 @@
 {"mag2_drk_03c",0.00f,3,1},   // wall torch, 20 lamps, flame 0.23
 {"mag2_drsh_03",0.00f,5,1},   // ceiling lamp, 88 lamps, glow 0.00
 {"maki",0.34f,7,1},   // standing torch, 16 lamps, flame 0.78
+{"map06",0.00f,5,1},   // ceiling lamp, 1 lamps, glow 2.76
 {"mel_bri02",0.00f,7,1},   // standing torch, 42 lamps, flame 1.16
 {"mgu_obj_kb01",0.00f,5,1},   // ceiling lamp, 30 lamps, glow 0.00
 {"mgu_obj_kb01b",0.00f,5,1},   // ceiling lamp, 24 lamps, glow 0.00
@@ -82,6 +98,7 @@
 {"nor_kagaribi",0.00f,7,0},   // standing torch, 192 lamps, flame 0.21
 {"nor_u_shok01",0.00f,8,1},   // brazier, 20 lamps, flame 0.80
 {"north_passage",0.00f,2,2},   // wall lamp, 24 lamps, glow 3.94
+{"obj01",0.00f,6,2},   // street lamp, 2 lamps, glow 5.91
 {"obj_light",0.00f,2,1},   // wall lamp, 704 lamps, glow 1.57
 {"ohc_pole",0.00f,7,1},   // standing torch, 24 lamps, flame 0.58
 {"ohcbali_hi",0.00f,7,1},   // standing torch, 50 lamps, flame 0.58
@@ -98,6 +115,8 @@
 {"san_shok01_m",0.00f,8,1},   // brazier, 30 lamps, flame 0.80
 {"sant_k03",0.00f,3,1},   // wall torch, 159 lamps, flame 0.31
 {"shokudai01_m",0.00f,0,1},   // candlestand, 198 lamps, glow 0.00
+{"step02",0.00f,5,1},   // ceiling lamp, 6 lamps, glow 1.97
+{"step03",0.00f,5,1},   // ceiling lamp, 3 lamps, glow 1.97
 {"sv_light01",0.00f,5,1},   // ceiling lamp, 34 lamps, glow 0.00
 {"syokudai02",0.00f,8,1},   // brazier, 273 lamps, flame 0.58
 {"syoukudai01",0.00f,8,1},   // brazier, 164 lamps, flame 0.58
@@ -118,11 +137,14 @@
 {"ts_tourob_m",0.00f,8,1},   // brazier, 15 lamps, flame 0.80
 {"ts_tourou_m",0.00f,8,1},   // brazier, 58 lamps, flame 0.68
 {"tuuro00",0.00f,2,0},   // wall lamp, 16 lamps, glow 0.79
+{"tuuro02",0.00f,5,1},   // ceiling lamp, 8 lamps, glow 0.98
 {"uge_uw55",0.00f,7,1},   // standing torch, 52 lamps, flame 0.78
 {"uw_lamp01",0.00f,2,0},   // wall lamp, 24 lamps, glow 0.79
 {"uwa_lamp",0.00f,6,2},   // street lamp, 18 lamps, glow 4.72
 {"uwa_light2",0.00f,2,1},   // wall lamp, 25 lamps, glow 1.18
 {"va_k_rmp00",0.00f,6,2},   // street lamp, 48 lamps, glow 3.11
+{"wall_id06",0.00f,3,2},   // wall torch, 3 lamps, flame 0.97
+{"way02b",0.00f,3,2},   // wall torch, 3 lamps, flame 0.97
 {"wi_k_ramp",0.00f,6,1},   // street lamp, 212 lamps, glow 2.38
 {"xboss_ramp",0.00f,7,1},   // standing torch, 131 lamps, flame 0.80
 {"yag_tou01",0.00f,7,1},   // standing torch, 30 lamps, flame 0.97
