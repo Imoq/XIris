@@ -90,4 +90,24 @@ constexpr bool effect_who_lights(EffectWho who, bool mine, bool players, bool ot
     return who == WhoMine ? mine : who == WhoPlayers ? players : who == WhoOthers ? others : who == WhoPets ? mine || players : true;
 }
 
+// The character behind a script's caster or target. Many parts of an action (a weapon skill's, an item's, a trust's)
+// run with a doll as their actor: a helper of the game's with no entity of its own, so no index to read (the ability
+// census of December 13, 2026: their light had no owner). A doll keeps its owner's actor in a holder at +0xc4: the
+// pointer at +0xd0, the owner entity's id at +0xe0 (0x4000000: an owner with no entity, a doll again). The game follows
+// a doll to its owner whenever it asks for a script's caster (FFXiMain 0x10062770); so does this, up to 4 dolls deep.
+// An owner with an entity is taken only if that entity (+0x70) has the holder's id (+0x78) and points back to it
+// (+0xa0), the game's own check of a held actor (0x10081550). `doll` the doll class's table; `read` a guarded read of
+// a pointer-sized word, 0 where unreadable. 0: an owner gone.
+template <class Read> uintptr_t effect_doll_owner(uintptr_t actor, uintptr_t doll, Read read) {
+    for (int depth = 0; depth < 4 && actor && doll && read(actor) == doll; ++depth) {
+        const uintptr_t owner = read(actor + 0xd0), id = read(actor + 0xe0);
+        if (owner && id != 0x4000000u) {
+            const uintptr_t entity = read(owner + 0x70);
+            if (!entity || read(entity + 0x78) != id || read(entity + 0xa0) != owner) return 0;
+        }
+        actor = owner;
+    }
+    return actor;
+}
+
 }  // namespace xi12::native
