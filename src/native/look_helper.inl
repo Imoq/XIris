@@ -287,6 +287,12 @@ uint32_t sun_shape_serial_=0;    // counts every change of the three, for the co
 float sun_along_=-1.f;
 uint64_t sun_along_frame_=0,sun_along_epoch_=0;
 bool sun_swinging_=false;
+uint64_t sun_swing_tick_=0;   // when the game's light last ended a hand-over (GetTickCount64): characters' copies of it lag for seconds after
+float sun_swing_turned_=0.f;  // ... how far the swing under way has turned it (degrees): a hand-over turns it about 180, a frame's hitch a little
+// The game's light hands over and characters' own copies of it trail it by a few seconds (December 14, 2026: 355 frames,
+// about 3 s, after each hand-over of a sped-up day, in Port Jeuno): until 6 s after the swing an unmatched directional
+// light on a character is taken for such a copy, and ours stands in for it.
+bool sun_swing_recent() const { return sun_swinging_ || (sun_swing_tick_ && GetTickCount64()-sun_swing_tick_<6000); }
 // A weather blend between the sun and a cave's light (the game steps its light's direction through it, about half a
 // degree at a time): the sun's last way and fade before it, kept for the zone, are traced through a blend and fade with it;
 // toward the sun it goes out and comes back only when the blend ends. sun_up_: how much of the sun is shown, moving at
@@ -1771,6 +1777,22 @@ void look_lamps_slot(look::Slot &slot) {
 // Everything else (the switch off, the sun off, no zone light, no copy of the sun on the body, the eyes, the interface,
 // shadow maps, reflections, after the cut) keeps today's pipeline: no extra target and no extra pipeline.
 float sun_light_diffuse_[3]{};
+// The share of the zone light the game's copies of it carry on bodies (0.7 of it in Port Jeuno, December 14, 2026),
+// learnt from the copies as they are drawn (body_share_note) and kept per zone: our sun or moon on a body that has no
+// copy (kSunBodyAdd) is given the same, so a body that loses its copy for the seconds after a hand-over keeps its light.
+float body_share_[3]{1.f,1.f,1.f};
+uint64_t body_share_epoch_=UINT64_MAX;
+void body_share_note(const float *copy)
+{
+    if (sun_zone_dim() || sun_swing_recent()) return;
+    const bool fresh=body_share_epoch_!=sun_epoch_;
+    for (int ch=0;ch<3;++ch) {
+        if (sun_light_diffuse_[ch]<=0.f) continue;
+        const float r=std::clamp(copy[ch]/sun_light_diffuse_[ch],0.3f,2.f);
+        body_share_[ch]=fresh ? r : body_share_[ch]+(r-body_share_[ch])*0.05f;   // (smoothed: bodies' copies differ a little)
+    }
+    body_share_epoch_=sun_epoch_;
+}
 uintptr_t body_scope_actor_=0;   // the body the game's model draw is drawing (scene_actor_body_scope), 0 outside one
 // Set by our body draws for their passes: our main-view draw of this body is under way (sun_body_main_); this view is
 // the world picture's or its fading copy's (sun_body_view_); the body's sun copies by light slot (-1: none set, a draw
@@ -3277,7 +3299,21 @@ std::string sun_smooth_state(const LookOptions &want) const {
 // a weather blend toward a cave's light (1) or toward the sun (2), or the sun by the game's marker with its light not on the
 // arc (3: after a blend turned back quickly the game keeps the fixed light's way for a while), see sun_kept_ray_. Shaped
 // only on the game's arc (its z exactly 0) and above the horizon; otherwise the game's.
-void look_shape_sun(const D3DVECTOR &d,bool own,uint64_t epoch,float keep,int blend) {
+// On the arc, the sun or moon is taken where it is in the sky (the zone's sun way, ZoneEnvironment::sun_toward; the moon
+// opposite), whichever is up: it sets to the horizon and the other rises from it. The game instead swings its light over
+// the top at the hand-over and lands on the moon already 2 (at the game's own pace) to 12 degrees (a day in 15 s) high,
+// which our light took as a jump (December 14, 2026). Where the way is not found, the game's light, as before.
+void look_shape_sun(const D3DVECTOR &game,bool own,uint64_t epoch,float keep,int blend) {
+    D3DVECTOR d=game;
+    bool real=false;
+    if (own && !blend && game.z==0.f) {   // (our own light only: shadow maps keep the game's way, which never stepped there)
+        float t[3];
+        if (environment_.sun_toward(t) && fabsf(t[2])<1e-3f) {
+            const float s=t[1]<0.f ? -1.f : 1.f;   // (the sun up: its light travels away from it; else the moon's, toward the sun)
+            d.x=s*t[0]; d.y=s*t[1]; d.z=0.f;
+            real=true;
+        }
+    }
     float fade=1.f,ray[3]{d.x,d.y,d.z};
     bool shaped=false;
     const float length=sqrtf(d.x*d.x+d.y*d.y);
@@ -3303,11 +3339,13 @@ void look_shape_sun(const D3DVECTOR &d,bool own,uint64_t epoch,float keep,int bl
     } else if (own && d.z==0.f && length>0 && d.y>=0) {
         constexpr float degrees=57.2957795f;
         const float along=atan2f(d.y,d.x)*degrees,height=90.f-fabsf(along-90.f);
+        // (the swing is told on the game's own light: ours from the sky never swings)
+        const float glength=sqrtf(game.x*game.x+game.y*game.y),galong=glength>0 && game.y>=0 ? atan2f(game.y,game.x)*degrees : along;
         // The hand-over: the game swings its light over the top to the other horizon in most of a second, and brings
         // the new light's colour up before the swing has ended. A turn of more than 0.1 degrees in one frame is that
         // swing (the light creeps under 0.01 a frame; the stepped clock's whole catch-up is 0.09), until it has settled.
         const bool follows=sun_along_>=0 && sun_along_epoch_==epoch && r_.frame-sun_along_frame_<=30;
-        const float turn=follows ? fabsf(along-sun_along_) : 0.f;
+        const float turn=follows ? fabsf(galong-sun_along_) : 0.f;
         // A sped-up day (sun_run) turns the light up to 24 degrees a second, more than 0.1 a frame: there a swing is a
         // turn faster than 90 degrees a second (the hand-over's is about 180), settled under 45.
         const float swing=sun_run_dt_>0 ? 90.f*sun_run_dt_ : 0.1f,settle=sun_run_dt_>0 ? 45.f*sun_run_dt_ : 0.05f;
@@ -3315,15 +3353,18 @@ void look_shape_sun(const D3DVECTOR &d,bool own,uint64_t epoch,float keep,int bl
         if (swinging!=sun_swinging_ && look_used_.sun_horizon)
             log("native: sun: the hand-over's swing %s at frame %llu (the light %.2f degrees high)",swinging ? "begins" : "has settled",
                 static_cast<unsigned long long>(r_.frame),double(height));
-        sun_swinging_=swinging; sun_along_=along;
+        sun_swing_turned_=swinging ? sun_swing_turned_+turn : 0.f;
+        if (sun_swing_turned_>90.f) sun_swing_tick_=tick;   // (a hand-over: a slow frame of a sped-up day is no swing)
+        sun_swinging_=swinging; sun_along_=galong;
         if (look_used_.sun_horizon) {   // nothing at the horizon, everything from the height up, eased between
             const float t=(std::min)(1.f,height/look_used_.sun_horizon_height);
-            fade=swinging ? 0.f : t*t*(3.f-2.f*t);   // (and none of a light that is still swinging)
+            fade=swinging && !real ? 0.f : t*t*(3.f-2.f*t);   // (and none of the game's light while it still swings)
         }
         sun_along_frame_=r_.frame; sun_along_epoch_=epoch;
         // The path squeezed toward overhead (90 % of the game's swing) and the light never under 20 degrees high.
         float use=90.f+(along-90.f)*0.9f;
         if (90.f-fabsf(use-90.f)<20.f) use=use<90.f ? 20.f : 180.f-20.f;
+        shaped=real;
         if (use!=along) { ray[0]=cosf(use/degrees)*length; ray[1]=sinf(use/degrees)*length; shaped=true; }
         if (look_used_.sun_tilt!=0.f) {   // the path turned toward the south (-z): the light travels north as it comes down (below 0: north, mirrored)
             const float tilt=look_used_.sun_tilt/degrees,down=ray[1];

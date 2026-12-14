@@ -5403,7 +5403,7 @@ namespace xi12::native
 				// go: the covered light with "no painted sunlight under roofs"; a lamp's directional light while our own
 				// lamps light the character, and anything else unmatched during the hand-over's swing.
 				const uint32_t body_rule = !(sun_draw_mask_ && !sun_layer_ && sun_all_on_) ? 0u :
-					(look_used_.sun_own ? 1u : 0u) | (sun_draw_lamps_ || sun_swinging_ ? 2u : 0u);
+					(look_used_.sun_own ? 1u : 0u) | (sun_draw_lamps_ || sun_swing_recent() ? 2u : 0u);
 				if (dirty_ & DIRTY_FFVS || !ffvs_addr_ || !ff_bound_ || ff_sun_bound_ != sun_draw_mask_ || ff_lamps_bound_ != own_lamps || ff_body_rule_bound_ != body_rule ||
 					ff_shade_bound_ != body_shade || ff_shade_sources_ != shade_sources || ff_ambient_off_bound_ != body_ambient_off || ff_fixed_bound_ != body_fixed ||
 					ff_layer_off_bound_ != layer_light_off || (sun_draw_mask_ && ff_shape_bound_ != sun_shape_serial_))
@@ -5695,6 +5695,27 @@ namespace xi12::native
 			c.body[0] = body_gain_; c.body[1] = body_own_light_; c.body[2] = 1.f; c.body[3] = body_flash_ > 0 && look_used_.traced && look_used_.view != ViewClosed ? -body_flash_ : body_flash_;   // (negative: path tracing lights it)
 			int count = 0;
 			const D3DMATRIX &view = xf_[0];
+			// The tuning tab's characters in shade, once, on the body's sun or moon: the game's copy or ours.
+			const auto shade_into = [&](FFLight &o)
+			{
+				if (body_shade == 0)
+					return;
+				const uint32_t diffuse_source = shade_sources & 3, ambient_source = shade_sources >> 2 & 3;
+				const float *ma = &material_.Ambient.r, *md = &material_.Diffuse.r;
+				float wa[3], ws[3];
+				for (int ch = 0; ch < 3; ++ch)
+				{
+					wa[ch] = !diffuse_source && !ambient_source ? ma[ch] : 1.f;
+					ws[ch] = !diffuse_source && !ambient_source ? md[ch] : diffuse_source == ambient_source ? 1.f : 0.f;
+				}
+				const float before = c.global_ambient[0] + c.global_ambient[1] + c.global_ambient[2];
+				look_move_light(c.global_ambient, o.diffuse, body_shade, wa, ws);
+				// (GI takes the flat ambient's place on a character: the share it keeps goes to the meters' light too,
+				// or Character Shadow Darkness came undone under GI)
+				const float after = c.global_ambient[0] + c.global_ambient[1] + c.global_ambient[2];
+				if (before > 0) c.body[2] = after / before;
+				body_shade = 0;
+			};
 			for (size_t i = 0; i < lights_.size() && count < 8; ++i)
 			{
 				if (!lights_[i].defined || !lights_[i].enabled)
@@ -5735,6 +5756,7 @@ namespace xi12::native
 					o.att2_cost_cosp[3] = i < 31 && (sun_copies >> i & 1) ? 1.f : 0.f;
 					if (o.att2_cost_cosp[3] != 0)   // the sun's copy as we shade with it: faded at the horizon, toward our ray
 					{
+						body_share_note(&L.Diffuse.r);
 						for (int ch = 0; ch < 3; ++ch) o.diffuse[ch] *= sun_fade_;
 						if (sun_ray_shaped_)
 						{
@@ -5742,24 +5764,8 @@ namespace xi12::native
 							if (rl > 0) for (int ch = 0; ch < 3; ++ch) o.direction[ch] = sun_ray_view_[ch] / rl;
 						}
 					}
-					if (body_shade != 0 && o.att2_cost_cosp[3] != 0)
-					{
-						const uint32_t diffuse_source = shade_sources & 3, ambient_source = shade_sources >> 2 & 3;
-						const float *ma = &material_.Ambient.r, *md = &material_.Diffuse.r;
-						float wa[3], ws[3];
-						for (int ch = 0; ch < 3; ++ch)
-						{
-							wa[ch] = !diffuse_source && !ambient_source ? ma[ch] : 1.f;
-							ws[ch] = !diffuse_source && !ambient_source ? md[ch] : diffuse_source == ambient_source ? 1.f : 0.f;
-						}
-						const float before = c.global_ambient[0] + c.global_ambient[1] + c.global_ambient[2];
-						look_move_light(c.global_ambient, o.diffuse, body_shade, wa, ws);
-						// (GI takes the flat ambient's place on a character: the share it keeps goes to the meters' light too,
-						// or Character Shadow Darkness came undone under GI)
-						const float after = c.global_ambient[0] + c.global_ambient[1] + c.global_ambient[2];
-						if (before > 0) c.body[2] = after / before;
-						body_shade = 0;   // once, on the first sun copy
-					}
+					if (o.att2_cost_cosp[3] != 0)
+						shade_into(o);
 				}
 				if (body_rule && L.Type == D3DLIGHT_DIRECTIONAL && o.att2_cost_cosp[3] == 0)
 				{
@@ -5777,23 +5783,16 @@ namespace xi12::native
 						for (int ch = 0; ch < 3; ++ch) o.diffuse[ch] = o.specular[ch] = 0;
 				}
 			}
-			if (night_ambient_ < 1.f || night_moon_ < 1.f)   // darker nights: the ambient and directional (sun, moon) light, not lamps
-			{
-				for (int ch = 0; ch < 3; ++ch) c.global_ambient[ch] *= night_ambient_;
-				for (int k = 0; k < count; ++k)
-				{
-					FFLight &o = c.lights[k];
-					for (int ch = 0; ch < 3; ++ch) o.ambient[ch] *= night_ambient_;
-					if (o.direction[3] == float(D3DLIGHT_DIRECTIONAL))
-						for (int ch = 0; ch < 3; ++ch) { o.diffuse[ch] *= night_moon_; o.specular[ch] *= night_moon_; }
-				}
-			}
 			// Our light on everything (kSunBodyAdd, sun_body_draw): a body the game lit with another light than the zone's
-			// gets the zone's sun or moon as one more directional light, weighed as its sun copy, so its share is traced.
+			// gets the zone's sun or moon as one more directional light, weighed as its sun copy, so its share is traced: at
+			// the share of the zone light the game's copies have (body_share_), with the characters' shade and the darker
+			// nights (below) as a copy takes them, so a body that loses its copy for a while (the seconds after a hand-over)
+			// is lit the same (a jump of a tenth in brightness each way before, December 14, 2026).
 			if ((sun_copies & kSunBodyAdd) && count < 8)
 			{
 				FFLight &o = c.lights[count++];
-				for (int ch = 0; ch < 3; ++ch) o.diffuse[ch] = sun_light_diffuse_[ch] * sun_fade_;
+				const bool share = body_share_epoch_ == sun_epoch_;
+				for (int ch = 0; ch < 3; ++ch) o.diffuse[ch] = sun_light_diffuse_[ch] * (share ? body_share_[ch] : 1.f) * sun_fade_;
 				o.diffuse[3] = 1;
 				float dx = sun_ray_[0] * view._11 + sun_ray_[1] * view._21 + sun_ray_[2] * view._31;
 				float dy = sun_ray_[0] * view._12 + sun_ray_[1] * view._22 + sun_ray_[2] * view._32;
@@ -5805,6 +5804,18 @@ namespace xi12::native
 				o.att2_cost_cosp[1] = o.att2_cost_cosp[2] = 1;
 				o.att2_cost_cosp[3] = 1;
 				c.misc[3] = 1;   // (the last light: gone where no sky is seen, pipeline.cpp)
+				shade_into(o);
+			}
+			if (night_ambient_ < 1.f || night_moon_ < 1.f)   // darker nights: the ambient and directional (sun, moon) light, not lamps
+			{
+				for (int ch = 0; ch < 3; ++ch) c.global_ambient[ch] *= night_ambient_;
+				for (int k = 0; k < count; ++k)
+				{
+					FFLight &o = c.lights[k];
+					for (int ch = 0; ch < 3; ++ch) o.ambient[ch] *= night_ambient_;
+					if (o.direction[3] == float(D3DLIGHT_DIRECTIONAL))
+						for (int ch = 0; ch < 3; ++ch) { o.diffuse[ch] *= night_moon_; o.specular[ch] *= night_moon_; }
+				}
 			}
 			c.misc[1] = static_cast<float>(count);
 			c.misc[2] = own_lamps ? 1.f : 0.f;
