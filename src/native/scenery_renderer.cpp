@@ -381,7 +381,10 @@ OwnOut ps_sun_own(OwnVertex o) {
   deep=water_deep(v.view_at);
   float over; const float share=sea_sheet_near(v.view_at,over);
   sea=share>.5 && over<.02;
-  if(!sea && deep>0) deep=max(deep,.4*saturate(2*share)*(1-smoothstep(.02,.22,over)));
+  // The sea's level is its sheet's: a point far under it is that deep. Taken as 0 deep, its mirror lay at the point
+  // itself, so a gully under the sheet's box below the sea's level (Qufim's) mirrored up to the eye's height, a line.
+  if(sea) deep=max(deep,-over);
+  else if(deep>0) deep=max(deep,.4*saturate(2*share)*(1-smoothstep(.02,.22,over)));
  }
  // It receives the light where the game's own light here is the zone's (plain: either directional light; bump: its one).
  const bool receives=shadow_flags.y>.5 && (shadow_flags.z>.5 || (!bump && shadow_flags.w>.5));
