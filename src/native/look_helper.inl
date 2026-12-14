@@ -287,7 +287,8 @@ uint32_t sun_shape_serial_=0;    // counts every change of the three, for the co
 float sun_along_=-1.f;
 uint64_t sun_along_frame_=0,sun_along_epoch_=0;
 bool sun_swinging_=false;
-uint64_t sun_swing_tick_=0;   // when the game's light last swung (GetTickCount64): characters' copies of it lag for seconds after
+uint64_t sun_swing_tick_=0;   // when the game's light last ended a hand-over (GetTickCount64): characters' copies of it lag for seconds after
+float sun_swing_turned_=0.f;  // ... how far the swing under way has turned it (degrees): a hand-over turns it about 180, a frame's hitch a little
 // The game's light hands over and characters' own copies of it trail it by a few seconds (December 14, 2026: 355 frames,
 // about 3 s, after each hand-over of a sped-up day, in Port Jeuno): until 6 s after the swing an unmatched directional
 // light on a character is taken for such a copy, and ours stands in for it.
@@ -3351,8 +3352,9 @@ void look_shape_sun(const D3DVECTOR &game,bool own,uint64_t epoch,float keep,int
         if (swinging!=sun_swinging_ && look_used_.sun_horizon)
             log("native: sun: the hand-over's swing %s at frame %llu (the light %.2f degrees high)",swinging ? "begins" : "has settled",
                 static_cast<unsigned long long>(r_.frame),double(height));
+        sun_swing_turned_=swinging ? sun_swing_turned_+turn : 0.f;
+        if (sun_swing_turned_>90.f) sun_swing_tick_=tick;   // (a hand-over: a slow frame of a sped-up day is no swing)
         sun_swinging_=swinging; sun_along_=galong;
-        if (swinging) sun_swing_tick_=tick;
         if (look_used_.sun_horizon) {   // nothing at the horizon, everything from the height up, eased between
             const float t=(std::min)(1.f,height/look_used_.sun_horizon_height);
             fade=swinging && !real ? 0.f : t*t*(3.f-2.f*t);   // (and none of the game's light while it still swings)
