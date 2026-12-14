@@ -3889,7 +3889,6 @@ namespace xi12::native
 		HRESULT STDMETHODCALLTYPE DrawPrimitive(D3DPRIMITIVETYPE type, UINT start, UINT prims) override
 		{
 			if (flame_copy_draws([&] { DrawPrimitive(type, start, prims); })) return D3D_OK;
-			sun_glow_note(prims);
 			if (sky_cube_draws([&] { DrawPrimitive(type, start, prims); }, stream_vertices(start, index_count(type, prims)), streams_[0].stride,
 			                   index_count(type, prims))) return D3D_OK;
 #ifdef XI12_SCENE_DEBUG
@@ -3941,7 +3940,6 @@ namespace xi12::native
 		HRESULT STDMETHODCALLTYPE DrawIndexedPrimitive(D3DPRIMITIVETYPE type, UINT min_vertex, UINT vertices, UINT start, UINT prims) override
 		{
 			if (flame_copy_draws([&] { DrawIndexedPrimitive(type, min_vertex, vertices, start, prims); })) return D3D_OK;
-			sun_glow_note(prims);
 			if (sky_cube_draws([&] { DrawIndexedPrimitive(type, min_vertex, vertices, start, prims); }, stream_vertices(UINT(base_vertex_) + min_vertex, vertices),
 			                   streams_[0].stride, vertices)) return D3D_OK;
 #ifdef XI12_SCENE_DEBUG
@@ -3990,7 +3988,6 @@ namespace xi12::native
 		HRESULT STDMETHODCALLTYPE DrawPrimitiveUP(D3DPRIMITIVETYPE type, UINT prims, const void *data, UINT stride) override
 		{
 			if (flame_copy_draws([&] { DrawPrimitiveUP(type, prims, data, stride); })) return D3D_OK;
-			sun_glow_note(prims);
 			if (sky_cube_draws([&] { DrawPrimitiveUP(type, prims, data, stride); }, static_cast<const uint8_t *>(data), stride, index_count(type, prims))) return D3D_OK;
 #ifdef XI12_SCENE_DEBUG
 			env_audit_native(prims);
@@ -4039,7 +4036,6 @@ namespace xi12::native
 			D3DFORMAT ifmt, const void *data, UINT stride) override
 		{
 			if (flame_copy_draws([&] { DrawIndexedPrimitiveUP(type, min_index, num_vertices, prims, idx, ifmt, data, stride); })) return D3D_OK;
-			sun_glow_note(prims);
 			if (sky_cube_draws([&] { DrawIndexedPrimitiveUP(type, min_index, num_vertices, prims, idx, ifmt, data, stride); },
 			                   data ? static_cast<const uint8_t *>(data) + size_t(min_index) * stride : nullptr, stride, num_vertices)) return D3D_OK;
 #ifdef XI12_SCENE_DEBUG
@@ -5125,8 +5121,6 @@ namespace xi12::native
 					k.ff_tc[s] = (set & 0xFF) | (gen << 8) | ((ttf & 7) << 10) | ((ttf & D3DTTFF_PROJECTED) ? 1u << 13 : 0) | (insize << 14);
 				}
 				k.ff_vs = f;
-				if (!pso && sky_disc_dome())
-					k.ff_vs |= FFVS_SKY_DISC;
 			}
 			if (!pso)
 			{
@@ -5530,12 +5524,9 @@ namespace xi12::native
 			}
 			// a fading body's share goes over the share below by its alpha times this (ff_ps_source).
 			const float term_fade = (k.ff_vs & FFVS_SUN_TERM_FADED) ? sun_body_fade_ : 0.f;
-			const bool disc = (k.ff_vs & FFVS_SKY_DISC) != 0;
-			if (dirty_ & DIRTY_PSCOMMON || !pscommon_addr_ || pscommon_fade_ != term_fade || pscommon_disc_ != disc)
+			if (dirty_ & DIRTY_PSCOMMON || !pscommon_addr_ || pscommon_fade_ != term_fade)
 			{
 				PSCommon c = {};
-				if (disc) { memcpy(c.sun_disc, sun_disc_.way, sizeof c.sun_disc); memcpy(c.sun_disc_colour, sun_disc_.colour, sizeof c.sun_disc_colour); }
-				pscommon_disc_ = disc;
 				color4(rs_[D3DRS_TEXTUREFACTOR], c.tfactor);
 				color4(rs_[D3DRS_FOGCOLOR], c.fog_color);
 				c.alpha_ref[0] = static_cast<float>(rs_[D3DRS_ALPHAREF] & 0xFF);
@@ -6199,81 +6190,6 @@ namespace xi12::native
 		SkyRing sky_rings_[16]{};
 		unsigned sky_ring_count_ = 0;
 		uint64_t sky_rings_frame_ = UINT64_MAX;
-
-		// The sun disc (look_settings' sun_disc, a trial), drawn into the game's sky dome per pixel (FFVS_SKY_DISC): where
-		// the game places the sun (ZoneEnvironment::sun_toward), in the colour and strength of the game's own glow round
-		// it, last frame's (the dome is drawn first). `way`: toward the sun and the disc's radius as a chord; `colour`:
-		// its colour, the brightest channel 1, and its share over the dome (0: none this frame).
-		struct SunDisc { float way[4] = {}, colour[4] = {}; uint64_t frame = UINT64_MAX; } sun_disc_;
-		uint32_t sun_glow_ = 0;                  // the game's sun glow's colour (its TFACTOR) ...
-		uint64_t sun_glow_frame_ = UINT64_MAX;   // ... and the frame it was drawn in
-		bool pscommon_disc_ = false;             // the bound pixel constants carry the disc
-
-		// The game's glow round the sun: an additive dome its weather effects lay at the sun's place with no texture,
-		// coloured by TFACTOR for the hour and faded with the weather (the moon has its own, so its place must lie toward
-		// the sun: its world's translation through the view, into the world's axes by the camera's turn).
-		void sun_glow_note(UINT prims)
-		{
-			if (!look_used_.sun_disc || prims < 64 || (vs_ & 0x80000000) || (vs_ & D3DFVF_POSITION_MASK) != D3DFVF_XYZ ||
-				!rs_[D3DRS_ALPHABLENDENABLE] || rs_[D3DRS_DESTBLEND] != D3DBLEND_ONE || rs_[D3DRS_ZWRITEENABLE] ||
-				rs_[D3DRS_FOGENABLE] || (tss_[0][D3DTSS_COLORARG1] & 0xF) == D3DTA_TEXTURE ||
-				(tss_[0][D3DTSS_COLORARG2] & 0xF) == D3DTA_TEXTURE ||
-				((tss_[0][D3DTSS_COLORARG1] & 0xF) != D3DTA_TFACTOR && (tss_[0][D3DTSS_COLORARG2] & 0xF) != D3DTA_TFACTOR))
-				return;
-			const D3DMATRIX &world = xf_[10], &view = xf_[0], &camera = camera_view_;
-			if (view._41 != 0 || view._42 != 0 || view._43 != 0)
-				return;
-			const float t[3] = { world._41, world._42, world._43 };
-			float eye[3], way[3];
-			for (int j = 0; j < 3; ++j)
-				eye[j] = t[0] * (&view._11)[j] + t[1] * (&view._21)[j] + t[2] * (&view._31)[j];
-			for (int j = 0; j < 3; ++j)   // (the camera's turn undone: its transpose)
-				way[j] = eye[0] * (&camera._11)[j * 4] + eye[1] * (&camera._11)[j * 4 + 1] + eye[2] * (&camera._11)[j * 4 + 2];
-			const float length = sqrtf(way[0] * way[0] + way[1] * way[1] + way[2] * way[2]);
-			float toward[3];
-			if (!(length > 500.f && length < 3000.f) || !environment_.sun_toward(toward))
-				return;
-			const float n = sqrtf(toward[0] * toward[0] + toward[1] * toward[1] + toward[2] * toward[2]);
-			if ((way[0] * toward[0] + way[1] * toward[1] + way[2] * toward[2]) / (length * n) < 0.97f)
-				return;
-			sun_glow_ = rs_[D3DRS_TEXTUREFACTOR];
-			sun_glow_frame_ = r_.frame;
-		}
-		// A draw of the game's sky dome (as sky_dome_strip reads it), with the disc to draw in it this frame.
-		bool sky_disc_dome()
-		{
-			if (!look_used_.sun_disc || vs_ != (D3DFVF_XYZ | D3DFVF_DIFFUSE) || rs_[D3DRS_ZWRITEENABLE] || rs_[D3DRS_ALPHABLENDENABLE])
-				return false;
-			const D3DMATRIX &view = xf_[0], &world = xf_[10];
-			if (view._41 != 0 || view._42 != 0 || view._43 != 0 || (view._11 == 1 && view._22 == 1 && view._33 == 1))
-				return false;
-			if (world._11 != 1 || world._22 != 1 || world._33 != 1 || world._41 != 0 || world._42 != 0 || world._43 != 0)
-				return false;
-			if (sun_disc_.frame != r_.frame)
-			{
-				sun_disc_.frame = r_.frame;
-				sun_disc_.colour[3] = 0.f;
-				float toward[3];
-				if (sun_glow_frame_ != UINT64_MAX && r_.frame - sun_glow_frame_ <= 2 && environment_.sun_toward(toward))
-				{
-					const float n = sqrtf(toward[0] * toward[0] + toward[1] * toward[1] + toward[2] * toward[2]);
-					// The glow's colour: TFACTOR's (the game draws it at twice the vertices' half), by its alpha (0x80 whole).
-					const float a = (std::min)(1.f, float(sun_glow_ >> 24) / 128.f);
-					const float c[3] = { float((sun_glow_ >> 16) & 255) / 255.f * a, float((sun_glow_ >> 8) & 255) / 255.f * a,
-						float(sun_glow_ & 255) / 255.f * a };
-					const float peak = (std::max)(c[0], (std::max)(c[1], c[2]));
-					if (peak > 0.01f)
-					{
-						const float radius = look_used_.sun_disc_size * 0.5f * 3.14159265f / 180.f;
-						for (int i = 0; i < 3; ++i) sun_disc_.way[i] = toward[i] / n, sun_disc_.colour[i] = c[i] / peak;
-						sun_disc_.way[3] = 2.f * sinf(radius * 0.5f);
-						// (the noon glow, 0x60, a whole sun; half that still a whole disc, dimmer only as a weather fades it)
-						sun_disc_.colour[3] = (std::min)(1.f, 2.f * peak / 0.376f);
-					}
-				}
-			}
-			return sun_disc_.colour[3] > 0.f;
-		}
 		void sky_dome_strip(const uint8_t *v, UINT stride, UINT count)
 		{
 			if (count < 4 || rs_[D3DRS_ZWRITEENABLE] || (sky_cube_drawing_ && independent_view_target_))
