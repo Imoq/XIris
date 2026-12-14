@@ -413,6 +413,23 @@ float4 ps_interface(float4 pos : SV_Position) : SV_Target {
     if (max(d.r, max(d.g, d.b)) <= sharp) discard;
     return f;
 }
+// Spell lights' colour from the screen (effect_screen_measure). Pixel i of a 64 x 1 picture: what the game's effects added
+// (src, the world picture after them, minus layer, before them) inside circle name_rect[i] (centre x and y in the world
+// picture's pixels, radius, w 0: none), summed over a 16 x 16 grid; a: how many samples.
+float4 ps_tint(float4 pos : SV_Position) : SV_Target {
+    const float4 c = name_rect[min(uint(pos.x), 63u)];
+    if (c.w <= 0) return 0;
+    float3 sum = 0; float n = 0;
+    [loop] for (int y = 0; y < 16; ++y) [loop] for (int x = 0; x < 16; ++x) {
+        const float2 o = (float2(x, y) + 0.5) / 8 - 1;
+        if (dot(o, o) > 1) continue;
+        const int2 q = int2(c.xy + o * c.z);
+        if (any(q < 0) || any(q >= int2(src_size))) continue;
+        sum += max(src.Load(int3(q, 0)).rgb - layer.Load(int3(q, 0)).rgb, 0);
+        n += 1;
+    }
+    return float4(sum, n);
+}
 float ps_depth(float4 pos : SV_Position) : SV_Depth {
     const int2 t = min(int2(floor(pos.xy * src_size / dst_size)), int2(src_size) - 1);
     return src.Load(int3(t, 0)).r;
@@ -522,7 +539,7 @@ bool LookPasses::init(Renderer &r) {
     params[3].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
     D3D12_ROOT_SIGNATURE_DESC desc{4, params, 0, nullptr, D3D12_ROOT_SIGNATURE_FLAG_NONE};
     ComPtr<ID3DBlob> blob, error, vs, ps_window, ps_same, ps_window_hdr, ps_across, ps_depth, ps_mask, ps_interface, ps_ink, ps_steady, cs_clear,
-        cs_move, cs_fill;
+        cs_move, cs_fill, ps_tint;
     if (FAILED(D3D12SerializeRootSignature(&desc, D3D_ROOT_SIGNATURE_VERSION_1, &blob, &error)) ||
         FAILED(r.dev->CreateRootSignature(0, blob->GetBufferPointer(), blob->GetBufferSize(), IID_PPV_ARGS(&root_)))) {
         log("native: look passes root signature failed");
@@ -575,6 +592,12 @@ bool LookPasses::init(Renderer &r) {
     p.PS = {ps_mask->GetBufferPointer(), ps_mask->GetBufferSize()};
     p.RTVFormats[0] = DXGI_FORMAT_R8_UNORM;
     if (FAILED(r.dev->CreateGraphicsPipelineState(&p, IID_PPV_ARGS(&mask_pso_)))) log("native: the effects mask pass failed; DLSS gets none");
+    if (compile("ps_tint", "ps_5_0", ps_tint)) {   // (spell lights' colour from the screen)
+        p.PS = {ps_tint->GetBufferPointer(), ps_tint->GetBufferSize()};
+        p.RTVFormats[0] = DXGI_FORMAT_R32G32B32A32_FLOAT;
+        if (FAILED(r.dev->CreateGraphicsPipelineState(&p, IID_PPV_ARGS(&tint_pso_)))) log("native: the spell light colour pass failed; spell lights keep their pieces' colour");
+        p.RTVFormats[0] = DXGI_FORMAT_R8_UNORM;
+    }
     // Cel Shading's lines (R8 too) and a made frame's moved shapes (compute: constants as b0, t4 to t6, u0 to u2).
     if (compile("ps_ink", "ps_5_0", ps_ink) && compile("ps_steady", "ps_5_0", ps_steady)) {
         p.PS = {ps_ink->GetBufferPointer(), ps_ink->GetBufferSize()};
@@ -659,6 +682,17 @@ bool LookPasses::mask(D3D12_CPU_DESCRIPTOR_HANDLE target, UINT width, UINT heigh
     r_->list->OMSetRenderTargets(1, &target, FALSE, nullptr);
     bind(width, height, after, before, c, nullptr, nullptr, depth);
     r_->list->SetPipelineState(mask_pso_.Get());
+    r_->list->DrawInstanced(3, 1, 0, 0);
+    return true;
+}
+
+bool LookPasses::tint(D3D12_CPU_DESCRIPTOR_HANDLE target, D3D12_CPU_DESCRIPTOR_HANDLE after, D3D12_CPU_DESCRIPTOR_HANDLE before,
+                      UINT width, UINT height, const MovedNames &circles) {
+    if (!tint_pso_) return false;
+    const float c[kConstants]{float(width), float(height), 64, 1, 0, 0, 0, 0, 1, 1, 1};
+    r_->list->OMSetRenderTargets(1, &target, FALSE, nullptr);
+    bind(64, 1, after, before, c, nullptr, &circles);
+    r_->list->SetPipelineState(tint_pso_.Get());
     r_->list->DrawInstanced(3, 1, 0, 0);
     return true;
 }

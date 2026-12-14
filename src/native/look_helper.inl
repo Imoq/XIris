@@ -2450,7 +2450,7 @@ ID3D12Resource *effects_before_texture() const { return helper_tex_.before ? hel
 void look_effects_before(bool effect=true) {
     if (effect) effects_seen_frame_=r_.frame;
     if (effects_before_frame_==r_.frame || !world_picture_ || !world_picture_->res) return;
-    if (!(look_used_.dlss_effects && helper_tex_.effects && helper_tex_.colour) && !look_traced_wanted()) return;
+    if (!(look_used_.dlss_effects && helper_tex_.effects && helper_tex_.colour) && !look_traced_wanted() && !effect_lights_wanted()) return;   // (spell lights' colour reads it too: effect_screen_measure)
     ID3D12Resource *into=effects_before_texture();
     const D3D12_RESOURCE_DESC d=world_picture_->res->GetDesc();
     if (!into || helper_size_[0]!=UINT(d.Width) || helper_size_[1]!=d.Height || helper_format_!=d.Format) return;   // (the hand-off's own test)
@@ -2653,6 +2653,7 @@ void helper_round_trip() {
         r_.ensure_open();
         if (r_.frame_times) r_.frame_times->gpu_mark(r_.list,FrameTimes::HandoffBegin);
         // (Path tracing, no effect this frame: no copy into "before"; the colour is the picture, look::TracedBefore unset.)
+        effect_screen_measure();   // (spell lights' colour from the screen; before the colour is overwritten too)
         effects_mask_pass();   // (before the colour is overwritten: it holds the picture before the effects)
         r_.transition(world_picture_->res,world_picture_->state,D3D12_RESOURCE_STATE_COPY_SOURCE);
         D3D12_RESOURCE_STATES colour=D3D12_RESOURCE_STATE_COMMON;

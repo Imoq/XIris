@@ -64,6 +64,10 @@ public:
     bool mask(D3D12_CPU_DESCRIPTOR_HANDLE target, UINT width, UINT height, D3D12_CPU_DESCRIPTOR_HANDLE after,
               D3D12_CPU_DESCRIPTOR_HANDLE before, float gain, const D3D12_CPU_DESCRIPTOR_HANDLE *depth = nullptr,
               UINT depth_width = 0, UINT depth_height = 0);
+    // Spell lights' colour (effect_screen_measure): into `target` (64 x 1, R32G32B32A32_FLOAT) per circle of `circles.rect` what `after` adds over
+    // `before` (both width x height) inside it, summed, and how many samples (ps_tint).
+    bool tint(D3D12_CPU_DESCRIPTOR_HANDLE target, D3D12_CPU_DESCRIPTOR_HANDLE after, D3D12_CPU_DESCRIPTOR_HANDLE before,
+              UINT width, UINT height, const MovedNames &circles);
     void depth(D3D12_CPU_DESCRIPTOR_HANDLE target, UINT width, UINT height, D3D12_CPU_DESCRIPTOR_HANDLE world_depth,
                UINT world_width, UINT world_height);
     // Frame generation's interface into `target` (a made frame at the window's size): `finished`, the frame as it goes to
@@ -87,7 +91,7 @@ private:
     Renderer *r_ = nullptr;
     Microsoft::WRL::ComPtr<ID3D12RootSignature> root_, move_root_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> window_pso_, same_pso_, window_hdr_pso_, across_pso_, depth_pso_, mask_pso_, interface_pso_, ink_pso_,
-        steady_pso_, clear_pso_, move_pso_, fill_pso_;
+        steady_pso_, clear_pso_, move_pso_, fill_pso_, tint_pso_;
     Picture ink_, steady_[2], shapes_, moved_depth_, moved_kind_;   // Cel Shading's
     Picture across_;                           // the sharp shrink's rows (window, two_pass)
     unsigned steady_now_ = 0;                  // the history: steady_[steady_now_]
