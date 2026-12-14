@@ -166,10 +166,13 @@ struct LookOptions {
     // planes only, as before.
     uint32_t water = 0;
     // A sun disc, a trial: a round sun drawn into the game's own sky where the game places the sun (its glow and lens
-    // flare are there), `sun_size` degrees across, its colour and strength the game's sun glow's this hour and weather
+    // flare are there), `sun_disc_size` degrees across, its colour and strength the game's sun glow's this hour and weather
     // (none where the game draws no glow round the sun), darker at its rim. In every lighting, and with XIris's graphics
     // off too: it is the game's own sky, drawn through the same draws.
     uint32_t sun_disc = 0;
+    // How wide the sun disc is, in degrees (0.5 to 8): bigger than the real sun's half degree, as the game draws its moon
+    // about 3 degrees across. Its own, apart from Sun & Moon Size, which sets how soft shadow edges are.
+    float sun_disc_size = 3.f;
     // The living sky, a trial: the game's sky drawn livelier, steered by its own colours this hour and weather, in every
     // zone with a sky (special skies too): the dome's colours lifted (`sky_colour`, 1 the trial's own amount), the low
     // sun's glow along the horizon and on the clouds' sun side and twilight's pink band opposite it (`sky_glow`; none
@@ -584,6 +587,7 @@ inline constexpr LookSetting kLookSettings[] = {
     look_switch("lamps_flames", "lamps flames", "native.rt_lamps_flames", &LookOptions::lamps_flames),
     look_switch("water", "water", "native.rt_water", &LookOptions::water),
     look_switch("sun_disc", "sun disc", "native.sun_disc", &LookOptions::sun_disc),
+    look_number("sun_disc_size", "disc size", "native.sun_disc_size", &LookOptions::sun_disc_size, 0.5f, 8),
     look_switch("sky_living", "sky living", "native.sky_living", &LookOptions::sky_living),
     look_number("sky_colour", "sky colour", "native.sky_colour", &LookOptions::sky_colour, 0, 2),
     look_number("sky_glow", "sky glow", "native.sky_glow", &LookOptions::sky_glow, 0, 2),

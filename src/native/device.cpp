@@ -6288,7 +6288,7 @@ namespace xi12::native
 			}
 			if (look_used_.sun_disc && peak > 0.01f)
 			{
-				const float radius = look_used_.sun_size * 0.5f * 3.14159265f / 180.f;
+				const float radius = look_used_.sun_disc_size * 0.5f * 3.14159265f / 180.f;
 				for (int i = 0; i < 3; ++i) f.disc[i] = f.sun[i], f.disc_colour[i] = c[i] / peak;
 				f.disc[3] = 2.f * sinf(radius * 0.5f);
 				f.disc_colour[3] = (std::min)(1.f, 2.f * peak / 0.376f);
