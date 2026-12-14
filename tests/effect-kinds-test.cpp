@@ -18,8 +18,10 @@ int main() {
         { 15, EffectAbilities }, { 3, EffectSkills }, { 11, EffectMonsters }, { 13, EffectPets }, { 5, EffectItems } };
     for (const auto &a : actions) {
         CHECK(effect_group(a.action, spell, 3, false, false) == a.group);
-        CHECK(effect_group(a.action, spell, 3, true, true) == a.group);   // (an action's own group, glow or pet aside)
+        CHECK(effect_group(a.action, spell, 3, true, a.action != 11) == a.group);   // (an action's own group, glow or pet aside)
     }
+    // A jug pet's or automaton's move comes as a monster's: cast by a pet, it is a pet's.
+    CHECK(effect_group(11, spell, 3, false, true) == EffectPets);
     // Melee and ranged give none; neither does a kind the game has not used.
     for (const uint32_t action : { 1u, 2u, 7u, 12u, 16u }) CHECK(effect_group(action, spell, 3, false, true) == EffectNone);
     // A synthesis, every outcome: the crystal effect's top, with no action or the item's.

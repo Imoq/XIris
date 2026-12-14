@@ -477,10 +477,11 @@ std::vector<Row> lamps(const C &c) {
         slider("spell_light", "Spells", 0, 300, PCT, 100, "Spells, with the circle under the caster.").off(fx_off),
         slider("ability_light", "Job Abilities", 0, 300, PCT, 100, "Job abilities, Dancer's and Rune Fencer's included.")
             .off(fx_off),
-        slider("skill_light", "Weapon Skills", 0, 300, PCT, 100, "Weapon skills.").off(fx_off),
+        slider("skill_light", "Weapon Skills", 0, 300, PCT, 100, "Weapon skills, and the few job abilities the game "
+            "sends as weapon skills (Jump, Steal, Shield Bash and others).").off(fx_off),
         slider("monster_light", "Monster Moves", 0, 300, PCT, 100, "Monsters' own moves.").off(fx_off),
-        slider("pet_light", "Pets, Summons & Trusts", 0, 300, PCT, 100, "Pets' and avatars' moves, and pets, avatars and "
-            "trusts arriving.").off(fx_off),
+        slider("pet_light", "Pets, Summons & Trusts", 0, 300, PCT, 100, "Pets' and avatars' moves (jug pets' and "
+            "automatons' too), and pets, avatars and trusts arriving.").off(fx_off),
         slider("item_light", "Items", 0, 300, PCT, 100, "Items used that show an effect.").off(fx_off),
         slider("craft_light", "Crafting", 0, 300, PCT, 100, "A synthesis, whatever comes of it: a success, a high quality "
             "item or a break.").off(fx_off),

@@ -358,7 +358,7 @@ EffectLightNow effect_light_enter(uintptr_t element) {
         const bool glow=!s.status && s.links>2 && s.chain[2]==effect_tag("aura");   // (lop0 < aura < the weapon's file)
         // (whose: a doll's owner; the dolls themselves stay the actors whose bodies may let the light through)
         const uintptr_t caster=effect_actor_owner(s.actors[0]),target=effect_actor_owner(s.actors[1]);
-        group=effect_group(s.action,s.chain,s.links,glow,!s.action && (pet(caster) || pet(target)));
+        group=effect_group(s.action,s.chain,s.links,glow,s.action==11 ? pet(caster) : !s.action && (pet(caster) || pet(target)));
         who=effect_who_of(caster);
         if(group==EffectGlows || group==EffectEmotes) effect_light_source_=s.script;   // (each character's its own light)
         if(group && s.file) {
