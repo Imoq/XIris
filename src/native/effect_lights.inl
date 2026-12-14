@@ -40,7 +40,7 @@
 // keeps its light.
 // (ended: CMoTask, a finished script's pieces' owner: by its name once one is seen, effect_class_named; the client's name
 // for it is not unique enough for effect_class_table)
-struct EffectLightTables { uintptr_t clone=0, task=0, ground=0, ended=0; };
+struct EffectLightTables { uintptr_t clone=0, task=0, ground=0, ended=0, doll=0; };
 static inline EffectLightTables effect_light_tables{};
 // A class's table in the client, by its name: the name, the one descriptor that points to it, that descriptor's accessor
 // (mov eax, descriptor; ret), and the one table whose first entry is that accessor. 0: a step is missing or not unique.
@@ -89,7 +89,11 @@ static void discover_effect_lights(const ClientText &t) {
     else {
         log("native: effect light unavailable: %s",effect_light_tables.clone && effect_light_tables.task ? "the game's ground painter was not found" : "the game's effect classes were not found by name");
         effect_light_tables={};
+        return;
     }
+    effect_light_tables.doll=effect_class_table(t,"CXiDollActor");
+    if(effect_light_tables.doll) log("native: effect light: the game's doll actors found (table +0x%x): parts of actions cast through one are their owner's",unsigned(effect_light_tables.doll-t.start));
+    else log("native: effect light: the game's doll actors were not found; parts of actions cast through one light whoever's they are");
 }
 // What is read of an effect element (effect objects can end while their pieces fade: every read is guarded): the names
 // from its generator copy up to the top resource of its data file (`chain`, the top last; a resource's parent: a handle at
@@ -147,6 +151,11 @@ static bool effect_class_named(uintptr_t table,const char *name) {
     } __except(EXCEPTION_EXECUTE_HANDLER) {}
     return false;
 }
+// A doll's owner (effect_kinds.hpp's effect_doll_owner), its reads guarded.
+static uintptr_t effect_read_word(uintptr_t at) {
+    __try { return *reinterpret_cast<const uintptr_t *>(at); } __except(EXCEPTION_EXECUTE_HANDLER) { return 0; }
+}
+static uintptr_t effect_actor_owner(uintptr_t actor) { return effect_doll_owner(actor,effect_light_tables.doll,effect_read_word); }
 // An actor's entity index (actor +0x70 -> entity +0x74), UINT32_MAX: none or unreadable.
 static uint32_t effect_actor_index(uintptr_t actor) {
     if(!actor) return UINT32_MAX;
@@ -347,8 +356,10 @@ EffectLightNow effect_light_enter(uintptr_t element) {
         const auto &r=GameTime::entity_ranges();
         const auto pet=[&](uintptr_t actor) { const uint32_t i=effect_actor_index(actor); return r.players_end && i!=UINT32_MAX && i>=r.players_end; };
         const bool glow=!s.status && s.links>2 && s.chain[2]==effect_tag("aura");   // (lop0 < aura < the weapon's file)
-        group=effect_group(s.action,s.chain,s.links,glow,!s.action && (pet(s.actors[0]) || pet(s.actors[1])));
-        who=effect_who_of(s.actors[0]);
+        // (whose: a doll's owner; the dolls themselves stay the actors whose bodies may let the light through)
+        const uintptr_t caster=effect_actor_owner(s.actors[0]),target=effect_actor_owner(s.actors[1]);
+        group=effect_group(s.action,s.chain,s.links,glow,!s.action && (pet(caster) || pet(target)));
+        who=effect_who_of(caster);
         if(group==EffectGlows || group==EffectEmotes) effect_light_source_=s.script;   // (each character's its own light)
         if(group && s.file) {
             if(effect_leftovers_.size()>=512)   // (the long gone, now and then)
