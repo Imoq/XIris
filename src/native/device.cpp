@@ -6264,7 +6264,7 @@ namespace xi12::native
 					const float peak = (std::max)(c[0], (std::max)(c[1], c[2]));
 					if (peak > 0.01f)
 					{
-						const float radius = look_used_.sun_size * 0.5f * 3.14159265f / 180.f;
+						const float radius = look_used_.sun_disc_size * 0.5f * 3.14159265f / 180.f;
 						for (int i = 0; i < 3; ++i) sun_disc_.way[i] = toward[i] / n, sun_disc_.colour[i] = c[i] / peak;
 						sun_disc_.way[3] = 2.f * sinf(radius * 0.5f);
 						// (the noon glow, 0x60, a whole sun; half that still a whole disc, dimmer only as a weather fades it)

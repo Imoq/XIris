@@ -854,7 +854,11 @@ int main() {
         {
             LookOptions d = s;
             CHECK(look_apply_command(d, "sun disc on") && d.sun_disc == 1 && look_values(d).find("\nsun_disc=1\n") != npos &&
-                  look_describe(d).find("a sun disc in the sky (a trial)") != npos && look_effective(d).sun_disc == 1);
+                  look_describe(d).find("a sun disc in the sky (a trial, 3.0 degrees wide)") != npos && look_effective(d).sun_disc == 1);
+            // Its own size, 3 degrees at first (as wide as the game's moon), apart from the shadow light's Sun & Moon Size.
+            CHECK(LookOptions{}.sun_disc_size == 3.f && look_values(d).find("\nsun_disc=1\nsun_disc_size=3.000\n") != npos &&
+                  look_apply_command(d, "disc size 5") && d.sun_disc_size == 5.f && d.sun_size == s.sun_size &&
+                  !look_apply_command(d, "disc size 20") && d.sun_disc_size == 5.f);
             CHECK(look_apply_command(d, "sun off") && look_effective(d).sun_disc == 1);
             LookOptions off = d; off.look = 0;
             CHECK(look_effective(off).sun_disc == 1);
