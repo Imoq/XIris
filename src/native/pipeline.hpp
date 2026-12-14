@@ -62,13 +62,11 @@ namespace xi12::native
 		float fog_color[4];
 		float alpha_ref[4];   // x = ref / 255
 		// The sky's own part (FFVS_SKY; only that variant's text reads it, so the other shaders' text and cache places
-		// stay). Ways are in the draw's own axes (its vertices' as they come). sun_disc: toward the sun, w the disc's
-		// radius as a chord; sun_disc_colour: its colour (the brightest channel 1), a its share over the dome (0 none).
+		// stay). Ways are in the draw's own axes (its vertices' as they come).
 		// sky_sun: toward the sun, w the low sun's weight (dawn and dusk); sky_glow: the glow's colour, w its strength;
 		// sky_up: up, w twilight's weight (the sun just below the horizon); sky_night: the night's tint, w night's
 		// weight; sky_moon: the moon glow's colour, w its strength (toward the moon: -sky_sun); sky_kind: x 1 for clouds
 		// (0 the dome), y the colour lift (vibrance).
-		float sun_disc[4], sun_disc_colour[4];
 		float sky_sun[4], sky_glow[4], sky_up[4], sky_night[4], sky_moon[4], sky_kind[4];
 	};
 
@@ -112,7 +110,7 @@ namespace xi12::native
 		// it) added per pixel, not per vertex (ff_vs_source, emit_sun_term_ps)
 		FFVS_SUN_PIXEL = 1u << 29,
 		// The game's sky dome (a strip of a position and a colour round the eye) or its clouds, coloured per pixel by the
-		// living sky and the sun disc (look_settings' sky_living and sun_disc; PSCommon's sky part): the vertex shader hands
+		// living sky (look_settings' sky_living; PSCommon's sky part): the vertex shader hands
 		// the position on as the way it looks, in the draw's own axes.
 		FFVS_SKY = 1u << 30,
 		// material sources, 2 bits each: 0 material, 1 vertex diffuse, 2 vertex specular

@@ -848,22 +848,6 @@ int main() {
             CHECK(LookOptions{}.draw_fog == 1 && LookOptions{}.draw_light == 1 && look_apply_command(d, "draw fog off") && !d.draw_fog &&
                   look_apply_command(d, "draw light off") && !d.draw_light && look_values(d).find("\ndraw_fog=0\n") != npos);
         }
-        // The sun disc, a trial: off at first and from XIris's start; its command, saved value and description; kept with
-        // the lighting off and with XIris's graphics off (it draws into the game's own sky).
-        CHECK(LookOptions{}.sun_disc == 0 && look_start().sun_disc == 0 && look_values(LookOptions{}).find("\nsun_disc=0\n") != npos);
-        {
-            LookOptions d = s;
-            CHECK(look_apply_command(d, "sun disc on") && d.sun_disc == 1 && look_values(d).find("\nsun_disc=1\n") != npos &&
-                  look_describe(d).find("a sun disc in the sky (a trial, 3.0 degrees wide)") != npos && look_effective(d).sun_disc == 1);
-            // Its own size, 3 degrees at first (as wide as the game's moon), apart from the shadow light's Sun & Moon Size.
-            CHECK(LookOptions{}.sun_disc_size == 3.f && look_values(d).find("\nsun_disc=1\nsun_disc_size=3.000\n") != npos &&
-                  look_apply_command(d, "disc size 5") && d.sun_disc_size == 5.f && d.sun_size == s.sun_size &&
-                  !look_apply_command(d, "disc size 20") && d.sun_disc_size == 5.f);
-            CHECK(look_apply_command(d, "sun off") && look_effective(d).sun_disc == 1);
-            LookOptions off = d; off.look = 0;
-            CHECK(look_effective(off).sun_disc == 1);
-            CHECK(look_apply_command(d, "sun disc off") && d.sun_disc == 0 && !look_apply_command(d, "sun disc 50"));
-        }
         // The living sky, a trial: off at first, its dials at the trial's own amount; its commands, saved values and
         // description; kept with XIris's graphics off (the sky part draws into the game's own sky).
         CHECK(LookOptions{}.sky_living == 0 && look_start().sky_living == 0 && LookOptions{}.sky_colour == 1.f &&

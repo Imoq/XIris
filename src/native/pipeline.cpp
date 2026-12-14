@@ -40,16 +40,14 @@ cbuffer VSCommon : register(b3) {
 )";
 	static const char *kPSCommon = "cbuffer PSCommon : register(b2) { float4 tfactor; float4 fogcolor; float4 aref; };\n";
 	// ... and the sky's (FFVS_SKY): PSCommon's sky part after the three.
-	static const char *kPSCommonSky = "cbuffer PSCommon : register(b2) { float4 tfactor; float4 fogcolor; float4 aref; float4 sun_disc; "
-	                                  "float4 sun_disc_colour; float4 sky_sun; float4 sky_glow; float4 sky_up; float4 sky_night; float4 sky_moon; "
+	static const char *kPSCommonSky = "cbuffer PSCommon : register(b2) { float4 tfactor; float4 fogcolor; float4 aref; "
+	                                  "float4 sky_sun; float4 sky_glow; float4 sky_up; float4 sky_night; float4 sky_moon; "
 	                                  "float4 sky_kind; };\n";
 	// The living sky over the game's own colour, steered by it (PSCommon's sky part; its weights are 0 when it is off):
 	// on the dome a colour lift that lifts the palest most and leaves the horizon (where the land's fog meets it) as the
 	// game drew it, twilight's pink band opposite the sun, and the low sun's glow, a wide fan along the horizon (the game's
 	// own glow is the bright core round the sun), screened over the sky so it never burns out; on the clouds, gold on the low sun's side. At night the sky
-	// and clouds take the moon's cool light and a soft glow round the moon. Then the sun disc on the dome: the angle
-	// from the sun's middle as a chord (the way and the radius alike), its edge smoothed over a pixel, darker toward its
-	// rim (as the real sun's: 60 % at the very edge).
+	// and clouds take the moon's cool light and a soft glow round the moon.
 	static void emit_sky(std::ostringstream &s)
 	{
 		s << " { float3 sk_w = normalize(i.t[7].xyz); float sk_e = dot(sk_w, sky_up.xyz); float sk_d = dot(sk_w, sky_sun.xyz);\n"
@@ -70,11 +68,7 @@ cbuffer VSCommon : register(b3) {
 		     // (the moon's glow a quarter as strong within about 6 degrees of it, eased up to whole by 12: the game adds its moon
 		     // over the dome, and light behind it washed its picture out into a white ball)
 		     "   float sk_m = saturate(-sk_d); float sk_mg = 0.4 * pow(sk_m, 6) * (0.25 + 0.75 * smoothstep(0, 0.02, 1 - sk_m)) * sky_moon.w;\n"
-		     "   cur.rgb = 1 - (1 - saturate(cur.rgb)) * (1 - saturate(sky_moon.rgb * sk_mg)); }\n"
-		     " { float3 sd_way = normalize(i.t[7].xyz); float sd_q = length(sd_way - sun_disc.xyz);\n"
-		     "   float sd_in = saturate((sun_disc.w - sd_q) / max(fwidth(sd_q), 1e-6) + 0.5);\n"
-		     "   float sd_mu = sqrt(saturate(1 - sd_q * sd_q / (sun_disc.w * sun_disc.w)));\n"
-		     "   cur.rgb = lerp(cur.rgb, sun_disc_colour.rgb * (0.6 + 0.4 * sd_mu), sd_in * sun_disc_colour.a); }\n";
+		     "   cur.rgb = 1 - (1 - saturate(cur.rgb)) * (1 - saturate(sky_moon.rgb * sk_mg)); }\n";
 	}
 
 	// `lamps` (with the sun's term; stage_misc[0] bit 7): lamps and torches as our own lights on a character: what a

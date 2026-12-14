@@ -436,11 +436,6 @@ int main() {
         }
         CHECK(has("experimental", v, "water") && !has("surfaces", v, "water") && command("water", "1") == "water on" &&
               command("water", "0") == "water off" && remembered("water"));
-        // The sun disc, a trial: on the Experimental tab, any card (it draws into the game's own sky), remembered.
-        CHECK(has("experimental", v, "sun_disc") && command("sun_disc", "1") == "sun disc on" &&
-              command("sun_disc", "0") == "sun disc off" && remembered("sun_disc") && find(rows("experimental", v), "sun_disc").any_card);
-        CHECK(command("sun_disc_size", "4") == "disc size 4.000" && remembered("sun_disc_size") &&
-              find(rows("experimental", v), "sun_disc_size").indent == 1 && find(rows("experimental", v), "sun_disc_size").any_card);
         // The living sky, a trial: beside it, any card, remembered; its three dials greyed until it is on, and not by
         // XIris's graphics off (the sky is the game's own draws).
         CHECK(has("experimental", v, "sky_living") && command("sky_living", "1") == "sky living on" && remembered("sky_living") &&
