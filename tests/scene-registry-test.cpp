@@ -1923,6 +1923,13 @@ int main(int argc,char **argv) {
                     ZoneLightSets refused{}; CHECK(discover_zone_light_sets(t,clock,refused)!=nullptr); *b=saved;
                 }
             }
+            // The sun's way: the arc routine's writes of its x, z and y on the zone object, one offset; a changed write refused.
+            uint32_t sun_way=0; reason=discover_sun_way(t,clock,sun_way); if(reason) printf("sun way: %s\n",reason);
+            CHECK(!reason && sun_way==0xa4);
+            for (const uintptr_t site : { clock.update+0x2b3+2, clock.update+0x2d4+2 }) {
+                auto *b=reinterpret_cast<uint8_t *>(site); const auto saved=*b; *b^=4;
+                uint32_t refused=1; CHECK(discover_sun_way(t,clock,refused)!=nullptr && !refused); *b=saved;
+            }
             CelestialClockHooks moved=clock; moved.update+=4; ZoneLightSets no_sets{};
             CHECK(discover_zone_light_sets(t,moved,no_sets)!=nullptr);
             CHECK(discover_zone_light_sets(ambiguous,clock,no_sets)!=nullptr);
