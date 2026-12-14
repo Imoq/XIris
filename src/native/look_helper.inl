@@ -281,6 +281,38 @@ float sun_fade_=1.f,sun_ray_[3]{},sun_ray_view_[3]{};
 // (1: as the game has them), and the arc's last clock (3600 ticks a game minute; -1 before the first).
 float night_ambient_=1.f,night_moon_=1.f; int night_clock_=-1;
 float sun_tint_[3]{1.f,1.f,1.f};   // the living sky's colour on our sun's or moon's light (look_sun_frame), with night_moon_
+float sky_tint_[3]{1.f,1.f,1.f};   // ... and on the sky's own light, the ambient (look_sky_tint), with night_ambient_: 1
+float sky_tint_kept_[3]{1.f,1.f,1.f};   // unless our own light ran this frame; the zone's last, through a frame without the dome
+uint64_t sky_tint_epoch_=UINT64_MAX;
+// The game's sky this frame as a level floor takes it (look_sky_level); false without a dome this frame.
+bool sky_level_colour(float out[3]) const {
+    if (sky_rings_frame_!=r_.frame || sky_ring_count_<2) return false;
+    SkyRing rings[16];
+    std::copy(sky_rings_,sky_rings_+sky_ring_count_,rings);
+    std::sort(rings,rings+sky_ring_count_,[](const SkyRing &a,const SkyRing &b) { return a.height<b.height; });
+    float heights[16]; uint32_t colours[16];
+    for (unsigned i=0;i<sky_ring_count_;++i) heights[i]=rings[i].height,colours[i]=rings[i].colour;
+    look_sky_level(heights,colours,sky_ring_count_,out);
+    return true;
+}
+// The living sky (Sky Tint): the sky's own light (the ambient: shade, the open sky's light, bounce light's sky) Sky
+// Tint's share of the way toward the colour of the game's sky (sky_level_colour), its brightness kept: each colour's
+// factor on the ambient colours, with the zone's own ambient as the yardstick (look_sky_tint_factors). With our own
+// light, outdoors (none of a cave's light); kept through a frame without the dome, 1 again in another zone or with it
+// off. In Abyssea its ambient is blue-purple under a red-brown sky; elsewhere the game's ambient already leans toward its
+// sky, so it moves little.
+void look_sky_tint(const ZoneLight &light,uint64_t epoch,bool own) {
+    const float k=look_used_.sky_living && own ? look_used_.sky_tint*(1.f-cave_share_) : 0.f;
+    if (k<=0.f || sky_tint_epoch_!=epoch) {
+        sky_tint_epoch_=epoch; sky_tint_kept_[0]=sky_tint_kept_[1]=sky_tint_kept_[2]=1.f;
+        if (k<=0.f) return;
+    }
+    if (float sky[3]; sky_level_colour(sky)) {
+        const float game[3]{float((light.ambient>>16)&255)/255.f,float((light.ambient>>8)&255)/255.f,float(light.ambient&255)/255.f};
+        look_sky_tint_factors(sky,game,k,sky_tint_kept_);
+    }
+    memcpy(sky_tint_,sky_tint_kept_,sizeof sky_tint_);
+}
 bool sun_ray_shaped_=false;
 uint32_t sun_shape_serial_=0;    // counts every change of the three, for the constants built from them
 // The game's light along its path last frame (degrees: 0 and 180 at the horizons, 90 overhead; below 0: none), the frame
@@ -677,7 +709,7 @@ void look_bounce_frame(const SceneRegistry &scene,const ZoneLight &light,bool ow
     bounce_sun_[0]=light.light.Diffuse.r*sun_fade_; bounce_sun_[1]=light.light.Diffuse.g*sun_fade_; bounce_sun_[2]=light.light.Diffuse.b*sun_fade_;
     bounce_sky_[0]=float((light.ambient>>16)&255)/255; bounce_sky_[1]=float((light.ambient>>8)&255)/255; bounce_sky_[2]=float(light.ambient&255)/255;
     // Minimum brightness: that share of the zone's own ambient colour, in caves too (before the balance and the dial).
-    for (unsigned i=0;i<3;++i) bounce_sun_[i]*=night_moon_*sun_tint_[i], bounce_sky_[i]*=night_ambient_;   // darker nights (the floor too)
+    for (unsigned i=0;i<3;++i) bounce_sun_[i]*=night_moon_*sun_tint_[i], bounce_sky_[i]*=night_ambient_*sky_tint_[i];   // darker nights, the sky's tint (the floor too)
     for (unsigned i=0;i<3;++i) bounce_least_[i]=bounce_sky_[i]*look_used_.min_light;
     if (look_used_.sun_darkness) look_move_light(bounce_sky_,bounce_sun_,look_used_.sun_darkness);
     for (float &c:bounce_sky_) c*=look_used_.bounce_sky;
@@ -3414,6 +3446,7 @@ bool look_sun_frame(const SceneRegistry &scene,const DirectX::XMFLOAT3 &eye,cons
 bool look_sun_frame(const SceneRegistry &scene,const DirectX::XMFLOAT3 &eye,const ZoneLight &light,UINT width,UINT height,
                     LookSunTargets &into,D3D12_CPU_DESCRIPTOR_HANDLE (&targets)[4]) {
     LookLink &link=r_.look_link;
+    sky_tint_[0]=sky_tint_[1]=sky_tint_[2]=1.f;   // (until look_sky_tint: none without our own light this frame)
     if (!look_used_.look || !look_used_.sun) {   // off: kept for an instant toggle, let go in another zone
         if (sun_assets_ && scene.epoch!=sun_epoch_) {
             sun_assets_.reset();
@@ -3571,9 +3604,11 @@ bool look_sun_frame(const SceneRegistry &scene,const DirectX::XMFLOAT3 &eye,cons
     {   // the living sky (Sunlight Color): our sun's light coloured as through the air, gold to orange the lower it is (the
         // air it crosses beyond the zenith's: Kasten and Young's air mass, Rayleigh's reddening, its brightness half kept),
         // less so under a dull sky; the moon's cool. On the game's arc only (its light the sun's or the moon's).
+        // A zone whose sky and light are the same all day (one light record: Abyssea) keeps the game's colour.
         float toward[3];
         sun_tint_[0]=sun_tint_[1]=sun_tint_[2]=1.f;
-        const float k=look_used_.sky_living && own_state==SunOwnOn ? look_used_.sky_sunlight*(1.f-cave_share_) : 0.f;
+        const bool steady_sky=light_day_ok_ && light_day_.records<=1;
+        const float k=look_used_.sky_living && own_state==SunOwnOn && !steady_sky ? look_used_.sky_sunlight*(1.f-cave_share_) : 0.f;
         if (k>0.f && environment_.sun_toward(toward)) {
             const float length=sqrtf(d.x*d.x+d.y*d.y+d.z*d.z);
             const bool sun=d.x*toward[0]+d.y*toward[1]+d.z*toward[2]<0.f;   // (its light travels away from the sun)
@@ -3591,6 +3626,7 @@ bool look_sun_frame(const SceneRegistry &scene,const DirectX::XMFLOAT3 &eye,cons
             }
         }
     }
+    look_sky_tint(light,scene.epoch,own_state==SunOwnOn);
     sun_celestial_=sunlike;
     // Without GI, a cave's light is kept as the game draws it from halfway through a blend toward it, and through all of a
     // blend back to the sun (which comes up at its end); with GI, the meters' fill takes it over smoothly.

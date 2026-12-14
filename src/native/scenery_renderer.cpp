@@ -1180,8 +1180,9 @@ bool SceneryRenderer::render(const SceneRegistry &scene,const SceneryTarget &tar
         if(sun_ && light) {   // the ray-traced sun: which light this piece receives, split from the rest (the helper traces it)
             const auto zone=[&](const D3DLIGHT8 &l){return l.Direction.x==light->light.Direction.x && l.Direction.y==light->light.Direction.y && l.Direction.z==light->light.Direction.z;};
             c.shadow_flags={0, (!s.blend || !rigid) && (!s.bump || !o.area || sun_areas_) ? 1.f : 0.f, sun_areas_ || zone(environment.directional[0])?1.f:0.f,environment.light_count>1 && zone(environment.directional[1])?1.f:0.f};
-            if(night_ambient_<1.f || night_moon_<1.f || sun_tint_[0]!=1.f || sun_tint_[1]!=1.f || sun_tint_[2]!=1.f) {   // darker nights and the living sky's colour: the ambient and the zone's sun or moon, not lamps
-                c.ambient.x*=night_ambient_; c.ambient.y*=night_ambient_; c.ambient.z*=night_ambient_;
+            if(night_ambient_<1.f || night_moon_<1.f || sun_tint_[0]!=1.f || sun_tint_[1]!=1.f || sun_tint_[2]!=1.f ||
+               sky_tint_[0]!=1.f || sky_tint_[1]!=1.f || sky_tint_[2]!=1.f) {   // darker nights and the living sky's colours: the ambient and the zone's sun or moon, not lamps
+                c.ambient.x*=night_ambient_*sky_tint_[0]; c.ambient.y*=night_ambient_*sky_tint_[1]; c.ambient.z*=night_ambient_*sky_tint_[2];
                 if(c.shadow_flags.z>.5f) { c.diffuse.x*=night_moon_*sun_tint_[0]; c.diffuse.y*=night_moon_*sun_tint_[1]; c.diffuse.z*=night_moon_*sun_tint_[2]; }
                 if(c.shadow_flags.w>.5f) { c.diffuse2.x*=night_moon_*sun_tint_[0]; c.diffuse2.y*=night_moon_*sun_tint_[1]; c.diffuse2.z*=night_moon_*sun_tint_[2]; }
             }

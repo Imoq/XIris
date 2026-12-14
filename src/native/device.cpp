@@ -2705,7 +2705,7 @@ namespace xi12::native
 			D3D12_CPU_DESCRIPTOR_HANDLE sun_targets[4]{};
 			if(draw_flat && !look_in_eyes() && look_sun_frame(s.registry,eye,light,color,sun_targets))
 			{
-				s.color.rock_soft(look_used_.rock_soft); s.color.night(night_ambient_,night_moon_,sun_tint_);
+				s.color.rock_soft(look_used_.rock_soft); s.color.night(night_ambient_,night_moon_,sun_tint_,sky_tint_);
 				s.color.material_maps(look_used_.material_maps,material_pack_dir(),look_used_.material_check!=0,
 				    (look_traced_wanted() || look_rt_mirrors()) && look_used_.traced_surfaces && look_used_.traced_shine>0);
 				s.color.sun_targets(sun_targets,true,look_used_.view==ViewSunOnly,look_used_.sun_rock==RockFlat,look_used_.sun_darkness,
@@ -5816,13 +5816,14 @@ namespace xi12::native
 				c.misc[3] = 1;   // (the last light: gone where no sky is seen, pipeline.cpp)
 				shade_into(o);
 			}
-			if (night_ambient_ < 1.f || night_moon_ < 1.f || sun_tint_[0] != 1.f || sun_tint_[1] != 1.f || sun_tint_[2] != 1.f)   // darker nights and the living sky's colour: the ambient and directional (sun, moon) light, not lamps
+			if (night_ambient_ < 1.f || night_moon_ < 1.f || sun_tint_[0] != 1.f || sun_tint_[1] != 1.f || sun_tint_[2] != 1.f ||
+				sky_tint_[0] != 1.f || sky_tint_[1] != 1.f || sky_tint_[2] != 1.f)   // darker nights and the living sky's colours: the ambient and directional (sun, moon) light, not lamps
 			{
-				for (int ch = 0; ch < 3; ++ch) c.global_ambient[ch] *= night_ambient_;
+				for (int ch = 0; ch < 3; ++ch) c.global_ambient[ch] *= night_ambient_ * sky_tint_[ch];
 				for (int k = 0; k < count; ++k)
 				{
 					FFLight &o = c.lights[k];
-					for (int ch = 0; ch < 3; ++ch) o.ambient[ch] *= night_ambient_;
+					for (int ch = 0; ch < 3; ++ch) o.ambient[ch] *= night_ambient_ * sky_tint_[ch];
 					if (o.direction[3] == float(D3DLIGHT_DIRECTIONAL))
 						for (int ch = 0; ch < 3; ++ch) { o.diffuse[ch] *= night_moon_ * sun_tint_[ch]; o.specular[ch] *= night_moon_ * sun_tint_[ch]; }
 				}
@@ -6326,20 +6327,33 @@ namespace xi12::native
 				if (peak > 0.01f) for (int i = 0; i < 3; ++i) sky_clear_hue_[i] = c[i] / peak;
 			}
 			auto clamp01 = [](float v) { return v < 0.f ? 0.f : v > 1.f ? 1.f : v; };
+			// As much of the hour's own colour as the zone's sky has: none where its sky and light are the same all day (one
+			// light record: Abyssea's red-brown); the low sun's glow and twilight's band as warm as the game's own horizon is
+			// (its lowest ring, last frame's: this frame's are read as the dome draws, after this; look_sky_dawn).
+			ZoneLightDay day;
+			const float hours = environment_.zone_day(day) && day.records <= 1 ? 0.f : 1.f;
+			float dawn = hours;
+			if (sky_rings_frame_ != UINT64_MAX && r_.frame - sky_rings_frame_ <= 2 && sky_ring_count_ >= 2)
+			{
+				unsigned low = 0;
+				for (unsigned i = 1; i < sky_ring_count_; ++i)
+					if (sky_rings_[i].height < sky_rings_[low].height) low = i;
+				dawn *= look_sky_dawn(sky_rings_[low].colour);
+			}
 			// The low sun (dawn and dusk): from 7 degrees below the horizon to about 27 above, whole from the horizon to 10.
 			f.low = clamp01((height + 0.12f) / 0.12f) * clamp01((0.45f - height) / 0.28f);
 			// The glow's colour: the game's own, turned warmer and redder the lower the sun.
 			const float warm = 0.7f * clamp01(1.f - (height + 0.05f) / 0.3f), deep[3] = { 1.f, 0.42f, 0.12f };
 			for (int i = 0; i < 3; ++i) f.glow[i] = sky_clear_hue_[i] + (deep[i] - sky_clear_hue_[i]) * warm;
-			f.glow[3] = 0.9f * look_used_.sky_glow * sky_clear_ * living;
+			f.glow[3] = 0.9f * look_used_.sky_glow * sky_clear_ * living * dawn;
 			// Twilight's pink band: the sun from 11 degrees below the horizon to 2 above, whole round 3 below.
-			f.twilight = clamp01((height + 0.2f) / 0.1f) * clamp01((0.04f - height) / 0.08f) * 0.7f * look_used_.sky_glow * sky_clear_ * living;
+			f.twilight = clamp01((height + 0.2f) / 0.1f) * clamp01((0.04f - height) / 0.08f) * 0.7f * look_used_.sky_glow * sky_clear_ * living * dawn;
 			// The night: the moon's cool light, from 2 degrees below the horizon, whole from 11; a glow round the moon (the
 			// game's own is too faint to read: a cool white, less under a dull sky).
 			const float cool[3] = { 0.7f, 0.95f, 1.6f }, white[3] = { 0.75f, 0.85f, 1.f };
 			const float night = clamp01((-height - 0.04f) / 0.16f);
 			for (int i = 0; i < 3; ++i) f.night[i] = cool[i], f.moon[i] = white[i];
-			f.night[3] = night * 0.5f * look_used_.sky_colour * living;
+			f.night[3] = night * 0.5f * look_used_.sky_colour * living * hours;
 			// The glow as bright as the game draws its moon: its brightest channel and its alpha, 0x80 each whole (none when
 			// the game drew no moon card lately).
 			float moon_seen = 0.f;

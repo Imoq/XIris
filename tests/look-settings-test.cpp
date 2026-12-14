@@ -851,14 +851,15 @@ int main() {
         // The living sky, a trial: off at first, its dials at the trial's own amount; its commands, saved values and
         // description; kept with XIris's graphics off (the sky part draws into the game's own sky).
         CHECK(LookOptions{}.sky_living == 0 && look_start().sky_living == 0 && LookOptions{}.sky_colour == 1.f &&
-              LookOptions{}.sky_glow == 1.f && LookOptions{}.sky_sunlight == 1.f && look_values(LookOptions{}).find("\nsky_living=0\n") != npos);
+              LookOptions{}.sky_glow == 1.f && LookOptions{}.sky_sunlight == 1.f && LookOptions{}.sky_tint == 0.25f && look_values(LookOptions{}).find("\nsky_living=0\n") != npos);
         {
             LookOptions d = s;
             CHECK(look_apply_command(d, "sky living on") && d.sky_living == 1 && look_apply_command(d, "sky colour 1.5") &&
                   d.sky_colour == 1.5f && look_apply_command(d, "sky glow 0") && d.sky_glow == 0.f &&
-                  look_apply_command(d, "sky sunlight 2") && d.sky_sunlight == 2.f && !look_apply_command(d, "sky sunlight 3"));
+                  look_apply_command(d, "sky sunlight 2") && d.sky_sunlight == 2.f && !look_apply_command(d, "sky sunlight 3") &&
+                  look_apply_command(d, "sky tint 0.5") && d.sky_tint == 0.5f && !look_apply_command(d, "sky tint 2"));
             CHECK(look_values(d).find("\nsky_living=1\n") != npos && look_values(d).find("\nsky_colour=1.500\n") != npos &&
-                  look_describe(d).find("the living sky (a trial: colour 150 %, glow 0 %, sunlight 200 %)") != npos);
+                  look_describe(d).find("the living sky (a trial: colour 150 %, glow 0 %, sunlight 200 %, tint 50 %)") != npos);
             LookOptions off = d; off.look = 0;
             CHECK(look_effective(off).sky_living == 1 && look_effective(off).sky_colour == 1.5f);
             CHECK(look_apply_command(d, "sky living off") && d.sky_living == 0);
@@ -1486,6 +1487,36 @@ int main() {
         CHECK(look_night_share(12 * 60) == 0.f && look_night_share(7 * 60) == 0.f && look_night_share(17 * 60) == 0.f);
         CHECK(look_night_share(20 * 60) == 1.f && look_night_share(0) == 1.f && look_night_share(3 * 60 + 59) == 1.f);
         CHECK(look_night_share(18 * 60 + 30) == 0.5f && look_night_share(5 * 60 + 30) == 0.5f);
+        {   // The living sky against the game's own sky (the game's sky data, December 14, 2026).
+            // A level floor under one colour takes that colour; a dark zenith pulls the mean below the horizon's.
+            const float heights[3]{0.f, 0.5f, 1.f};
+            const uint32_t grey[3]{0x808080, 0x808080, 0x808080}, abyssea[3]{0x50201f, 0x241215, 0x09070a};
+            float level[3];
+            look_sky_level(heights, grey, 3, level);
+            CHECK(std::fabs(level[0] - 128.f / 255.f) < 0.005f && std::fabs(level[2] - 128.f / 255.f) < 0.005f);
+            look_sky_level(heights, abyssea, 3, level);
+            CHECK(level[0] > level[2] && level[0] < 0x50 / 255.f && level[0] > 0x09 / 255.f);
+            // Sky Tint: none at 0; its brightness kept; Abyssea's blue-purple ambient pulled toward its red-brown sky;
+            // a sky of the ambient's own colour changes nothing.
+            const float ambient[3]{0.290f, 0.259f, 0.451f};
+            float f[3];
+            look_sky_tint_factors(level, ambient, 0.f, f);
+            CHECK(f[0] == 1.f && f[1] == 1.f && f[2] == 1.f);
+            look_sky_tint_factors(level, ambient, 0.25f, f);
+            const auto luminance = [](float r, float g, float b) { return 0.2126f * r + 0.7152f * g + 0.0722f * b; };
+            CHECK(std::fabs(luminance(ambient[0] * f[0], ambient[1] * f[1], ambient[2] * f[2]) - luminance(ambient[0], ambient[1], ambient[2])) < 0.002f);
+            CHECK(f[0] > 1.f && f[2] < 1.f);
+            const float same[3]{0.580f, 0.518f, 0.902f};
+            look_sky_tint_factors(same, ambient, 1.f, f);
+            CHECK(std::fabs(f[0] - 1.f) < 0.01f && std::fabs(f[1] - 1.f) < 0.01f && std::fabs(f[2] - 1.f) < 0.01f);
+            const float black[3]{0.f, 0.f, 0.f};
+            look_sky_tint_factors(black, ambient, 1.f, f);
+            CHECK(f[0] == 1.f && f[1] == 1.f && f[2] == 1.f);
+            // Dawn and dusk: an ordinary zone's 06:00 and 18:00 horizon whole, 05:00 most; Dynamis's teal and black, and any
+            // noon, none.
+            CHECK(look_sky_dawn(0xb4af76) == 1.f && look_sky_dawn(0xe2a65c) == 1.f && look_sky_dawn(0x5c5b52) > 0.6f && look_sky_dawn(0x5c5b52) < 0.8f);
+            CHECK(look_sky_dawn(0x5c7578) == 0.f && look_sky_dawn(0x0e0e14) == 0.f && look_sky_dawn(0x9ab9da) == 0.f && look_sky_dawn(0) == 0.f);
+        }
         LookOptions off = w; off.look = 0;
         const LookOptions e = look_effective(off);
         CHECK(e.aniso == 0 && e.sharpen == 0.f);
