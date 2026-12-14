@@ -69,6 +69,9 @@ bool ZoneEnvironment::init(IDirect3DDevice8 &device, PublishLight publish, World
     else
         log("native: the game's cave marker found (the zone's light record and its weather blend, read each frame)%s",
             sets_.number ? "" : "; the zone's number not found: Al'Taieu is lit as a cave too");
+    // The sun's place in the sky, as the game sets it: read each frame, never patched.
+    if (const char *why = sets_reason_ ? "the cave marker was not found" : discover_sun_way(text, celestial_, sun_way_))
+        log("native: the sun's way unavailable (%s)", why);
     if (!sets_reason_ && !sets_.day)
         log("native: the zone's light through the day not found (its weather's records); closed-in places follow the hour");
     // The time-of-day reader, for a held hour (set_staged_time): found once, patched only when first wanted.
@@ -201,6 +204,17 @@ void ZoneEnvironment::shutdown() {
     const uint32_t original = uint32_t(hooks_.set_transform - hooks_.projection_call - 5);
     game::write_code(hooks_.projection_call + 1, &original, sizeof original);
     active_ = nullptr;
+}
+
+bool ZoneEnvironment::sun_toward(float toward[3]) const {
+    if (!sun_way_ || active_ != this) return false;
+    const auto k = zone_kind();
+    if (!k.known || k.fixed > 0.f) return false;   // (a fixed light's way is no sun)
+    const auto zone = *reinterpret_cast<const uintptr_t *>(sets_.zone);
+    const auto *way = reinterpret_cast<const float *>(zone + sun_way_);
+    for (int i = 0; i < 3; ++i) toward[i] = -way[i];
+    const float n = toward[0] * toward[0] + toward[1] * toward[1] + toward[2] * toward[2];
+    return n > 0.25f && n < 4.f;   // (not a unit way: nothing written yet)
 }
 
 void __fastcall ZoneEnvironment::celestial_hook(uintptr_t self, void *, int clock) {

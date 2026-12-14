@@ -468,6 +468,20 @@ const char *discover_zone_light_sets(ClientText text, const CelestialClockHooks 
     return nullptr;
 }
 
+const char *discover_sun_way(ClientText text, const CelestialClockHooks &arc, uint32_t &offset) {
+    offset = 0;
+    // The arc routine's own writes of the sun's way (the way its light travels, +y down): x through EDI (its address),
+    // z cleared, then y stored, all on the zone object it runs on (ESI).
+    if (!arc.update || !text.matches(arc.update + 0x2b3, "8D BE ?? ?? 00 00 C7 86 ?? ?? 00 00 00 00 00 00") ||
+        !text.matches(arc.update + 0x2d4, "D9 9E ?? ?? 00 00"))
+        return "the arc routine's sun way";
+    const uint32_t x = word(arc.update + 0x2b5);
+    if (x < 0x20 || x > 0x1C0 || word(arc.update + 0x2bb) != x + 8 || word(arc.update + 0x2d6) != x + 4)
+        return "the arc routine's sun way";
+    offset = x;
+    return nullptr;
+}
+
 ZoneLightKind zone_light_kind(uintptr_t object, uint32_t number) {
     ZoneLightKind k{};
     const auto at = [](uintptr_t p) { return uintptr_t(*reinterpret_cast<const uint32_t *>(p)); };

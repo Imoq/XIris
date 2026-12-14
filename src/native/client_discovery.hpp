@@ -131,6 +131,11 @@ ZoneLightKind zone_light_kind(uintptr_t object, uint32_t number = 0);
 struct ZoneLightDay { unsigned records = 0, nested = 0; float scenery[3]{}, actor[3]{}, scenery_now[3]{}, actor_now[3]{}; uint32_t raw_now = 0; };
 bool zone_light_day(uintptr_t object, ZoneLightDay &out);
 
+// The sun's way in the zone object (`arc.zone`'s pointer) at `offset`: three floats, the way the sun's light travels (+y
+// down: the sun is up while y >= 0), written by the arc routine each frame with its orbit's tilt; a fixed light's own
+// way in a zone with one (zone_light_kind). Checked against the routine's own writes of x, y and z.
+const char *discover_sun_way(ClientText text, const CelestialClockHooks &arc, uint32_t &offset);
+
 // The game's time-of-day reader, which the zone's light colours, fog, sky and weather look ask for the hour: the clock
 // the arc call pushes, or the zone's fixed time (the arc's field) while the camera's flag is set. `entry` begins with
 // the camera load (A1 and its address: 5 bytes, a whole instruction); ret 4, its one argument where the answer goes.
