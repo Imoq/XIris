@@ -170,6 +170,15 @@ struct LookOptions {
     // (none where the game draws no glow round the sun), darker at its rim. In every lighting, and with XIris's graphics
     // off too: it is the game's own sky, drawn through the same draws.
     uint32_t sun_disc = 0;
+    // The living sky, a trial: the game's sky drawn livelier, steered by its own colours this hour and weather, in every
+    // zone with a sky (special skies too): the dome's colours lifted (`sky_colour`, 1 the trial's own amount), the low
+    // sun's glow along the horizon and on the clouds' sun side and twilight's pink band opposite it (`sky_glow`; none
+    // where the game draws no glow round the sun: clouds, rain), the moon's cool light on the night sky and a glow round
+    // the moon. With our own sun and moon light, their light coloured as through the air (`sky_sunlight`): gold to
+    // orange as the sun lowers, cool under the moon. In every lighting, and with XIris's graphics off too (the sky part):
+    // it is the game's own sky, drawn through the same draws.
+    uint32_t sky_living = 0;
+    float sky_colour = 1.f, sky_glow = 1.f, sky_sunlight = 1.f;
     // Draw Distance (with our own scenery): how far, in units, the zone's land is drawn though the game's camera lists
     // leave it out (SceneRegistry::far_distance); the game's fog keeps its own range and fades the rest by then. 0: off,
     // the game's own. `draw_fog` 0 (Distant Fog off): the game's whole fog stretched out to it instead, as a raised game
@@ -575,6 +584,10 @@ inline constexpr LookSetting kLookSettings[] = {
     look_switch("lamps_flames", "lamps flames", "native.rt_lamps_flames", &LookOptions::lamps_flames),
     look_switch("water", "water", "native.rt_water", &LookOptions::water),
     look_switch("sun_disc", "sun disc", "native.sun_disc", &LookOptions::sun_disc),
+    look_switch("sky_living", "sky living", "native.sky_living", &LookOptions::sky_living),
+    look_number("sky_colour", "sky colour", "native.sky_colour", &LookOptions::sky_colour, 0, 2),
+    look_number("sky_glow", "sky glow", "native.sky_glow", &LookOptions::sky_glow, 0, 2),
+    look_number("sky_sunlight", "sky sunlight", "native.sky_sunlight", &LookOptions::sky_sunlight, 0, 2),
     look_number("draw_distance", "draw distance", "native.draw_distance", &LookOptions::draw_distance, 0, 2000, 0),
     look_switch("draw_fog", "draw fog", "native.draw_fog", &LookOptions::draw_fog),
     look_switch("draw_light", "draw light", "native.draw_light", &LookOptions::draw_light),

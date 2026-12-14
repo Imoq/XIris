@@ -61,10 +61,15 @@ namespace xi12::native
 		float tfactor[4];
 		float fog_color[4];
 		float alpha_ref[4];   // x = ref / 255
-		// The sun disc on the game's sky dome (FFVS_SKY_DISC; only that variant's text reads them, so the other shaders'
-		// text and cache places stay): xyz the way toward the sun (the dome's own axes), w its radius as a chord; the
-		// disc's colour and its share over the dome (a).
+		// The sky's own part (FFVS_SKY; only that variant's text reads it, so the other shaders' text and cache places
+		// stay). Ways are in the draw's own axes (its vertices' as they come). sun_disc: toward the sun, w the disc's
+		// radius as a chord; sun_disc_colour: its colour (the brightest channel 1), a its share over the dome (0 none).
+		// sky_sun: toward the sun, w the low sun's weight (dawn and dusk); sky_glow: the glow's colour, w its strength;
+		// sky_up: up, w twilight's weight (the sun just below the horizon); sky_night: the night's tint, w night's
+		// weight; sky_moon: the moon glow's colour, w its strength (toward the moon: -sky_sun); sky_kind: x 1 for clouds
+		// (0 the dome), y the colour lift (vibrance).
 		float sun_disc[4], sun_disc_colour[4];
+		float sky_sun[4], sky_glow[4], sky_up[4], sky_night[4], sky_moon[4], sky_kind[4];
 	};
 
 	struct DrawKey
@@ -106,9 +111,10 @@ namespace xi12::native
 		// with FFVS_SUN_TERM on a character: its directional lights (the sun, the moon, the game's lamps made directional for
 		// it) added per pixel, not per vertex (ff_vs_source, emit_sun_term_ps)
 		FFVS_SUN_PIXEL = 1u << 29,
-		// The game's sky dome (a strip of a position and a colour round the eye) with the sun disc drawn into it per pixel
-		// (look_settings' sun_disc; PSCommon's sun_disc): the vertex shader hands the position on as the way it looks.
-		FFVS_SKY_DISC = 1u << 30,
+		// The game's sky dome (a strip of a position and a colour round the eye) or its clouds, coloured per pixel by the
+		// living sky and the sun disc (look_settings' sky_living and sun_disc; PSCommon's sky part): the vertex shader hands
+		// the position on as the way it looks, in the draw's own axes.
+		FFVS_SKY = 1u << 30,
 		// material sources, 2 bits each: 0 material, 1 vertex diffuse, 2 vertex specular
 		FFVS_SRC_DIFFUSE_SHIFT = 10, FFVS_SRC_AMBIENT_SHIFT = 12, FFVS_SRC_SPECULAR_SHIFT = 14, FFVS_SRC_EMISSIVE_SHIFT = 16,
 		FFVS_STAGES_SHIFT = 18,   // number of texture coordinate outputs (0-4), 3 bits

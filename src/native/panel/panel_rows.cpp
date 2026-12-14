@@ -557,6 +557,17 @@ std::vector<Row> experimental(const C &c) {
         toggle("sun_disc", "Sun Disc (Trial)", "Not finished. A round sun in the sky, inside the game's own sun glow: white "
             "at midday, gold to orange low in the sky, faint or gone where the game's sky hides its sun (clouds, rain, "
             "caves). Its size is Sun & Moon Size (Light tab). The moon and the stars stay the game's. Off: the game's sun.").any_card(),
+        toggle("sky_living", "Living Sky (Trial)", "Not finished. The game's own sky drawn livelier, in every zone with a sky: "
+            "its colours richer, a warm glow along the horizon round a low sun and on the clouds' sunny side, a pink band "
+            "opposite the sun at twilight, and a cool moonlit night with a soft glow round the moon. Cloudy and rainy skies "
+            "stay dull, as the game draws them. With XIris lighting on, sunlight also turns gold to orange as the sun "
+            "lowers, and moonlight cool. The moon and the stars stay the game's. Off: the game's sky.").any_card(),
+        slider("sky_colour", "Sky Color", 0, 200, PCT, 100, "How much richer the sky's colours are drawn. At 0: as the "
+            "game draws them.").off(!c.on("sky_living")).any_card(),
+        slider("sky_glow", "Sunset Glow", 0, 200, PCT, 100, "How strong the glow round a low sun, the clouds' sunny side, "
+            "twilight's pink band and the glow round the moon are. At 0: none.").off(!c.on("sky_living")).any_card(),
+        slider("sky_sunlight", "Sunlight Color", 0, 200, PCT, 100, "How golden sunlight turns as the sun lowers, and how "
+            "cool moonlight is. With XIris lighting only. At 0: the game's own colour.").off(!c.on("sky_living")).any_card(),
         // DLSS 5: any lighting, any upscaler; NVIDIA's file for it is the player's own to add (look_helper.inl's dlss5_why).
         toggle("dlss5", "DLSS 5 (Trial)", "Not finished. NVIDIA's DLSS 5 redoes the light and surfaces of the finished picture, "
             "after upscaling and before Frame Generation. Menus and names are not touched. It needs an NVIDIA RTX 50 card "
@@ -863,7 +874,7 @@ const std::unordered_map<std::string, std::vector<Section>> &layouts() {
             { "HDR", { "hdr", ">hdr_white", ">hdr_peak", ">hdr_sun", ">hdr_sky" }, "Trials of new features, off at first. They may change or go away." },
             { "Lamps", { "lamps_flames" }, nullptr },
             { "Water", { "water" }, nullptr },
-            { "Sky", { "sun_disc" }, nullptr },
+            { "Sky", { "sun_disc", "sky_living", "sky_colour", "sky_glow", "sky_sunlight" }, nullptr },
             { "DLSS 5", { "dlss5", ">dlss5_preset", ">dlss5_model", ">dlss5_size", ">dlss5_look", ">dlss5_passes", ">dlss5_amount", ">dlss5_tone", ">dlss5_detail",
                           ">dlss5_automask", ">>dlss5_skin", ">dlss5_mix", ">>dlss5_keep", ">>dlss5_colors", ">>dlss5_brighten", ">>dlss5_darken",
                           ">>dlss5_characters", ">>dlss5_effects", ">>dlss5_sky", ">>dlss5_lights", ">dlss5_compare" }, nullptr } } },
@@ -1046,7 +1057,7 @@ std::vector<Row> rows(const std::string &tab, const Values &v) {
         const bool soft = r.key == "sun_soft" || r.key == "sun_size";
         const bool missing = features && ((soft && !(features & look::SunSoft))
             || (air && !(features & (maps ? look::MapShafts : look::RayShafts))));
-        const bool hdr = r.key.rfind("hdr", 0) == 0 || r.key == "sun_disc";   // (HDR and the sun disc work with XIris graphics off too)
+        const bool hdr = r.key.rfind("hdr", 0) == 0 || r.key == "sun_disc" || r.key.rfind("sky_", 0) == 0;   // (HDR and the sky work with XIris graphics off too)
         const bool graphics_off = c.is("look", "0") && !hdr && (from == "sun" || needs_own || from == "effects");
         const bool away = from == "vr" && !c.vr;   // (the VR tab outside the headset: shown, greyed)
         r.off = r.off || graphics_off || missing || (unavailable && from == "sun") || ((maps || unavailable) && needs_rays(r, from)) ||
@@ -1101,7 +1112,7 @@ const std::vector<std::string> &order() {
         "sun_rock", "rock_soft", "sun_size", "sun_soft", "sun_maps", "sun_horizon_height", "sun_horizon", "sun_tilt", "night",
         "bounce_strength", "bounce_sky", "bounce_back", "bounce_colour", "bounce_lamp_strength",
         "cave_light", "min_light", "glow_light", "sun_bounce", "lamp_strength", "lamp_reach", "lamp_size", "lamps_far",
-        "lamps_body", "lamps_plants", "lamps_crystals", "lamps_windows", "lamps_all", "lamps_flames", "water", "sun_disc", "draw_distance", "draw_fog", "draw_light",
+        "lamps_body", "lamps_plants", "lamps_crystals", "lamps_windows", "lamps_all", "lamps_flames", "water", "sun_disc", "sky_living", "sky_colour", "sky_glow", "sky_sunlight", "draw_distance", "draw_fog", "draw_light",
         "lamps_own", "ao_strength", "ao_radius", "dlss_effects",
         "traced_bounces", "traced_bodies", "traced_lamps", "traced_preset", "traced_shine", "traced_rough",
         "traced", "effect_light", "spell_light", "ability_light", "skill_light", "monster_light", "pet_light", "item_light",

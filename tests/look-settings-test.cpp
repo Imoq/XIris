@@ -860,6 +860,21 @@ int main() {
             CHECK(look_effective(off).sun_disc == 1);
             CHECK(look_apply_command(d, "sun disc off") && d.sun_disc == 0 && !look_apply_command(d, "sun disc 50"));
         }
+        // The living sky, a trial: off at first, its dials at the trial's own amount; its commands, saved values and
+        // description; kept with XIris's graphics off (the sky part draws into the game's own sky).
+        CHECK(LookOptions{}.sky_living == 0 && look_start().sky_living == 0 && LookOptions{}.sky_colour == 1.f &&
+              LookOptions{}.sky_glow == 1.f && LookOptions{}.sky_sunlight == 1.f && look_values(LookOptions{}).find("\nsky_living=0\n") != npos);
+        {
+            LookOptions d = s;
+            CHECK(look_apply_command(d, "sky living on") && d.sky_living == 1 && look_apply_command(d, "sky colour 1.5") &&
+                  d.sky_colour == 1.5f && look_apply_command(d, "sky glow 0") && d.sky_glow == 0.f &&
+                  look_apply_command(d, "sky sunlight 2") && d.sky_sunlight == 2.f && !look_apply_command(d, "sky sunlight 3"));
+            CHECK(look_values(d).find("\nsky_living=1\n") != npos && look_values(d).find("\nsky_colour=1.500\n") != npos &&
+                  look_describe(d).find("the living sky (a trial: colour 150 %, glow 0 %, sunlight 200 %)") != npos);
+            LookOptions off = d; off.look = 0;
+            CHECK(look_effective(off).sky_living == 1 && look_effective(off).sky_colour == 1.5f);
+            CHECK(look_apply_command(d, "sky living off") && d.sky_living == 0);
+        }
         // The game's water, a trial: off at first and from XIris's start; its command, saved value and description.
         CHECK(LookOptions{}.water == 0 && look_start().water == 0 && look_values(LookOptions{}).find("\nwater=0\n") != npos);
         {

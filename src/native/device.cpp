@@ -2705,7 +2705,7 @@ namespace xi12::native
 			D3D12_CPU_DESCRIPTOR_HANDLE sun_targets[4]{};
 			if(draw_flat && !look_in_eyes() && look_sun_frame(s.registry,eye,light,color,sun_targets))
 			{
-				s.color.rock_soft(look_used_.rock_soft); s.color.night(night_ambient_,night_moon_);
+				s.color.rock_soft(look_used_.rock_soft); s.color.night(night_ambient_,night_moon_,sun_tint_);
 				s.color.material_maps(look_used_.material_maps,material_pack_dir(),look_used_.material_check!=0,
 				    (look_traced_wanted() || look_rt_mirrors()) && look_used_.traced_surfaces && look_used_.traced_shine>0);
 				s.color.sun_targets(sun_targets,true,look_used_.view==ViewSunOnly,look_used_.sun_rock==RockFlat,look_used_.sun_darkness,
@@ -5125,8 +5125,8 @@ namespace xi12::native
 					k.ff_tc[s] = (set & 0xFF) | (gen << 8) | ((ttf & 7) << 10) | ((ttf & D3DTTFF_PROJECTED) ? 1u << 13 : 0) | (insize << 14);
 				}
 				k.ff_vs = f;
-				if (!pso && sky_disc_dome())
-					k.ff_vs |= FFVS_SKY_DISC;
+				if (!pso && sky_draw())
+					k.ff_vs |= FFVS_SKY;
 			}
 			if (!pso)
 			{
@@ -5530,12 +5530,11 @@ namespace xi12::native
 			}
 			// a fading body's share goes over the share below by its alpha times this (ff_ps_source).
 			const float term_fade = (k.ff_vs & FFVS_SUN_TERM_FADED) ? sun_body_fade_ : 0.f;
-			const bool disc = (k.ff_vs & FFVS_SKY_DISC) != 0;
-			if (dirty_ & DIRTY_PSCOMMON || !pscommon_addr_ || pscommon_fade_ != term_fade || pscommon_disc_ != disc)
+			const uint64_t sky = (k.ff_vs & FFVS_SKY) ? sky_draw_serial_ : 0;
+			if (dirty_ & DIRTY_PSCOMMON || !pscommon_addr_ || pscommon_fade_ != term_fade || pscommon_sky_ != sky)
 			{
-				PSCommon c = {};
-				if (disc) { memcpy(c.sun_disc, sun_disc_.way, sizeof c.sun_disc); memcpy(c.sun_disc_colour, sun_disc_.colour, sizeof c.sun_disc_colour); }
-				pscommon_disc_ = disc;
+				PSCommon c = sky ? sky_draw_ : PSCommon{};
+				pscommon_sky_ = sky;
 				color4(rs_[D3DRS_TEXTUREFACTOR], c.tfactor);
 				color4(rs_[D3DRS_FOGCOLOR], c.fog_color);
 				c.alpha_ref[0] = static_cast<float>(rs_[D3DRS_ALPHAREF] & 0xFF);
@@ -5786,7 +5785,7 @@ namespace xi12::native
 						for (int ch = 0; ch < 3; ++ch) o.diffuse[ch] = o.specular[ch] = 0;
 				}
 			}
-			if (night_ambient_ < 1.f || night_moon_ < 1.f)   // darker nights: the ambient and directional (sun, moon) light, not lamps
+			if (night_ambient_ < 1.f || night_moon_ < 1.f || sun_tint_[0] != 1.f || sun_tint_[1] != 1.f || sun_tint_[2] != 1.f)   // darker nights and the living sky's colour: the ambient and directional (sun, moon) light, not lamps
 			{
 				for (int ch = 0; ch < 3; ++ch) c.global_ambient[ch] *= night_ambient_;
 				for (int k = 0; k < count; ++k)
@@ -5794,7 +5793,7 @@ namespace xi12::native
 					FFLight &o = c.lights[k];
 					for (int ch = 0; ch < 3; ++ch) o.ambient[ch] *= night_ambient_;
 					if (o.direction[3] == float(D3DLIGHT_DIRECTIONAL))
-						for (int ch = 0; ch < 3; ++ch) { o.diffuse[ch] *= night_moon_; o.specular[ch] *= night_moon_; }
+						for (int ch = 0; ch < 3; ++ch) { o.diffuse[ch] *= night_moon_ * sun_tint_[ch]; o.specular[ch] *= night_moon_ * sun_tint_[ch]; }
 				}
 			}
 			// Our light on everything (kSunBodyAdd, sun_body_draw): a body the game lit with another light than the zone's
@@ -6200,21 +6199,35 @@ namespace xi12::native
 		unsigned sky_ring_count_ = 0;
 		uint64_t sky_rings_frame_ = UINT64_MAX;
 
-		// The sun disc (look_settings' sun_disc, a trial), drawn into the game's sky dome per pixel (FFVS_SKY_DISC): where
-		// the game places the sun (ZoneEnvironment::sun_toward), in the colour and strength of the game's own glow round
-		// it, last frame's (the dome is drawn first). `way`: toward the sun and the disc's radius as a chord; `colour`:
-		// its colour, the brightest channel 1, and its share over the dome (0: none this frame).
-		struct SunDisc { float way[4] = {}, colour[4] = {}; uint64_t frame = UINT64_MAX; } sun_disc_;
-		uint32_t sun_glow_ = 0;                  // the game's sun glow's colour (its TFACTOR) ...
-		uint64_t sun_glow_frame_ = UINT64_MAX;   // ... and the frame it was drawn in
-		bool pscommon_disc_ = false;             // the bound pixel constants carry the disc
+		// The living sky and the sun disc (look_settings' sky_living and sun_disc, trials), drawn into the game's sky dome
+		// and cloud layers per pixel (FFVS_SKY; PSCommon's sky part). Once a frame (sky_frame_): the sun's way in the
+		// world's axes (ZoneEnvironment::sun_toward; the moon's is its opposite, as the game's arc places them), weights
+		// by its height, and the colours of the game's own glows round the sun and the moon, last frame's (the dome is
+		// drawn first). Per draw (sky_draw_): the ways in the draw's own axes, the ones its vertices come in.
+		struct SkyFrame
+		{
+			float sun[3] = {}, disc[4] = {}, disc_colour[4] = {}, glow[4] = {}, night[4] = {}, moon[4] = {};
+			float low = 0, twilight = 0, lift = 0;
+			uint64_t frame = UINT64_MAX;
+		} sky_frame_;
+		PSCommon sky_draw_ = {};                 // the sky part of PSCommon for the draw being keyed ...
+		bool sky_draw_cloud_ = false;            // ... a cloud layer's (else the dome's) ...
+		uint64_t sky_draw_serial_ = 0;           // ... counted, so the bound constants follow it (pscommon_sky_)
+		uint64_t pscommon_sky_ = 0;              // the sky draw the bound pixel constants carry (0: none)
+		bool sky_draw_was_ = false;              // the game's own draw just keyed was the sky's (the sky round the eye redraws it)
+		uint32_t sun_glow_ = 0, moon_glow_ = 0;  // the game's glows round the sun and the moon (their TFACTOR) ...
+		uint64_t sun_glow_frame_ = UINT64_MAX, moon_glow_frame_ = UINT64_MAX;   // ... and the frames they were drawn in
+		float sky_clear_ = 1.f, sky_clear_hue_[3] = { 1, 1, 1 };   // the sun glow's strength and colour when the sun was last up
+		D3DMATRIX sky_dome_turn_ = {};                // the dome's view this frame: the camera's turn ...
+		uint64_t sky_dome_turn_frame_ = UINT64_MAX;   // ... and its frame
+		static constexpr float kSkyUp[3] = { 0, -1, 0 };   // (+y is down)
 
-		// The game's glow round the sun: an additive dome its weather effects lay at the sun's place with no texture,
-		// coloured by TFACTOR for the hour and faded with the weather (the moon has its own, so its place must lie toward
-		// the sun: its world's translation through the view, into the world's axes by the camera's turn).
+		// The game's glows round the sun and the moon: additive domes its weather effects lay at their places with no
+		// texture, coloured by TFACTOR for the hour and faded with the weather; which one by its world's translation
+		// through the view, into the world's axes by the camera's turn.
 		void sun_glow_note(UINT prims)
 		{
-			if (!look_used_.sun_disc || prims < 64 || (vs_ & 0x80000000) || (vs_ & D3DFVF_POSITION_MASK) != D3DFVF_XYZ ||
+			if ((!look_used_.sun_disc && !look_used_.sky_living) || prims < 64 || (vs_ & 0x80000000) || (vs_ & D3DFVF_POSITION_MASK) != D3DFVF_XYZ ||
 				!rs_[D3DRS_ALPHABLENDENABLE] || rs_[D3DRS_DESTBLEND] != D3DBLEND_ONE || rs_[D3DRS_ZWRITEENABLE] ||
 				rs_[D3DRS_FOGENABLE] || (tss_[0][D3DTSS_COLORARG1] & 0xF) == D3DTA_TEXTURE ||
 				(tss_[0][D3DTSS_COLORARG2] & 0xF) == D3DTA_TEXTURE ||
@@ -6234,45 +6247,137 @@ namespace xi12::native
 			if (!(length > 500.f && length < 3000.f) || !environment_.sun_toward(toward))
 				return;
 			const float n = sqrtf(toward[0] * toward[0] + toward[1] * toward[1] + toward[2] * toward[2]);
-			if ((way[0] * toward[0] + way[1] * toward[1] + way[2] * toward[2]) / (length * n) < 0.97f)
-				return;
-			sun_glow_ = rs_[D3DRS_TEXTUREFACTOR];
-			sun_glow_frame_ = r_.frame;
+			const float cosine = (way[0] * toward[0] + way[1] * toward[1] + way[2] * toward[2]) / (length * n);
+			if (cosine >= 0.97f) sun_glow_ = rs_[D3DRS_TEXTUREFACTOR], sun_glow_frame_ = r_.frame;
+			else if (cosine <= -0.97f) moon_glow_ = rs_[D3DRS_TEXTUREFACTOR], moon_glow_frame_ = r_.frame;
 		}
-		// A draw of the game's sky dome (as sky_dome_strip reads it), with the disc to draw in it this frame.
-		bool sky_disc_dome()
+		// A glow's colour, TFACTOR's (the game draws it at twice the vertices' half) by its alpha (0x80 whole), with its
+		// brightest channel; 0 when not drawn within the last two frames.
+		float sky_glow_colour(uint32_t glow, uint64_t frame, float c[3]) const
 		{
-			if (!look_used_.sun_disc || vs_ != (D3DFVF_XYZ | D3DFVF_DIFFUSE) || rs_[D3DRS_ZWRITEENABLE] || rs_[D3DRS_ALPHABLENDENABLE])
+			if (frame == UINT64_MAX || r_.frame - frame > 2)
+				return 0.f;
+			const float a = (std::min)(1.f, float(glow >> 24) / 128.f);
+			c[0] = float((glow >> 16) & 255) / 255.f * a, c[1] = float((glow >> 8) & 255) / 255.f * a, c[2] = float(glow & 255) / 255.f * a;
+			return (std::max)(c[0], (std::max)(c[1], c[2]));
+		}
+		void sky_frame()
+		{
+			SkyFrame &f = sky_frame_;
+			if (f.frame == r_.frame)
+				return;
+			f = SkyFrame{};
+			f.frame = r_.frame;
+			const float living = look_used_.sky_living ? 1.f : 0.f;
+			f.lift = 0.45f * look_used_.sky_colour * living;   // (special skies, with no sun or moon, take this alone)
+			float toward[3];
+			if (!environment_.sun_toward(toward))
+				return;
+			const float n = sqrtf(toward[0] * toward[0] + toward[1] * toward[1] + toward[2] * toward[2]);
+			for (int i = 0; i < 3; ++i) f.sun[i] = toward[i] / n;
+			const float height = -f.sun[1];   // the sine of the sun's elevation
+			float c[3];
+			const float peak = sky_glow_colour(sun_glow_, sun_glow_frame_, c);
+			// How clear the sky round the sun is: the noon glow, 0x60, whole; half that still whole, less only as a weather
+			// fades it. Read while the sun is up; held through twilight, when the game draws no glow.
+			if (height > 0.02f)
+			{
+				sky_clear_ = peak > 0.01f ? (std::min)(1.f, 2.f * peak / 0.376f) : 0.f;
+				if (peak > 0.01f) for (int i = 0; i < 3; ++i) sky_clear_hue_[i] = c[i] / peak;
+			}
+			if (look_used_.sun_disc && peak > 0.01f)
+			{
+				const float radius = look_used_.sun_size * 0.5f * 3.14159265f / 180.f;
+				for (int i = 0; i < 3; ++i) f.disc[i] = f.sun[i], f.disc_colour[i] = c[i] / peak;
+				f.disc[3] = 2.f * sinf(radius * 0.5f);
+				f.disc_colour[3] = (std::min)(1.f, 2.f * peak / 0.376f);
+			}
+			auto clamp01 = [](float v) { return v < 0.f ? 0.f : v > 1.f ? 1.f : v; };
+			// The low sun (dawn and dusk): from 7 degrees below the horizon to about 27 above, whole from the horizon to 10.
+			f.low = clamp01((height + 0.12f) / 0.12f) * clamp01((0.45f - height) / 0.28f);
+			// The glow's colour: the game's own, turned warmer and redder the lower the sun.
+			const float warm = 0.7f * clamp01(1.f - (height + 0.05f) / 0.3f), deep[3] = { 1.f, 0.42f, 0.12f };
+			for (int i = 0; i < 3; ++i) f.glow[i] = sky_clear_hue_[i] + (deep[i] - sky_clear_hue_[i]) * warm;
+			f.glow[3] = 0.9f * look_used_.sky_glow * sky_clear_ * living;
+			// Twilight's pink band: the sun from 11 degrees below the horizon to 2 above, whole round 3 below.
+			f.twilight = clamp01((height + 0.2f) / 0.1f) * clamp01((0.04f - height) / 0.08f) * 0.7f * look_used_.sky_glow * sky_clear_ * living;
+			// The night: the moon's cool light, from 2 degrees below the horizon, whole from 11.
+			const float cool[3] = { 0.78f, 0.98f, 1.5f };
+			for (int i = 0; i < 3; ++i) f.night[i] = cool[i];
+			f.night[3] = clamp01((-height - 0.04f) / 0.16f) * 0.35f * look_used_.sky_colour * living;
+			// The glow round the moon: the game's own (its phase and weather), lightened toward a cool white.
+			const float moon_peak = sky_glow_colour(moon_glow_, moon_glow_frame_, c);
+			if (moon_peak > 0.005f)
+			{
+				const float white[3] = { 0.8f, 0.9f, 1.f };
+				for (int i = 0; i < 3; ++i) f.moon[i] = c[i] / moon_peak + (white[i] - c[i] / moon_peak) * 0.6f;
+				f.moon[3] = (std::min)(1.f, moon_peak / 0.05f) * 0.35f * look_used_.sky_glow * living;
+			}
+		}
+		// A draw of the game's sky: its dome (as sky_dome_strip reads it) or a cloud layer (textured, alpha-blended, its
+		// world holding the camera's turn and scaled out round the eye: the census's cloud caps and bands, December 13,
+		// 2026). True with sky_draw_ filled for it. The sky round the eye (sky_cube_draws) redraws the game's draw in its
+		// own views: as the game's own.
+		bool sky_draw()
+		{
+			if (sky_cube_drawing_ && independent_view_target_)
+				return sky_draw_was_;
+			sky_draw_was_ = false;
+			if ((!look_used_.sun_disc && !look_used_.sky_living) || (vs_ & 0x80000000) || (vs_ & D3DFVF_POSITION_MASK) != D3DFVF_XYZ ||
+				rs_[D3DRS_ZWRITEENABLE] || rs_[D3DRS_FOGENABLE])
 				return false;
 			const D3DMATRIX &view = xf_[0], &world = xf_[10];
-			if (view._41 != 0 || view._42 != 0 || view._43 != 0 || (view._11 == 1 && view._22 == 1 && view._33 == 1))
+			if (view._41 != 0 || view._42 != 0 || view._43 != 0)
 				return false;
-			if (world._11 != 1 || world._22 != 1 || world._33 != 1 || world._41 != 0 || world._42 != 0 || world._43 != 0)
-				return false;
-			if (sun_disc_.frame != r_.frame)
+			const bool turns = !(view._11 == 1 && view._22 == 1 && view._33 == 1);
+			using namespace DirectX;
+			XMMATRIX to_draw = XMMatrixIdentity();   // the world's axes into the draw's own
+			if (vs_ == (D3DFVF_XYZ | D3DFVF_DIFFUSE) && !rs_[D3DRS_ALPHABLENDENABLE] && turns)
 			{
-				sun_disc_.frame = r_.frame;
-				sun_disc_.colour[3] = 0.f;
-				float toward[3];
-				if (sun_glow_frame_ != UINT64_MAX && r_.frame - sun_glow_frame_ <= 2 && environment_.sun_toward(toward))
-				{
-					const float n = sqrtf(toward[0] * toward[0] + toward[1] * toward[1] + toward[2] * toward[2]);
-					// The glow's colour: TFACTOR's (the game draws it at twice the vertices' half), by its alpha (0x80 whole).
-					const float a = (std::min)(1.f, float(sun_glow_ >> 24) / 128.f);
-					const float c[3] = { float((sun_glow_ >> 16) & 255) / 255.f * a, float((sun_glow_ >> 8) & 255) / 255.f * a,
-						float(sun_glow_ & 255) / 255.f * a };
-					const float peak = (std::max)(c[0], (std::max)(c[1], c[2]));
-					if (peak > 0.01f)
-					{
-						const float radius = look_used_.sun_size * 0.5f * 3.14159265f / 180.f;
-						for (int i = 0; i < 3; ++i) sun_disc_.way[i] = toward[i] / n, sun_disc_.colour[i] = c[i] / peak;
-						sun_disc_.way[3] = 2.f * sinf(radius * 0.5f);
-						// (the noon glow, 0x60, a whole sun; half that still a whole disc, dimmer only as a weather fades it)
-						sun_disc_.colour[3] = (std::min)(1.f, 2.f * peak / 0.376f);
-					}
-				}
+				if (world._11 != 1 || world._22 != 1 || world._33 != 1 || world._41 != 0 || world._42 != 0 || world._43 != 0)
+					return false;
+				sky_dome_turn_ = view, sky_dome_turn_frame_ = r_.frame;
+				sky_draw_cloud_ = false;
 			}
-			return sun_disc_.colour[3] > 0.f;
+			else
+			{
+				const float scale = sqrtf(world._11 * world._11 + world._12 * world._12 + world._13 * world._13);
+				if (!look_used_.sky_living || turns || !rs_[D3DRS_ALPHABLENDENABLE] || rs_[D3DRS_SRCBLEND] != D3DBLEND_SRCALPHA ||
+					rs_[D3DRS_DESTBLEND] != D3DBLEND_INVSRCALPHA || !(vs_ & D3DFVF_TEXCOUNT_MASK) ||
+					((tss_[0][D3DTSS_COLORARG1] & 0xF) != D3DTA_TEXTURE && (tss_[0][D3DTSS_COLORARG2] & 0xF) != D3DTA_TEXTURE) ||
+					scale < 4.f || world._41 * world._41 + world._42 * world._42 + world._43 * world._43 > 100.f * 100.f)
+					return false;
+				// Its points: through its world into the eye's axes (no view), then out of the camera's turn.
+				XMFLOAT4X4 turn;
+				if (sky_dome_turn_frame_ == r_.frame) memcpy(&turn, &sky_dome_turn_, 64);
+				else memcpy(&turn, &camera_view_, 64);
+				turn._41 = turn._42 = turn._43 = 0;
+				XMFLOAT4X4 w;
+				memcpy(&w, &world, 64);
+				w._41 = w._42 = w._43 = 0;
+				to_draw = XMMatrixMultiply(XMLoadFloat4x4(&turn), XMMatrixInverse(nullptr, XMLoadFloat4x4(&w)));
+				sky_draw_cloud_ = true;
+			}
+			sky_frame();
+			const SkyFrame &f = sky_frame_;
+			auto into = [&](const float in[3], float out[4]) {
+				XMFLOAT3 o;
+				XMStoreFloat3(&o, XMVector3Normalize(XMVector3TransformNormal(XMVectorSet(in[0], in[1], in[2], 0), to_draw)));
+				out[0] = o.x, out[1] = o.y, out[2] = o.z;
+			};
+			PSCommon &c = sky_draw_;
+			into(f.sun, c.sun_disc), c.sun_disc[3] = f.disc[3];
+			memcpy(c.sun_disc_colour, f.disc_colour, sizeof c.sun_disc_colour);
+			if (sky_draw_cloud_) c.sun_disc_colour[3] = 0.f;
+			into(f.sun, c.sky_sun), c.sky_sun[3] = f.low;
+			memcpy(c.sky_glow, f.glow, sizeof c.sky_glow);
+			into(kSkyUp, c.sky_up), c.sky_up[3] = sky_draw_cloud_ ? 0.f : f.twilight;
+			memcpy(c.sky_night, f.night, sizeof c.sky_night);
+			memcpy(c.sky_moon, f.moon, sizeof c.sky_moon);
+			c.sky_kind[0] = sky_draw_cloud_ ? 1.f : 0.f, c.sky_kind[1] = f.lift;
+			++sky_draw_serial_;
+			sky_draw_was_ = true;
+			return true;
 		}
 		void sky_dome_strip(const uint8_t *v, UINT stride, UINT count)
 		{

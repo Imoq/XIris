@@ -62,7 +62,7 @@ public:
     // Round rock's cut softened, 0 to 1 (look_settings.hpp's rock_soft; set before sun_targets each frame).
     void rock_soft(float soft) { rock_soft_=soft; }
     // Darker nights: the factors on the zone's ambient and on its sun or moon (1: the game's), set with rock_soft.
-    void night(float ambient,float moon) { night_ambient_=ambient; night_moon_=moon; }
+    void night(float ambient,float moon,const float tint[3]) { night_ambient_=ambient; night_moon_=moon; for(int i=0;i<3;++i) sun_tint_[i]=tint[i]; }
     // Material maps (material_maps.hpp) on our own light's pieces, their tilt at `strength` (0: none; 1 as the pack made
     // it), from the pack in `dir` (opened at the first use), set with rock_soft. A bump piece takes them in place of the
     // game's own bump map where its texture has them. `check`: the check view, green where a texture has maps, red where
@@ -216,6 +216,7 @@ private:
     Image material_grids_;
     bool aniso_=false;                                      // 16x filtering in the colour passes (aniso)
     float night_ambient_=1,night_moon_=1;                   // darker nights (night)
+    float sun_tint_[3]{1,1,1};                              // the living sky's colour on the sun or moon (night)
     float fog_end_=0.f; bool fog_seen_ok_=false;             // where the last piece's fog ends (fog_range)
     std::vector<Water> water_;
     // The zone's water map as a texture (SceneRegistry::water_map, by its generation), with our own light and water_on.

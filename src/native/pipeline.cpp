@@ -39,13 +39,37 @@ cbuffer VSCommon : register(b3) {
 };
 )";
 	static const char *kPSCommon = "cbuffer PSCommon : register(b2) { float4 tfactor; float4 fogcolor; float4 aref; };\n";
-	// ... and the sky dome's with the sun disc (PSCommon's sun_disc, sun_disc_colour after the three).
-	static const char *kPSCommonDisc = "cbuffer PSCommon : register(b2) { float4 tfactor; float4 fogcolor; float4 aref; float4 sun_disc; float4 sun_disc_colour; };\n";
-	// The sun disc over the dome's colour: the angle from the sun's middle as a chord (the way and the radius alike),
-	// its edge smoothed over a pixel, darker toward its rim (as the real sun's: 60 % at the very edge).
-	static void emit_sun_disc(std::ostringstream &s)
+	// ... and the sky's (FFVS_SKY): PSCommon's sky part after the three.
+	static const char *kPSCommonSky = "cbuffer PSCommon : register(b2) { float4 tfactor; float4 fogcolor; float4 aref; float4 sun_disc; "
+	                                  "float4 sun_disc_colour; float4 sky_sun; float4 sky_glow; float4 sky_up; float4 sky_night; float4 sky_moon; "
+	                                  "float4 sky_kind; };\n";
+	// The living sky over the game's own colour, steered by it (PSCommon's sky part; its weights are 0 when it is off):
+	// on the dome a colour lift that lifts the palest most and leaves the horizon (where the land's fog meets it) as the
+	// game drew it, twilight's pink band opposite the sun, and the low sun's glow, a tight core and a wide fan along the
+	// horizon, screened over the sky so it never burns out; on the clouds, gold on the low sun's side. At night the sky
+	// and clouds take the moon's cool light and a soft glow round the moon. Then the sun disc on the dome: the angle
+	// from the sun's middle as a chord (the way and the radius alike), its edge smoothed over a pixel, darker toward its
+	// rim (as the real sun's: 60 % at the very edge).
+	static void emit_sky(std::ostringstream &s)
 	{
-		s << " { float3 sd_way = normalize(i.t[7].xyz); float sd_q = length(sd_way - sun_disc.xyz);\n"
+		s << " { float3 sk_w = normalize(i.t[7].xyz); float sk_e = dot(sk_w, sky_up.xyz); float sk_d = dot(sk_w, sky_sun.xyz);\n"
+		     "   float sk_h = 1 - saturate(abs(sk_e) * 2.5); float sk_l = dot(cur.rgb, float3(0.2126, 0.7152, 0.0722));\n"
+		     "   if (sky_kind.x < 0.5) {\n"
+		     "     float sk_s = max(cur.r, max(cur.g, cur.b)) - min(cur.r, min(cur.g, cur.b));\n"
+		     "     float sk_v = sky_kind.y * (1 - saturate(sk_s * 1.5)) * saturate(sk_e * 5 + 0.25);\n"
+		     "     cur.rgb = max(0, sk_l + (cur.rgb - sk_l) * (1 + sk_v));\n"
+		     "     float sk_t = (sk_e - 0.1) / 0.09; float sk_b = exp(-sk_t * sk_t) * saturate(0.2 - 0.8 * sk_d) * sky_up.w;\n"
+		     "     cur.rgb = lerp(cur.rgb, cur.rgb * float3(1.2, 0.82, 1.05) + float3(0.05, 0.015, 0.04), saturate(sk_b));\n"
+		     "     float sk_g = (0.5 * pow(saturate(sk_d), 8) + 0.5 * pow(saturate(sk_d * 0.5 + 0.5), 3) * sk_h * sk_h) * sky_sun.w * sky_glow.w;\n"
+		     "     cur.rgb = 1 - (1 - saturate(cur.rgb)) * (1 - saturate(sky_glow.rgb * sk_g));\n"
+		     "   } else {\n"
+		     "     float sk_g = pow(saturate(sk_d * 0.5 + 0.5), 3) * sky_sun.w * sky_glow.w;\n"
+		     "     cur.rgb = lerp(cur.rgb, cur.rgb * sky_glow.rgb * 1.6, saturate(sk_g * 0.6));\n"
+		     "   }\n"
+		     "   cur.rgb = lerp(cur.rgb, sk_l * sky_night.rgb, sky_night.w);\n"
+		     "   float sk_m = saturate(-sk_d); float sk_mg = (0.6 * pow(sk_m, 32) + 0.4 * pow(sk_m, 6)) * sky_moon.w;\n"
+		     "   cur.rgb = 1 - (1 - saturate(cur.rgb)) * (1 - saturate(sky_moon.rgb * sk_mg)); }\n"
+		     " { float3 sd_way = normalize(i.t[7].xyz); float sd_q = length(sd_way - sun_disc.xyz);\n"
 		     "   float sd_in = saturate((sun_disc.w - sd_q) / max(fwidth(sd_q), 1e-6) + 0.5);\n"
 		     "   float sd_mu = sqrt(saturate(1 - sd_q * sd_q / (sun_disc.w * sun_disc.w)));\n"
 		     "   cur.rgb = lerp(cur.rgb, sun_disc_colour.rgb * (0.6 + 0.4 * sd_mu), sd_in * sun_disc_colour.a); }\n";
@@ -575,7 +599,7 @@ cbuffer VSCommon : register(b3) {
                 s << " tc.xyz += 2*cross(eq.xyz,cross(eq.xyz,tc.xyz)+eq.w*tc.xyz);";
             s << " o.t[" << st << "] = tc; }\n";
 		}
-		if (f & FFVS_SKY_DISC)   // (the dome's corners lie round the eye in its own axes: the way each one looks)
+		if (f & FFVS_SKY)   // (the sky's points lie round the eye in the draw's own axes: the way each one looks)
 			s << " o.t[7] = float4(v.v0.xyz, 1);\n";
 		s << " return o;\n}\n";
 		return s.str();
@@ -830,7 +854,7 @@ cbuffer VSCommon : register(b3) {
 		std::ostringstream s;
 		const bool term = (k.ff_vs & FFVS_SUN_TERM) != 0;
 		emit_shadow_contract(s, term, term && (k.stage_misc[0] & 128), term && (k.ff_vs & FFVS_SUN_PIXEL) && (k.ff_vs & FFVS_LIGHTING) && !(k.ff_vs & FFVS_RHW));
-		s << ((k.ff_vs & FFVS_SKY_DISC) ? kPSCommonDisc : kPSCommon);
+		s << ((k.ff_vs & FFVS_SKY) ? kPSCommonSky : kPSCommon);
 		if (term)
 		{
 			emit_sun_term_ps(s, k);
@@ -853,8 +877,8 @@ cbuffer VSCommon : register(b3) {
         }
 		s << " float4 cur = i.d0; float4 temp = 0; float4 tex;\n";
 		emit_stages(s, k);
-		if (k.ff_vs & FFVS_SKY_DISC)
-			emit_sun_disc(s);
+		if (k.ff_vs & FFVS_SKY)
+			emit_sky(s);
 		emit_fog_alpha(s, k);
 		emit_panel_alpha(s, k);
 		emit_eye_label_coverage(s, k);

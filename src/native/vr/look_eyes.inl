@@ -117,7 +117,7 @@ void eyes_scenery_eye(SceneryRenderer &color,unsigned i,bool before) {
         color.motion(&motion_sink_);
     }
     if (eyes_sun_frame_!=r_.frame) return;
-    color.rock_soft(look_used_.rock_soft); color.night(night_ambient_,night_moon_);   // (as flat's draw takes them: device.cpp)
+    color.rock_soft(look_used_.rock_soft); color.night(night_ambient_,night_moon_,sun_tint_);   // (as flat's draw takes them: device.cpp)
     color.material_maps(look_used_.material_maps,material_pack_dir(),look_used_.material_check!=0,
         look_traced_wanted() && look_used_.traced_surfaces && look_used_.traced_shine>0);
     color.sun_targets(eye_sun_rtv_[i],look_used_.sun_cutouts!=0,look_used_.view==ViewSunOnly,look_used_.sun_rock==RockFlat,look_used_.sun_darkness,
