@@ -349,6 +349,8 @@ uint32_t lamps_in_range_most_=0,lamps_lit_then_=0,lamps_over_frames_=0;
 // 2 a light of our own for a lamp the game gave none. And the lamps' flames behind those two rules:
 // since the last 600-frame line, the fewest and most of each in a frame.
 uint8_t frame_lamp_kinds_[look::max_lamps]{};
+char frame_lamp_names_[look::max_lamps][32]{};   // each one's label name (Lights Only's labels)
+char slot_lamp_names_[look::max_lamps][32]{};    // ... and each of the slot's lights, effects' too (effect_lights_slot)
 uint32_t lamps_moved_least_=UINT32_MAX,lamps_moved_most_=0,lamps_added_least_=UINT32_MAX,lamps_added_most_=0;
 uint32_t lamp_flames_known_=0,lamp_flame_kinds_=0,lamp_flame_lamp_kinds_=0;
 bool lamp_list_due_=false;   // the ball check's list is owed to the log (set with the 600-frame line while the balls are shown)
@@ -940,7 +942,7 @@ void look_lamps_frame(bool own) {
         const double passed=lamp_eased_at_.QuadPart ? double(now.QuadPart-lamp_eased_at_.QuadPart)/double(rate.QuadPart) : 1.0;
         lamp_eased_at_=now;
         const float ease=1.f-expf(-float((std::min)((std::max)(passed,0.0),1.0))/0.3f);
-        struct Near { float score; look::Lamp lamp; DirectX::XMFLOAT3 point; uint8_t kind; };   // point: where the game has it
+        struct Near { float score; look::Lamp lamp; DirectX::XMFLOAT3 point; uint8_t kind; char what[32]{}; };   // point: where the game has it; what: its label's name (Lights Only)
         static thread_local std::vector<Near> nearest;   // (`near` is a macro of windows.h)
         nearest.clear();
         frame_lamps_dimmed_=0;
@@ -985,6 +987,7 @@ void look_lamps_frame(bool own) {
             if (!(power>0)) return;
             nearest.push_back({0.f,{{l.Position.x,l.Position.y,l.Position.z},l.Range,{l.Diffuse.r*power,l.Diffuse.g*power,l.Diffuse.b*power},0.f},
                 {l.Position.x,l.Position.y,l.Position.z},0});
+            snprintf(nearest.back().what,sizeof nearest.back().what,"game light");
         };
         scenery_->registry.each_local_light([&](uint32_t key,const D3DLIGHT8 &seen) {
             if ((key>>16)<2 && (key&0xFFFF)<=256) taken[key>>16][key&0xFFFF]=true;
@@ -1468,6 +1471,7 @@ void look_lamps_frame(bool own) {
                 power+=(raw-power)*ease;
                 if (!(power>1e-4f)) continue;
                 nearest.push_back({0.f,{{f.at.x,f.at.y,f.at.z},reach,{colour[0]*power,colour[1]*power,colour[2]*power},width_of(f)},f.at,2});
+                snprintf(nearest.back().what,sizeof nearest.back().what,"added lamp");
                 ++added;
             }
             const size_t added_to=nearest.size();
@@ -1483,6 +1487,7 @@ void look_lamps_frame(bool own) {
                 if (!(power>1e-4f)) continue;
                 const float width=t.flame>=0 && size_t(t.flame)<flames.size() ? width_of(flames[size_t(t.flame)]) : 0.f;
                 nearest.push_back({0.f,{{l.at.x,l.at.y,l.at.z},reach,{t.colour[0]*power,t.colour[1]*power,t.colour[2]*power},width},l.at,2});
+                snprintf(nearest.back().what,sizeof nearest.back().what,"dark lantern");
                 ++added;
             }
             // A crystal's own light: always on, a little weaker and shorter than a street torch's (reach 10, power 7), in
@@ -1504,6 +1509,7 @@ void look_lamps_frame(bool own) {
                 auto colour=crystal_colour(kind_of(f));
                 if (zone_most>0) for (int i=0;i<3;++i) colour[i]=zone_crystals[i]/zone_most;
                 nearest.push_back({0.f,{{f.at.x,f.at.y,f.at.z},kReach,{colour[0]*power,colour[1]*power,colour[2]*power},kCrystalWidth},f.at,2});
+                snprintf(nearest.back().what,sizeof nearest.back().what,"crystal");
                 ++added;
             }
             // Flame-first lamps into the list: the nearest light of the game's within 4 units of one, or its twin's the
@@ -1542,6 +1548,11 @@ void look_lamps_frame(bool own) {
                     light.reach=l.reach;
                     return false;
                 };
+                // (its label's name: its kind and size)
+                const auto kind_name=[](const FlameLamp &lamp,char (&what)[32]) {
+                    if (lamp.holder) snprintf(what,sizeof what,"%s, %s",kLampKinds[lamp.holder->kind].name,kLampTiers[lamp.holder->tier]);
+                    else snprintf(what,sizeof what,"lamp, no kind");
+                };
                 for (size_t j=0;j<flame_lit.size();++j) {
                     FlameLit &l=flame_lit[j];
                     const FlameLamp &lamp=flame_lamps_[l.lamp];
@@ -1552,6 +1563,7 @@ void look_lamps_frame(bool own) {
                         l.took=true; l.held=lamp.holder ? as_kind(l,e.lamp) : hold(l.glow,e.lamp); l.took_reach=e.lamp.reach;
                         l.took_power=(std::max)(e.lamp.colour[0],(std::max)(e.lamp.colour[1],e.lamp.colour[2]));
                         e.lamp.at[0]=at.x; e.lamp.at[1]=at.y; e.lamp.at[2]=at.z; e.lamp.size=lamp.width; e.kind=1; ++flame_took;
+                        kind_name(lamp,e.what);
                         continue;
                     }
                     // Its nearest neighbour of its kind with a light of the game's (see FlameLamp).
@@ -1568,10 +1580,11 @@ void look_lamps_frame(bool own) {
                         look::Lamp as=nearest[light_of[twin]].lamp;   // (a copy: the list grows)
                         l.twin=true; l.held=lamp.holder ? as_kind(l,as) : hold(l.glow,as); l.took_reach=as.reach; l.took_power=(std::max)(as.colour[0],(std::max)(as.colour[1],as.colour[2]));
                         as.at[0]=at.x; as.at[1]=at.y; as.at[2]=at.z; as.size=lamp.width;
-                        if (l.took_power>1e-4f) nearest.push_back({0.f,as,at,2});
+                        if (l.took_power>1e-4f) { nearest.push_back({0.f,as,at,2}); kind_name(lamp,nearest.back().what); }
                     } else if (l.on) {
                         const float *colour=lamp.kind_colour[0]+lamp.kind_colour[1]+lamp.kind_colour[2]>0 ? lamp.kind_colour : lamp.tint;
                         nearest.push_back({0.f,{{at.x,at.y,at.z},l.reach,{colour[0]*l.power,colour[1]*l.power,colour[2]*l.power},lamp.width},at,2});
+                        kind_name(lamp,nearest.back().what);
                     }
                 }
                 // (one that is off and has no light of the game's: not lit)
@@ -1580,31 +1593,6 @@ void look_lamps_frame(bool own) {
             if (look_used_.lamps_flames) {
                 flame_lamps_least_=(std::min)(flame_lamps_least_,uint32_t(flame_lit.size())); flame_lamps_most_=(std::max)(flame_lamps_most_,uint32_t(flame_lit.size()));
                 flame_lamps_took_most_=(std::max)(flame_lamps_took_most_,flame_took); flame_off_most_=(std::max)(flame_off_most_,flame_off);
-            }
-            // The reach check's labels (lamp_labels.hpp): each flame-first lamp lit within 40 units of the camera, at its
-            // flame on the screen (the camera last captured): its kind and size, and the reach and strength its light has.
-            if (look_used_.lamps_rings) {
-                std::vector<LampLabel> labels;
-                const DirectX::XMFLOAT4X4 &m=motion_now_.vp;   // (row vectors)
-                for (const FlameLit &l:flame_lit) {
-                    const FlameLamp &lamp=flame_lamps_[l.lamp];
-                    const DirectX::XMFLOAT3 &p=lamp.at;
-                    const float cx=p.x*m._11+p.y*m._21+p.z*m._31+m._41, cy=p.x*m._12+p.y*m._22+p.z*m._32+m._42;
-                    const float cw=p.x*m._14+p.y*m._24+p.z*m._34+m._44;
-                    if (cw<=0.1f || cw>40.f) continue;
-                    const float x=cx/cw*.5f+.5f, y=.5f-cy/cw*.5f;
-                    if (x<0.f || x>1.f || y<0.f || y>1.f) continue;
-                    const bool given=l.took || l.twin;   // (a light of the game's, its own or its twin's, as the rules above left it)
-                    const float reach=given ? l.took_reach : l.reach, power=given ? l.took_power : l.power;
-                    char text[112];
-                    if (lamp.holder) snprintf(text,sizeof text,"%s, %s\nreach %.1f, strength %.1f",kLampKinds[lamp.holder->kind].name,
-                                              kLampTiers[lamp.holder->tier],reach,power);
-                    else snprintf(text,sizeof text,"no kind\nreach %.1f, strength %.1f",reach,power);
-                    labels.push_back({x,y,text});
-                }
-                std::lock_guard<std::mutex> lock(lamp_labels_mutex);
-                lamp_labels.swap(labels);
-                lamp_labels_at=GetTickCount64();
             }
             if (lamp_restarts_!=registry->restarts()) {   // the game's lamp objects started anew: nothing may have blinked
                 if (lamp_restarts_) log("native: lamps you see: the game's lamp objects started anew (a part of the zone swapped): this frame's list "
@@ -1747,6 +1735,7 @@ void look_lamps_frame(bool own) {
             const float *colour=m->colour;
             const DirectX::XMFLOAT3 at{o->origin.x,o->origin.y-m->middle,o->origin.z};
             nearest.push_back({0.f,{{at.x,at.y,at.z},kReach,{colour[0]*power,colour[1]*power,colour[2]*power},m->width},at,2});
+            snprintf(nearest.back().what,sizeof nearest.back().what,"crystal");
             ++added;
         }
         lamps_moved_least_=(std::min)(lamps_moved_least_,moved); lamps_moved_most_=(std::max)(lamps_moved_most_,moved);
@@ -1774,11 +1763,36 @@ void look_lamps_frame(bool own) {
         for (size_t i=0;i<count;++i) {
             frame_lamps_[i]=nearest[i].lamp;
             frame_lamp_kinds_[i]=nearest[i].kind;
+            memcpy(frame_lamp_names_[i],nearest[i].what,sizeof frame_lamp_names_[i]);
             frame_lamp_lookup_.add(nearest[i].point);
         }
         frame_lamp_lookup_.finish();
         frame_lamp_count_=uint32_t(count);
     }
+}
+// Lights Only's labels (lamp_labels.hpp): every light the slot carries (lamps, crystals, spells and abilities) within
+// 40 units of the camera and on the screen (the camera last captured), at its light's point: what it is, and the reach
+// and strength its light has there. None while the check is off.
+void lamp_labels_from(const look::Slot &slot) {
+    if (!(slot.lamp_show&4)) return;
+    std::vector<LampLabel> labels;
+    const DirectX::XMFLOAT4X4 &m=motion_now_.vp;   // (row vectors)
+    for (uint32_t i=0;i<slot.lamp_count;++i) {
+        const look::Lamp &l=slot.lamp[i];
+        const float *p=l.at;
+        const float cx=p[0]*m._11+p[1]*m._21+p[2]*m._31+m._41, cy=p[0]*m._12+p[1]*m._22+p[2]*m._32+m._42;
+        const float cw=p[0]*m._14+p[1]*m._24+p[2]*m._34+m._44;
+        if (cw<=0.1f || cw>40.f) continue;
+        const float x=cx/cw*.5f+.5f, y=.5f-cy/cw*.5f;
+        if (x<0.f || x>1.f || y<0.f || y>1.f) continue;
+        char text[96];
+        snprintf(text,sizeof text,"%s\nreach %.1f, strength %.1f",slot_lamp_names_[i][0] ? slot_lamp_names_[i] : "light",l.reach,
+                 (std::max)(l.colour[0],(std::max)(l.colour[1],l.colour[2])));
+        labels.push_back({x,y,text});
+    }
+    std::lock_guard<std::mutex> lock(lamp_labels_mutex);
+    lamp_labels.swap(labels);
+    lamp_labels_at=GetTickCount64();
 }
 // ... and into the hand-off's slot: as our own lights they carry `lamp_reach` times the game's reach, in the picture and
 // in the meters alike.
@@ -1792,15 +1806,17 @@ void look_lamps_slot(look::Slot &slot) {
             // (a crystal's light keeps its own width, the crystal's: the shaders' lamp_stop ends its rays at its edge)
             if (slot.lamp_direct>0) { slot.lamp[i].reach*=look_used_.lamp_reach; slot.lamp[i].size=(std::max)(look_used_.lamp_size,frame_lamps_[i].size); }
             slot.lamp_kinds[i/16]|=uint32_t(frame_lamp_kinds_[i]&3)<<(2*(i%16));
+            memcpy(slot_lamp_names_[i],frame_lamp_names_[i],sizeof slot_lamp_names_[i]);
         }
         slot.lamp_count=frame_lamp_count_;
-        slot.lamp_show=slot.lamp_direct>0 ? (look_used_.lamps_balls ? 1u : 0u)|(look_used_.lamps_rings ? 2u : 0u)|(look_used_.lamps_heat ? 4u : 0u) : 0u;
+        slot.lamp_show=slot.lamp_direct>0 ? (look_used_.lamps_balls ? 1u : 0u)|(look_used_.lamps_heat ? 4u : 0u) : 0u;
         // A lamp's glass (SceneRegistry::lamp_glass: its lantern, within 1.5 units of the flame) is lit evenly by it.
         // The glass glows within 0.4 units of its light: Port Jeuno's wall lamps are one surface, glass and bracket, and at
         // 1.5 units the bracket glowed with it; the glass sits within 0.4 of the flame.
         if (slot.lamp_direct>0 && look_used_.lamps_body) { const float glass=0.4f; memcpy(&slot.lamp_body,&glass,4); }   // (as its bits; 0: none)
     }
     effect_lights_slot(slot);   // (light from spells and abilities, after the lamps: effect_lights.inl)
+    lamp_labels_from(slot);
     bounce_lamps_sent_=slot.lamp_count;
     if ((slot.lamp_gain>0)!=bounce_lamps_said_) {   // one line at each change (cost runs split their phases by it)
         bounce_lamps_said_=slot.lamp_gain>0;

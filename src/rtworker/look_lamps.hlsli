@@ -12,7 +12,7 @@
 cbuffer lamp_job : register(b1) {
     uint4 lamp_set;          // x: how many lamps; y: the picture's dial on their light (a float's bits); z: marked pixels
                              // too; w: soft lamp shadows
-    uint4 lamp_more;         // x: checks (look_protocol.hpp's lamp_show: 1 balls, 2 reach rings, 4 light alone); y: the light meters' dial (a float's bits;
+    uint4 lamp_more;         // x: checks (look_protocol.hpp's lamp_show: 1 balls, 4 light alone); y: the light meters' dial (a float's bits;
                              // 0: the meters take no lamps); z: how many wide lamps; w: a lamp's own body (within 1 unit
                              // of its light) takes its light whichever way it faces
     uint4 lamp_columns;      // x, y: the grid's columns across world x and z (0: none)
@@ -117,24 +117,6 @@ bool lamp_ball(uint2 px, out float3 colour) {
         colour = t > scene ? c * 0.45 : c;
     }
     return nearest_ball < 1e9;
-}
-// The reach check (lamp_more.x & 2): where the scene meets the sphere at a lamp's reach (its light's end), a band about
-// three pixels wide in that lamp's colour at full brightness (the nearest lamp's band where two cross). False: none here.
-bool lamp_ring(uint2 px, out float3 colour) {
-    colour = 0;
-    const float d = depth[px];
-    if (d >= 1) return false;
-    const float w = view_w(d);
-    const float3 p = point_at(int2(px), w);
-    const float band = max(0.02, 1.5 * w * size.w / projection.y);   // (half its width: 1.5 pixels here)
-    float best = band;
-    for (uint i = 0; i < lamp_set.x; ++i) {
-        const float off = abs(length(lamp_at[i].xyz - p) - lamp_at[i].w);
-        if (off >= best) continue;
-        best = off;
-        colour = lamp_colour[i].rgb / max(max(lamp_colour[i].r, max(lamp_colour[i].g, lamp_colour[i].b)), 1e-4);
-    }
-    return best < band;
 }
 // The light-alone check (lamp_more.x & 4): in place of pixel `px`, how much lamp light reaches its point as a colour,
 // dark blue faint, then cyan, green, yellow, red strongest (1.5 of the brightest colour, the picture's ceiling), by its

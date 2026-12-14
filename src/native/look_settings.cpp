@@ -601,8 +601,7 @@ std::string look_describe(const LookOptions &o) {
     if (o.sun && o.sun_own && o.lamps_own) {
         if (o.lamps_flames) s += ", every flame and lamp lit from its own picture (a trial)";
         if (o.lamps_balls) s += ", lamp lights shown as balls (a check)";
-        if (o.lamps_rings) s += ", lamp reach rings and labels (a check)";
-        if (o.lamps_heat) s += ", lamp light alone in false colour (a check)";
+        if (o.lamps_heat) s += ", our lights alone in false colour, labelled (a check)";
         if (o.lamps_body) s += ", lamps lighting their own lantern";
         if (o.lamps_plants) s += ", glowing plants and mushrooms as lamps";   // (which glowing things count as lamps)
         if (!o.lamps_crystals) s += ", crystals not as lamps";

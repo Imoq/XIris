@@ -945,7 +945,7 @@ void effects_window() {
     if (ImGui::Begin(title.c_str(), &effects_open, ImGuiWindowFlags_AlwaysAutoResize)) draw(rows("effect_lights", values));
     ImGui::End();
 }
-// The lamp reach check's labels (lamp_labels.hpp), behind every window: a dark box above each lamp's flame, a line down
+// Lights Only's labels (lamp_labels.hpp), behind every window: a dark box above each lamp's flame, a line down
 // to it. Only while the helper writes them (it stops when the check is off or no lamp is near).
 bool lamp_labels_fresh(ULONGLONG now) {
     std::lock_guard<std::mutex> lock(native::lamp_labels_mutex);

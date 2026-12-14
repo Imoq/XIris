@@ -210,12 +210,9 @@ int main() {
             LookOptions l = s;   // the overlays and the comparison switches hold theirs too
             l.lamps_own = 0;
             CHECK(look_apply_command(l, "lamps balls on") && look_effective(l).lamps_balls == 1 && l.lamps_own == 0);
-            for (const char *check : { "lamps rings on", "lamps heat on" }) {   // (the reach rings and the light alone, likewise)
-                LookOptions k = s;
-                k.lamps_own = 0;
-                CHECK(look_apply_command(k, check) && look_effective(k).lamps_own == 1 && k.lamps_own == 0);
-                CHECK(look_effective(k).lamps_rings + look_effective(k).lamps_heat == 1);
-            }
+            LookOptions k = s;   // (and the lights alone)
+            k.lamps_own = 0;
+            CHECK(look_apply_command(k, "lamps heat on") && look_effective(k).lamps_heat == 1 && look_effective(k).lamps_own == 1 && k.lamps_own == 0);
             LookOptions t = d;
             CHECK(look_apply_command(t, "sun tuning off") && look_effective(t).sun == 1 && look_effective(t).sun_own == 1);
             LookOptions m = d;   // the master off: the game's picture, nothing held
@@ -597,11 +594,11 @@ int main() {
             r.sun_maps = 1;
             const LookOptions e = look_effective(r);
             CHECK(!e.sun_bounce && !e.lamps_own && !e.ao && !e.traced && !e.bounce_ours && e.sun && e.sun_own && e.sun_maps);
-            for (const char *check : { "view bounce", "view truth", "view closed", "traced view albedo", "ao view on", "lamps balls on", "lamps rings on", "lamps heat on" }) {
+            for (const char *check : { "view bounce", "view truth", "view closed", "traced view albedo", "ao view on", "lamps balls on", "lamps heat on" }) {
                 LookOptions h = r;
                 CHECK(look_apply_command(h, check));
                 const LookOptions he = look_effective(h);
-                CHECK(!he.sun_bounce && !he.lamps_own && !he.ao && !he.traced && he.view == ViewPicture && !he.traced_view && !he.ao_view && !he.lamps_balls && !he.lamps_rings && !he.lamps_heat);
+                CHECK(!he.sun_bounce && !he.lamps_own && !he.ao && !he.traced && he.view == ViewPicture && !he.traced_view && !he.ao_view && !he.lamps_balls && !he.lamps_heat);
             }
             CHECK(look_traced_needs(r, false).find("ray tracing") != npos);
         }

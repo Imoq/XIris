@@ -1513,7 +1513,6 @@ void traced(uint3 id : SV_DispatchThreadID) {
     float3 ball = 0, c;
     bool balled = false;
     if (lamp_more.x & 4) ball = lamp_heat(px, truth_base(px)), balled = true;
-    if ((lamp_more.x & 2) && lamp_ring(px, c)) ball = c, balled = true;
     if ((lamp_more.x & 1) && lamp_ball(px, c)) ball = c, balled = true;
     if (!balled && truth_pixel(px, rng, clamp(traced_job.x & 255, 1, kTruthBounces), true, colour, albedo, normal, rough, specular, far, mirrored, mirror_light)) {
         if (traced_job.y == 5) colour = albedo;

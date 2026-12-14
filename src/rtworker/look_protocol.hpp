@@ -326,8 +326,7 @@ struct alignas(8) Slot {
     } right;
     // Each lamp's kind, two bits a lamp (lamp i in word i / 16): 0 the game's light where the game has it, 1 the game's
     // light lit from the lamp you see, 2 a light of our own for a lamp the game gave none. `lamp_show`: checks, by bit:
-    // 1 every lamp drawn as a ball of its colour, ringed by its kind (look_lamps.hlsli's lamp_ball); 2 a ring where each
-    // lamp's light ends (lamp_ring); 4 the lamps' light alone in false colour, in place of the picture (lamp_heat). `lamp_body` (not 0: the
+    // 1 every lamp drawn as a ball of its colour, ringed by its kind (look_lamps.hlsli's lamp_ball); 4 the lamps' light alone in false colour, in place of the picture (lamp_heat). `lamp_body` (not 0: the
     // reach in units, as a float's bits): a surface within that reach of a lamp's light (its own body) takes that light
     // whichever way it faces, as a lantern's glass lit from the flame inside it. (Before `body`: the renderer hands a slot over only up
     // to its last body in use.)

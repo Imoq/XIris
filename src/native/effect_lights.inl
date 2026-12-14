@@ -573,6 +573,8 @@ void effect_lights_slot(look::Slot &slot) {
         slot.lamp[i]={{l.at[0],l.at[1],l.at[2]},look_used_.spell_reach,{l.colour[0]*power,l.colour[1]*power,l.colour[2]*power},0.3f};
         if(l.kind==EffectEmotes) slot.lamp_peak[i]=128;   // (half)
         slot.lamp_kinds[i/16]|=(l.source ? 2u : 3u)<<(2*(i%16));
+        static constexpr const char *kGroupNames[EffectGroups]{"effect","spell","ability","weapon skill","monster","pet","item","crafting","weapon glow","job emote"};
+        snprintf(slot_lamp_names_[i],sizeof slot_lamp_names_[i],"%s",l.kind<EffectGroups ? kGroupNames[l.kind] : "effect");
         if(l.actors[0] || l.actors[1]) effect_lamp_lights_.push_back({i,uint32_t(&l-effect_lights_.data())});
         ++added;
     }
