@@ -152,7 +152,7 @@ To remove XIris, close the game and delete `d3d8.dll`, the `xiris` folder and th
 
 ## License and credits
 
-XIris is developed by KraturLabs, together with Claude (Anthropic's AI model) in Claude Code, and is free and open-source software under the [GNU General Public License, version 3 or later](LICENSE), with the additional permissions described in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md#xiriss-licence).
+XIris is developed by KraturLabs, together with AI, and is free and open-source software under the [GNU General Public License, version 3 or later](LICENSE), with the additional permissions described in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md#xiriss-licence).
 
 **If you use XIris in your own project, please credit XIris by KraturLabs and link back to this repository.**
 
