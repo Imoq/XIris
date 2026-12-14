@@ -44,7 +44,6 @@ GI=GI (大域照明)
 Shadows & AO=影と AO
 Lamps=ランプ
 Water=水
-Sky=空
 Draw Distance=描画距離
 Path Tracing=パストレーシング
 Effects=エフェクト
@@ -278,8 +277,6 @@ Every lamp whose light comes within 300 units of you is lit (up to 512), so a la
 Flame-First Lamps (Trial)=炎を基準にしたランプ光（試験）
 Water (Trial)=水面（試験）
 Not finished. Wherever the game marks water (where characters wade and splash), the water the game paints on the ground under it stays at any Baked Shading, and with Ray Tracing or Path Tracing, Water Reflections lie on all of it, the open sea included, with the sky as the game draws it. Off: water as before.=未完成。キャラクターが水に入る場所としてゲームが定めた水域で、その下の地面にゲームが描いた水の色をベイク陰影の設定に関係なく残し、レイトレーシングやパストレーシングでは水面反射を外海も含めたすべての水に、ゲームが描く空とともに映します。オフ：従来どおりの水。
-Sun Disc (Trial)=太陽の円盤（試験）
-Not finished. A round sun in the sky, inside the game's own sun glow: white at midday, gold to orange low in the sky, faint or gone where the game's sky hides its sun (clouds, rain, caves). Its size is Sun & Moon Size (Light tab). The moon and the stars stay the game's. Off: the game's sun.=未完成。ゲーム本来の太陽の光輪の中に、丸い太陽を空に描きます。真昼は白く、低い位置では金色からオレンジ色になり、ゲームの空が太陽を隠すとき（雲、雨、洞窟）は薄くなるか消えます。大きさは「太陽・月の見かけの大きさ」（ライトタブ）です。月と星はゲームのままです。オフ：ゲーム本来の太陽。
 %.0f units=%.0f 単位
 How far away the zone's land is drawn. The game stops drawing it well before the edge of the zone, wherever you stand, whatever its own draw distance. Nearer than 100 units the game decides as before. Farther costs frame rate. 0: off, the game's own.=ゾーンの地形をどこまで遠くに描くかを決めます。ゲームは、どこに立っていても、ゲーム自体の描画距離に関係なく、ゾーンの端よりずっと手前で地形を描くのをやめます。100 単位より近くは従来どおりゲームが決めます。遠くするほどフレームレートが下がります。0：オフ（ゲーム本来の表示）。
 Distant Fog=遠景の霧

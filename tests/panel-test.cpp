@@ -436,9 +436,6 @@ int main() {
         }
         CHECK(has("experimental", v, "water") && !has("surfaces", v, "water") && command("water", "1") == "water on" &&
               command("water", "0") == "water off" && remembered("water"));
-        // The sun disc, a trial: on the Experimental tab, any card (it draws into the game's own sky), remembered.
-        CHECK(has("experimental", v, "sun_disc") && command("sun_disc", "1") == "sun disc on" &&
-              command("sun_disc", "0") == "sun disc off" && remembered("sun_disc") && find(rows("experimental", v), "sun_disc").any_card);
         CHECK(has("light", v, "bounce_lamp_strength") && find(rows("light", v), "bounce_lamp_strength").indent == 0);
         // Effect Lighting: its switch and the button to its window on the Light tab; each group's strength, whose effects
         // light, its range and most lights in the window, greyed with the switch off.

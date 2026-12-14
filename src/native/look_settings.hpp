@@ -165,11 +165,6 @@ struct LookOptions {
     // all such water, the sea the game draws as a moving sheet included. Off: the water mirror on the game's water
     // planes only, as before.
     uint32_t water = 0;
-    // A sun disc, a trial: a round sun drawn into the game's own sky where the game places the sun (its glow and lens
-    // flare are there), `sun_size` degrees across, its colour and strength the game's sun glow's this hour and weather
-    // (none where the game draws no glow round the sun), darker at its rim. In every lighting, and with XIris's graphics
-    // off too: it is the game's own sky, drawn through the same draws.
-    uint32_t sun_disc = 0;
     // Draw Distance (with our own scenery): how far, in units, the zone's land is drawn though the game's camera lists
     // leave it out (SceneRegistry::far_distance); the game's fog keeps its own range and fades the rest by then. 0: off,
     // the game's own. `draw_fog` 0 (Distant Fog off): the game's whole fog stretched out to it instead, as a raised game
@@ -574,7 +569,6 @@ inline constexpr LookSetting kLookSettings[] = {
     look_switch("sun_maps", "sun maps", "native.rt_sun_maps", &LookOptions::sun_maps).own(),   // (a new try of the helper)
     look_switch("lamps_flames", "lamps flames", "native.rt_lamps_flames", &LookOptions::lamps_flames),
     look_switch("water", "water", "native.rt_water", &LookOptions::water),
-    look_switch("sun_disc", "sun disc", "native.sun_disc", &LookOptions::sun_disc),
     look_number("draw_distance", "draw distance", "native.draw_distance", &LookOptions::draw_distance, 0, 2000, 0),
     look_switch("draw_fog", "draw fog", "native.draw_fog", &LookOptions::draw_fog),
     look_switch("draw_light", "draw light", "native.draw_light", &LookOptions::draw_light),
