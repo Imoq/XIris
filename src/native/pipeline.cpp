@@ -39,6 +39,17 @@ cbuffer VSCommon : register(b3) {
 };
 )";
 	static const char *kPSCommon = "cbuffer PSCommon : register(b2) { float4 tfactor; float4 fogcolor; float4 aref; };\n";
+	// ... and the sky dome's with the sun disc (PSCommon's sun_disc, sun_disc_colour after the three).
+	static const char *kPSCommonDisc = "cbuffer PSCommon : register(b2) { float4 tfactor; float4 fogcolor; float4 aref; float4 sun_disc; float4 sun_disc_colour; };\n";
+	// The sun disc over the dome's colour: the angle from the sun's middle as a chord (the way and the radius alike),
+	// its edge smoothed over a pixel, darker toward its rim (as the real sun's: 60 % at the very edge).
+	static void emit_sun_disc(std::ostringstream &s)
+	{
+		s << " { float3 sd_way = normalize(i.t[7].xyz); float sd_q = length(sd_way - sun_disc.xyz);\n"
+		     "   float sd_in = saturate((sun_disc.w - sd_q) / max(fwidth(sd_q), 1e-6) + 0.5);\n"
+		     "   float sd_mu = sqrt(saturate(1 - sd_q * sd_q / (sun_disc.w * sun_disc.w)));\n"
+		     "   cur.rgb = lerp(cur.rgb, sun_disc_colour.rgb * (0.6 + 0.4 * sd_mu), sd_in * sun_disc_colour.a); }\n";
+	}
 
 	// `lamps` (with the sun's term; stage_misc[0] bit 7): lamps and torches as our own lights on a character: what a
 	// quarter unit of light adds to its vertex colour, and its normal in the view's space.
@@ -564,6 +575,8 @@ cbuffer VSCommon : register(b3) {
                 s << " tc.xyz += 2*cross(eq.xyz,cross(eq.xyz,tc.xyz)+eq.w*tc.xyz);";
             s << " o.t[" << st << "] = tc; }\n";
 		}
+		if (f & FFVS_SKY_DISC)   // (the dome's corners lie round the eye in its own axes: the way each one looks)
+			s << " o.t[7] = float4(v.v0.xyz, 1);\n";
 		s << " return o;\n}\n";
 		return s.str();
 	}
@@ -817,7 +830,7 @@ cbuffer VSCommon : register(b3) {
 		std::ostringstream s;
 		const bool term = (k.ff_vs & FFVS_SUN_TERM) != 0;
 		emit_shadow_contract(s, term, term && (k.stage_misc[0] & 128), term && (k.ff_vs & FFVS_SUN_PIXEL) && (k.ff_vs & FFVS_LIGHTING) && !(k.ff_vs & FFVS_RHW));
-		s << kPSCommon;
+		s << ((k.ff_vs & FFVS_SKY_DISC) ? kPSCommonDisc : kPSCommon);
 		if (term)
 		{
 			emit_sun_term_ps(s, k);
@@ -840,6 +853,8 @@ cbuffer VSCommon : register(b3) {
         }
 		s << " float4 cur = i.d0; float4 temp = 0; float4 tex;\n";
 		emit_stages(s, k);
+		if (k.ff_vs & FFVS_SKY_DISC)
+			emit_sun_disc(s);
 		emit_fog_alpha(s, k);
 		emit_panel_alpha(s, k);
 		emit_eye_label_coverage(s, k);
