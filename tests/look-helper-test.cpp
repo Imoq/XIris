@@ -2826,6 +2826,35 @@ void sun_test(Gpu &gpu) {
             }
         }
 
+        // 19b. A wall edge-on to the light with a share all the same (rounded rock's softened cut): its facing is rounding
+        // alone, whose sign changed as the camera turned, and with it the side the ray left from: the fin's shadow came and
+        // went (Bastok Markets' canal under the bridge). Either way within the rounding, the ray leaves from the side the
+        // camera sees and meets the fin. Truly turned from the light it leaves from behind, and passes the fin's back.
+        {
+            Side back = fin;
+            std::swap(back.i[1], back.i[2]), std::swap(back.i[4], back.i[5]);
+            check(sender.shape(40, &back, sizeof back, 4, uint32_t(offsetof(Side, i)), 6), "sun own: the fin seen from its back built");
+            const uint64_t frame = view_frame++;
+            const bool sent = sender.frame(frame, {placed(19, 0), placed(40, 0)});
+            own_wall(kWall, 50, false);
+            own_upload(gpu, t);
+            for (const float facing : {0.0005f, -0.0005f, -0.01f}) {
+                const float to_light[3] = {std::sqrt(1 - facing * facing), 0, facing};
+                const int band = facing < -0.005f ? 200 : 150;
+                unsigned bad = ~0u;
+                if (sent && own_frame(frame, to_light))
+                    bad = own_wrong([band](uint32_t, uint32_t y) {
+                        const float py = (1 - 2 * (float(y) - kShift[1]) / kSunSize) * kWall, margin = 0.4f * kWall / kSunSize;
+                        return py < -2 - margin || py > 3 + margin ? 200 : py > -2 + margin && py < 3 - margin ? band : -1;
+                    });
+                char what[160];
+                snprintf(what, sizeof what, "sun own: a wall with a share facing the light by %.4f: the fin's band %s", facing,
+                         band == 200 ? "lit (its ray leaves from behind)" : "in shadow");
+                printf("%s: %u wrong\n", what, bad);
+                check(!bad, what);
+            }
+        }
+
         // 20. Rounded low-poly rock: test 17's ridge (the camera sees its facet at 20 degrees) at a 10-degree sun from the
         // side, turned until that facet faces it by 0.05, and again by 0.3; its term from its true face (200 x the
         // facing), its exact w and facet normal. Lit, the facet is not darkened by its own rock (a ray each); a post above
