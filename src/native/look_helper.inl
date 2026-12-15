@@ -2532,7 +2532,7 @@ ID3D12Resource *effects_before_texture() const { return helper_tex_.before ? hel
 // (Its twin in the headset: eyes_copy_before, look_eyes.inl. A change to when the copy is taken goes into both.)
 void look_effects_before(bool effect=true) {
     if (effect) effects_seen_frame_=r_.frame;
-    if (effects_before_frame_==r_.frame || !world_picture_ || !world_picture_->res) return;
+    if (effects_before_frame_==r_.frame || !world_picture_ || !world_picture_->res || r_.look_link.in_first_run()) return;
     if (!(look_used_.dlss_effects && helper_tex_.effects && helper_tex_.colour) && !look_traced_wanted() && !effect_lights_wanted()) return;   // (spell lights' colour reads it too: effect_screen_measure)
     ID3D12Resource *into=effects_before_texture();
     const D3D12_RESOURCE_DESC d=world_picture_->res->GetDesc();
@@ -2651,7 +2651,7 @@ const uint8_t *stream_vertices(UINT first,UINT count) const {
     return base && SIZE_T(first+count)*streams_[0].stride<=b.size ? base+SIZE_T(first)*streams_[0].stride : nullptr;
 }
 template<class Draw> bool sky_cube_draws(Draw draw,const uint8_t *v,UINT stride,UINT count) {
-    if (sky_cube_drawing_ || independent_view_target_ || recording_ || ui_count_ || !helper_tex_.sky || !(look_traced_wanted() || look_rt_mirrors()) ||
+    if (sky_cube_drawing_ || independent_view_target_ || recording_ || ui_count_ || !helper_tex_.sky || r_.look_link.in_first_run() || !(look_traced_wanted() || look_rt_mirrors()) ||
         !look_used_.water || !v || stride<12 || !count || (vs_&0x80000000) || (vs_&D3DFVF_POSITION_MASK)!=D3DFVF_XYZ ||
         rs_[D3DRS_ZWRITEENABLE] || rs_[D3DRS_FOGENABLE] || !rt_ || !(rt_->img==world_picture_ || (stereo_.mode && rt_==stereo_scene_.Get())))
         return false;
@@ -2788,7 +2788,9 @@ void helper_round_trip() {
         framegen_cut_=slot.reset!=0;
         if (framegen_between_n_ && (!presenter_.running() || look_used_.view)) framegen_between_wait(false);
         invalidate_owned_state();
-        why=helper_handed_ ? "in use" : "stopped after a failure";
+        why=helper_handed_ ? "in use" : link.in_first_run() ? LookLink::first_run_why : "stopped after a failure";
+        // (A first run goes on without us: this frame was drawn for the helper's light, so the last one is shown again.)
+        if (!helper_handed_ && link.in_first_run()) window_repeat_frame_=r_.frame;
     }
     helper_handoffs_+=helper_handed_;
     if (strcmp(why,helper_gate_)) {
@@ -3534,7 +3536,7 @@ bool look_sun_frame(const SceneRegistry &scene,const DirectX::XMFLOAT3 &eye,cons
     // stays until then: our scenery drawn for our light with no light yet was a dull picture between the two. (The casters
     // above are sent meanwhile.)
     if (!link.acknowledged(helper_tex_.generation)) {
-        sun_state(sun_opened_link_!=link.serial() ? "waiting for the helper to open its first pictures" : "waiting for the helper to open new pictures");
+        sun_state(link.in_first_run() ? LookLink::first_run_why : sun_opened_link_!=link.serial() ? "waiting for the helper to open its first pictures" : "waiting for the helper to open new pictures");
         return false;
     }
     sun_opened_link_=link.serial();

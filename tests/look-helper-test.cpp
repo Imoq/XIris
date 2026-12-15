@@ -587,6 +587,7 @@ int owner_child() {
     if (!gpu.init(false))
         return 10;
     LookLink link;
+    link.test_first_run(60000);   // (first runs waited for: this test is not about them)
     gpu.link = &link;
     link.light_early(g_light_early);
     if (!link.start(gpu.dev.Get(), gpu.fence.Get(), g_exe, 0) || !wait_ready(link, 15000))
@@ -1168,6 +1169,7 @@ bool sun_frame(Gpu &gpu, LookLink &link, const LookLink::Textures &t, bool sun, 
 }
 void sun_test(Gpu &gpu) {
     LookLink link;
+    link.test_first_run(60000);   // (first runs waited for: this test is not about them)
     gpu.link = &link;
     // With --nvidia, NVIDIA's folder too (for the sun check view with DLSS; nothing else here asks for it).
     check(link.start(gpu.dev.Get(), gpu.fence.Get(), g_exe, g_debug, g_nvidia_dir) && wait_ready(link, 15000), "sun: helper Ready");
@@ -3573,6 +3575,7 @@ struct LookOn {
 };
 void whole_look_test(Gpu &gpu) {
     LookLink link;
+    link.test_first_run(60000);   // (first runs waited for: this test is not about them)
     gpu.link = &link;
     if (g_nvidia_dir.empty())   // (as a PC without Ray Reconstruction's DLL: path tracing that cannot start, at the end)
         SetEnvironmentVariableW(L"XI12_NO_RR", L"1");
@@ -4122,6 +4125,7 @@ int wmain(int argc, wchar_t **argv) {
         return finish(gpu);
     }
     LookLink link;
+    link.test_first_run(60000);   // (first runs waited for: this test is not about them)
     gpu.link = &link;
 
     // 0b. Opening by name the way the helper does under Wine, where OpenSharedHandleByName is missing (look_open.hpp: gdi32's
@@ -4272,14 +4276,81 @@ int wmain(int argc, wchar_t **argv) {
         check(xi12::g_stopped_lines == before + 1, "no retries after the rescue");
     }
 
-    // 6. A helper that stops answering with a wait queued: rescued after the 1-second limit.
+    // 5b. A first run that takes long (#277: the driver compiling shaders with its own cache empty): the game goes on
+    // without it and the helper is kept; so again for a part first used later. A helper that ends in one is seen.
+    link.poll();
+    check(link.rearm(), "first run: re-arm");
+    check(link.start(gpu.dev.Get(), gpu.fence.Get(), g_exe, g_debug) && wait_ready(link, 15000), "first run: helper Ready");
+    {
+        Trips trips(gpu, link);
+        check(trips.generation(96, 64), "first run: generation acknowledged");
+        const char *why = nullptr;
+        const auto held = [&](double ms) {   // the helper silent, our queue free all the while, nothing handed over
+            const double t = now_ms();
+            gpu.wait(gpu.value);
+            bool right = now_ms() - t < 500;
+            for (; now_ms() - t < ms; Sleep(10)) {
+                link.poll();
+                right = right && link.in_first_run() && link.state() == LookLink::Ready && !link.opened(trips.tex.generation) &&
+                        !link.usable(trips.tex.generation, why);
+            }
+            return right;
+        };
+        const auto over = [&] {
+            link.test_hold(false);
+            for (const double t = now_ms(); link.in_first_run() && now_ms() - t < 5000; Sleep(1))
+                link.poll();
+            return link.opened(trips.tex.generation) && link.usable(trips.tex.generation, why);
+        };
+        link.test_first_run(100);
+        link.test_hold(true);
+        Sleep(50);
+        check(trips.frame(1, look::ModeCopy, false) && link.in_first_run(), "first run: slow, the frame goes on without the helper");
+        check(held(3000), "first run: three seconds without an answer, the helper kept and the queue free");
+        check(over(), "first run: over, and the helper in use");
+        link.test_first_run(60000);
+        check(trips.frame(2, look::ModeCopy) && trips.drain(), "first run: the next round trip exact");
+        // A part these pictures did not use before.
+        link.test_first_run(100);
+        link.test_hold(true);
+        Sleep(50);
+        look::Slot slot{};
+        slot.mode = look::ModeCopy, slot.generation = trips.tex.generation;
+        slot.render_width = trips.width, slot.render_height = trips.height;
+        slot.lamp_direct = 1;
+        check(!link.hand_off(gpu.queue.Get(), slot, gpu.value + 1) && link.in_first_run(), "first run: a part first used later has its own");
+        check(held(1500) && over(), "first run: that one kept and over too");
+        check(link.hand_off(gpu.queue.Get(), slot, gpu.value + 1), "first run: the same part again is an ordinary hand-off");
+        gpu.open();
+        gpu.wait(gpu.submit());
+        link.test_hold(true);
+        Sleep(50);
+        slot.lamp_direct = 0, slot.shaft_strength = 1;
+        const int before = xi12::g_stopped_lines;
+        check(!link.hand_off(gpu.queue.Get(), slot, gpu.value + 1) && link.in_first_run(), "first run: a third");
+        TerminateProcess(link.process(), 7);
+        WaitForSingleObject(link.process(), 2000);
+        link.poll();
+        check(link.state() == LookLink::Dead && !link.in_first_run() && xi12::g_stopped_lines == before + 1,
+              "first run: a helper that ends in one is stopped, one log line");
+        gpu.open();
+        const double t = now_ms();
+        gpu.wait(gpu.submit());
+        check(now_ms() - t < 500, "first run: the queue free after it");
+        link.test_first_run(60000);
+    }
+
+    // 6. A helper that stops answering with a wait queued: rescued after the 1-second limit, or five soon after a first run.
     link.poll();
     check(link.rearm(), "re-arm after the rescue");
     check(link.start(gpu.dev.Get(), gpu.fence.Get(), g_exe, g_debug) && wait_ready(link, 15000), "second helper Ready");
     {
         Trips trips(gpu, link);
         check(trips.generation(96, 64), "second helper: generation acknowledged");
-        check(trips.frame(1, look::ModeCopy) && trips.drain(), "second helper: round trip");
+        bool all = true;
+        for (uint32_t f = 1; f <= 130 && all; ++f)
+            all = trips.frame(f, look::ModeCopy);
+        check(trips.drain() && all, "second helper: round trips past the first runs");
         link.test_hold(true);
         Sleep(50);
         check(trips.frame(2, look::ModeCopy), "hand-off queued before the stall");
@@ -4289,6 +4360,23 @@ int wmain(int argc, wchar_t **argv) {
         printf("stalled: queue ran on after %.0f ms\n", rescue);
         check(rescue >= 950 && rescue < 3500, "stalled helper: rescued after about a second");
         check(link.state() == LookLink::Dead && std::strstr(link.why(), "no answer"), "stalled helper: stopped, and why");
+        trips.frame_value[2 % kRing] = 0;
+    }
+    link.poll();
+    check(link.rearm(), "re-arm after the stall");
+    check(link.start(gpu.dev.Get(), gpu.fence.Get(), g_exe, g_debug) && wait_ready(link, 15000), "settling helper Ready");
+    {
+        Trips trips(gpu, link);
+        check(trips.generation(96, 64) && trips.frame(1, look::ModeCopy) && trips.drain(), "settling helper: round trip");
+        link.test_hold(true);
+        Sleep(50);
+        check(trips.frame(2, look::ModeCopy), "hand-off queued soon after a first run");
+        const double t0 = now_ms();
+        gpu.wait(gpu.value);
+        const double rescue = now_ms() - t0;
+        printf("stalled soon after a first run: queue ran on after %.0f ms\n", rescue);
+        check(rescue >= 4950 && rescue < 7500, "soon after a first run: rescued after about five seconds");
+        check(link.state() == LookLink::Dead && std::strstr(link.why(), "no answer"), "soon after a first run: stopped, and why");
         trips.frame_value[2 % kRing] = 0;
     }
 
@@ -4301,6 +4389,7 @@ int wmain(int argc, wchar_t **argv) {
         check(link.start(gpu.dev.Get(), gpu.fence.Get(), self, 0) && wait_ready(link, 15000), "stand-in Ready");
         Trips trips(gpu, link);
         check(trips.generation(64, 32), "stand-in: generation acknowledged");
+        link.test_settled(trips.tex.generation);   // (it answers nothing: its first hand-off as one of many)
         const int before = xi12::g_stopped_lines;
         check(trips.frame(1, look::ModeCopy), "stand-in: hand-off queued");
         const double t0 = now_ms();

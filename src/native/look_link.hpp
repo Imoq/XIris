@@ -96,7 +96,8 @@ class LookLink {
     bool usable(uint64_t generation, const char *&why);
     // On the renderer's queue, right after the inputs' submission: writes the slot (its n is set here), then
     // Signal(inputs, n), Wait(done, n), and wakes the helper. `after`: the renderer's fence value of its next
-    // submission, the first one behind the Wait. False (nothing queued) when the link died since the gate.
+    // submission, the first one behind the Wait. False (no Wait queued) when the link died since the gate, or when this is
+    // a first run that is not over within a moment (in_first_run).
     bool hand_off(ID3D12CommandQueue *queue, look::Slot &slot, uint64_t after);
     // Frame generation's answer: Wait(between, n) on the renderer's queue, for what reads `between` or writes the next
     // inputs (the helper's evaluate reads motion, depth and `result` after done). `after` as hand_off's (the link's
@@ -105,10 +106,14 @@ class LookLink {
     // NVIDIA's "do not show the made frame" for each evaluate (look::fg_skip_bytes, a byte per evaluate of the job behind
     // wait_between; COMMON; null: not made). The renderer copies it once its queue waited for that answer.
     ID3D12Resource *fg_skip() const { return fg_skip_.Get(); }
+    // The helper is running something for the first time, the driver perhaps compiling its shaders, and nothing waits for
+    // it: until it is over (poll) no frame is handed to it, and nothing may write its shared pictures.
+    bool in_first_run() const { return state_ == Ready && first_run_; }
+    static constexpr const char *first_run_why = "the helper is running something for the first time";
     uint64_t handed() const { return last_n_; }
     uint64_t done_value() const { return done_ ? done_->GetCompletedValue() : 0; }
     // The renderer's one CPU wait on its own fence: a loop that re-reads the fence. While a hand-off is outstanding it
-    // waits in 50 ms slices and rescues a helper that ended or has owed an answer for a second.
+    // waits in 50 ms slices and rescues a helper that ended or has owed an answer for a second (five soon after a first run).
     static void wait(LookLink *link, ID3D12Fence *own, HANDLE event, uint64_t value);
 
     // The present throttle's target: two submissions back, plus the extra submission of each hand-off in the last two
@@ -170,17 +175,24 @@ class LookLink {
     // value (rt::AssetSlot::ready_after), not a fence of its own.
     bool cpu_fences() const { return cpu_fences_; }
     uint64_t serial() const { return control_ ? control_->link_serial : 0; }   // unique per link (per helper)
-    // The helper has opened this generation's pictures (and made DLSS for them): frames can be handed to it.
-    bool acknowledged(uint64_t generation) const { return generation && control_ && look::read64(control_->acknowledged) == generation; }
+    // The helper has opened this generation's pictures (and made DLSS for them), and is in no first run: frames can be handed to it.
+    bool acknowledged(uint64_t generation) const {
+        return generation && control_ && !first_run_ && look::read64(control_->acknowledged) == generation;
+    }
     // The control mapping's name, which every shared object's name starts with (look::object_name); empty while off.
     const wchar_t *mapping() const { return control_ ? name_ : L""; }
-    // The helper is Ready and has opened (and warmed up) this generation.
+    // The helper is Ready and has opened (and warmed up) this generation, and is in no first run.
     bool opened(uint64_t generation) const;
     // Offline tests only: hold the helper's answers (true) or let them go (false).
     void test_hold(bool hold);
+    // ... how long hand_off waits for a first run before the game goes on without it (else 250 ms: past what a fast card needs, so it shows no plain frame).
+    void test_first_run(ULONGLONG wait_ms) { first_run_wait_ms_ = wait_ms; }
+    // ... this generation's first runs are over and long past: the next hand-off is one like any other.
+    void test_settled(uint64_t generation) { used_generation_ = generation; used_parts_ = ~0u; settled_ = 1; }
 
   private:
     bool outstanding(uint64_t own_done) const;
+    bool answered(uint64_t n) const;   // both of the helper's answers to hand-off n are in
     bool raise();
     void check(uint64_t own_done);
     void fail(const char *fmt, ...);
@@ -212,6 +224,11 @@ class LookLink {
     uint64_t queued_ = 0;          // H: the highest n behind a queued Wait(done, n)
     uint64_t after_ = 0;           // the renderer's fence value of its first submission behind that Wait
     uint64_t stall_done_ = 0;
+    uint64_t first_run_ = 0;       // a first run nothing waits for, until poll sees its answer (0: none)
+    ULONGLONG first_run_since_ = 0, first_run_wait_ms_ = 250;
+    uint64_t used_generation_ = 0; // the last hand-off's pictures, the parts used with them so far (a bit each) ...
+    uint32_t used_parts_ = 0;
+    uint64_t settled_ = 0;         // ... and the hand-off up to which a late compile is still allowed for (kSettleMs)
     LONG logged_errors_ = 0;
     bool record_ = false;          // dead, with waits maybe still queued: re-assert done = H until own passes after_
     bool times_ = false;

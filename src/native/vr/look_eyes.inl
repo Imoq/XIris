@@ -538,7 +538,9 @@ void eyes_cut_look() {
                     invalidate_owned_state();
                     stereo_.mark_out(r_.frame);
                 }
-                why=handed ? "in use" : "stopped after a failure";
+                // shortcut: a first run's one frame shows the eyes as drawn, without the helper's light (flat shows its last
+                // picture again); keep the eyes' last result for it if that frame shows in the headset.
+                why=handed ? "in use" : r_.look_link.in_first_run() ? LookLink::first_run_why : "stopped after a failure";
             }
         }
     }

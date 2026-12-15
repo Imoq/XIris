@@ -24,6 +24,7 @@ ImDrawData *frame(unsigned width, unsigned height);
 //   ""  open or close         "hide"  close          "<tab word>"  open on a tab ("sun", "pt", "vr", ...)
 //   "on", "off" (or "graphics on|off"), "cel on|off", "pt on|off", "preset off|low|medium|high|ultra": that setting, kept
 //   "fps"  the FPS counter    "character <name>"     the character logged in (their saved settings)
+//   "mouse-file"  keep the file that says whether the panel has the mouse (docs/PLUGINS.md: other add-ons use it)
 //   "import <folder>"  the settings an older add-on saved there (settings.txt, characters\*.txt), where none are here yet
 int command(const char *words);
 // A character has logged in and what they saved has been sent to the renderer: from then the look in use is a
