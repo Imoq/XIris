@@ -422,17 +422,17 @@ struct LampLight {
     // flames of its lamp, which remember this light.
     float gain=0,full=0,colour[3]{};
     bool always=false;
-    // For flame-first lamps, its whole share of full strength now: the game turns some lamps off by their power or colour,
-    // their schedule still at full (Southern San d'Oria's, Port Jeuno's). `most`: the strongest read in this zone; `usual`:
+    // For flame-first lamps, its share of full strength now by its power and colour: the game turns some lamps off by those,
+    // their schedule still at full (Southern San d'Oria's), and leaves others of the same picture on. `most`: the strongest read in this zone; `usual`:
     // the power the whole game gives its flame's kind (0: unknown).
-    float lit_share=0,most=0,usual=0;
+    float level=0,most=0,usual=0;
     uint32_t lamp_flames[4]{}; uint8_t lamp_flame_count=0;
 };
 // The game's schedule share now for each kind of lamp (what its flame shows, sheet or flat): the newest reading of any
 // light of that kind the game ran. A lamp far from the character is not run by the game, and its own reading is as old as
 // the last time it was; lamps of a kind share one schedule.
 std::unordered_map<uint64_t,float> kind_gain_;
-std::unordered_map<uint64_t,float> kind_lit_;   // ... and its whole share (LampLight::lit_share)
+std::unordered_map<uint64_t,float> kind_lit_;   // ... times that light's `level`
 struct AddedLamp { uint32_t flame=0,twin=0; };
 std::unordered_map<uint32_t,LampLight> zone_lights_;
 std::unordered_set<uint64_t> lamp_kinds_;                // the kinds that are a light source's (once one, it stays one in this zone)
@@ -484,8 +484,9 @@ std::vector<uint32_t> crystal_lamps_;   // glowing crystals of a kind the game l
 // picture's.
 // Its kind (lamp_kind_of, by the model that holds its first flame: `holder`, 0 none): where it has one, its light's reach
 // and full strength are its kind's (lamp_of_kind), whether the light is the game's, its twin's or its own; its colour stays
-// as above, and its schedule is that of the light the rules above go by for it (`schedule`, a light of zone_lights_, where
-// `scheduled`), whatever the camera sees: its picture's share only where those give it no light.
+// as above.
+// Any lamp's share of full strength is that of the light the rules above go by for it (`schedule`, a light of zone_lights_,
+// where `scheduled`), whatever the camera sees; the shares above only where those give it no light.
 struct FlameLamp { uint32_t first=0; std::vector<uint32_t> flames; float tint[3]{}; DirectX::XMFLOAT3 at{},from{};
                    float width=0,kind_reach=0,kind_power=0,kind_colour[3]{}; bool placed=false;
                    const LampKindRow *holder=nullptr; float table_reach=0,table_power=0;
@@ -1144,11 +1145,11 @@ void look_lamps_frame(bool own) {
                     if (light.Diffuse.r+light.Diffuse.g+light.Diffuse.b>0) { z.colour[0]=light.Diffuse.r; z.colour[1]=light.Diffuse.g; z.colour[2]=light.Diffuse.b; }
                     const float gain=s.camera_fade_only ? 1.f : s.schedule_gain,full=(std::max)(0.f,s.base_power)*s.power_ratio;
                     if (std::isfinite(gain) && std::isfinite(full)) { z.gain=(std::min)((std::max)(gain,0.f),1.f); z.full=full; }
-                    const float level=z.full*(std::max)(light.Diffuse.r,(std::max)(light.Diffuse.g,light.Diffuse.b));
-                    z.most=(std::max)(z.most,level); z.lit_share=z.gain*lamp_level_share(level,z.most,z.usual);
+                    const float now=z.full*(std::max)(light.Diffuse.r,(std::max)(light.Diffuse.g,light.Diffuse.b));
+                    z.most=(std::max)(z.most,now); z.level=lamp_level_share(now,z.most,z.usual);
                     // (Its flame's kind from the pairing in force, while the flames are the ones it was made from.)
                     if (!z.always && z.flame>=0 && size_t(z.flame)<flames.size() && lamp_pairing_version_==registry->flames_version())
-                        { const uint64_t kind=kind_of(flames[size_t(z.flame)]); kind_gain_[kind]=z.gain; kind_lit_[kind]=z.lit_share; }
+                        { const uint64_t kind=kind_of(flames[size_t(z.flame)]); kind_gain_[kind]=z.gain; kind_lit_[kind]=z.gain*z.level; }
                 }
             });
             // (A light that moves, a ship's, asks for this at most twice a second.)
@@ -1538,17 +1539,16 @@ void look_lamps_frame(bool own) {
                     }
                     if (const bool had=l.tint[0]+l.tint[1]+l.tint[2]>0; brightest>0 && (first_now || !had))   // (eased: a fire's frames differ)
                         for (int c=0;c<3;++c) l.tint[c]=had ? l.tint[c]+(now[c]-l.tint[c])*0.05f : now[c];
-                    // (see FlameLamp: one with a holder's kind by the game's schedule, seen or not)
-                    const LampLight *light=l.holder ? schedule_of(l) : nullptr;
-                    const auto gain=kind_lit_.find(kind_of(light && light->flame>=0 && size_t(light->flame)<flames.size() ? flames[size_t(light->flame)] : first));
-                    const bool timed=gain!=kind_lit_.end() && !(light && (light->always || light->flame<0));   // (by its kind's newest reading)
-                    if (timed) share=gain->second; else if (light) share=light->lit_share;
+                    // (see FlameLamp: by the light the rules above go by for it, seen or not; else by its kind's)
+                    const LampLight *light=schedule_of(l);
+                    const auto timed=kind_lit_.find(kind_of(first));
+                    if (light) share=share_of(*light)*light->level; else if (timed!=kind_lit_.end()) share=timed->second;
                     if (!drawn_once) {   // (as its kind's drawn copies, where there is one)
                         const auto kind=flame_kinds_.find(flame_kind(first));
                         const FlameKind *k=kind!=flame_kinds_.end() && kind->second.drawn ? &kind->second : nullptr;
-                        if (!undrawn_lamp_lights(fabsf(first.at.x)<0.5f && fabsf(first.at.z)<0.5f,first.ran,first.switched,k!=nullptr,light!=nullptr)) continue;
+                        if (!undrawn_lamp_lights(fabsf(first.at.x)<0.5f && fabsf(first.at.z)<0.5f,first.ran,first.switched,k!=nullptr,l.holder && light)) continue;
                         if (k) { size=k->size; own.y=first.at.y-k->rise; if (flame_glow_[l.first]) glow=k->size; }
-                        if (!light && !timed) share=k->share;
+                        if (!light && timed==kind_lit_.end()) share=k->share;
                         if (!(l.tint[0]+l.tint[1]+l.tint[2]>0)) memcpy(l.tint,k ? k->tint : light->colour,sizeof l.tint);
                     }
                     if (!(l.tint[0]+l.tint[1]+l.tint[2]>0)) continue;
