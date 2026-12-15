@@ -64,7 +64,8 @@ cbuffer job : register(b0) { Step job; };
 // view's space, w how thick the air is against the start (1); `air_sun` the sun's or moon's colour, w the screen
 // streaks' strength (0: none). `air` (path tracing) reads the result's size from mask.yz.
 // `hdr`: an HDR world's dials (1: as the game draws it): x the sun's or moon's share on a lit surface, y the open sky.
-cbuffer steps : register(b1) { Step sun_step, lamp_step, ao_step, shaft_step; uint4 mask; float4 air_fog, air_up, air_sun, hdr; };
+// `air_lens`: the camera's, for the air's view ray: x, y the frustum's skew (P._34*P._31, P._34*P._32), z P._34.
+cbuffer steps : register(b1) { Step sun_step, lamp_step, ao_step, shaft_step; uint4 mask; float4 air_fog, air_up, air_sun, hdr, air_lens; };
 #define SEARCH 12   // taps each way in the blocker search
 #define TENT 6      // taps each way in the filter
 float view_w(float d, Step s) { return s.depth_map.x / (d - s.depth_map.y); }
@@ -187,7 +188,7 @@ void occlude_across(uint3 id : SV_DispatchThreadID) {
 float3 air_light(float2 rp, float3 c, Step s) {
     const float d = depth[uint2(rp)];
     const float2 ndc = float2(2 * rp.x * s.size.z - 1, 1 - 2 * rp.y * s.size.w);
-    const float3 v = float3(ndc.x * s.depth_map.z, ndc.y * s.depth_map.w, 1);   // the view ray, a unit of view distance
+    const float3 v = float3((ndc - air_lens.xy) * s.depth_map.zw, air_lens.z);   // the view ray, a unit of view distance (point_at's)
     const float walk = d < 1 ? min(view_w(d, s) * length(v), 300.0) : 300.0;
     const int2 small_last = (int2(s.size.xy) + 3) / 4 - 1;
     const float2 at = (rp - 2.5) / 4;   // this pixel among the low pixels' centres
