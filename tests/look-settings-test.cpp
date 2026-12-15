@@ -1603,7 +1603,7 @@ int main() {
                 for (const auto &[k, x] : lighting_keys(std::atoi(value.c_str()))) set(k, x);
                 return;
             }
-            if (local(key) || key == "panel_lang") return;   // (the panel's language: its own, PC-wide)
+            if (local(key) || key == "panel_lang" || key == "texture_memory") return;   // (the panel's language and the game's memory: PC-wide)
             if (key == "effect_window") return;   // (Effect Lighting's button: opens its window, sends nothing)
             if (const auto *actions = headset_actions(key)) { for (const auto &a : *actions) bare("headset " + a); return; }
             lines.push_back({key, value, headset(key) ? "headset " + headset_line(key, value) : command(key, value)});
@@ -1626,10 +1626,10 @@ int main() {
                                   {"sun_own", lit == "maps" ? "0" : "1"}};
                 for (const Row &r : rows(page, v)) {
                     // Every row's setting is saved, or it would be lost at the next start: all but the diagnostics (they
-                    // reset at every start), the headset's own and the language (each kept in its own file). The Lighting
+                    // reset at every start), the headset's own, the language and the game's memory (each kept in its own file). The Lighting
                     // choice is the switches it sets.
                     const bool kept = r.key.empty() || r.key == "lighting" || r.check || r.headset ||
-                                      r.key == "panel_lang" || remembered(r.key);
+                                      r.key == "panel_lang" || r.key == "texture_memory" || remembered(r.key);
                     if (!kept) std::printf("panel row %s is not saved: its key is not in order()\n", r.key.c_str());
                     CHECK(kept);
                     switch (r.kind) {

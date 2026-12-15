@@ -9,6 +9,7 @@ $ErrorActionPreference = 'Stop'
 $repo = Split-Path $PSScriptRoot -Parent
 & (Join-Path $PSScriptRoot 'Build.ps1') -Tests
 $bin = Join-Path $repo 'build\renderer-tests\RelWithDebInfo'
+if (-not $ClientImages -and $env:XIRIS_CLIENT_IMAGES) { $ClientImages = @($env:XIRIS_CLIENT_IMAGES -split ';' | Where-Object { $_ }) }
 $tests = @(
     @{ Name = 'look settings'; Run = "$bin\look-settings-tests.exe" },
     @{ Name = 'VR settings'; Run = "$bin\vr-settings-tests.exe" },
@@ -25,6 +26,7 @@ $tests = @(
     @{ Name = 'models left to the game'; Run = "$bin\left-models-tests.exe" },
     @{ Name = 'screen art filtering'; Run = "$bin\screen-art-tests.exe" },
     @{ Name = 'pattern search'; Run = "$bin\matcher-tests.exe" },
+    @{ Name = 'texture memory'; Run = "$bin\texture-memory-tests.exe"; With = $ClientImages },
     @{ Name = 'driver keys'; Run = "$bin\driver-keys-tests.exe" },
     @{ Name = 'sun and moon clock'; Run = "$bin\celestial-time-tests.exe" },
     @{ Name = 'game clock'; Run = "$bin\game-time-tests.exe" },
@@ -38,7 +40,6 @@ $tests = @(
     @{ Name = 'material maps'; Run = "$bin\material-maps-tests.exe" },
     @{ Name = 'settings panel'; Run = "$bin\panel-tests.exe" }
 )
-if (-not $ClientImages -and $env:XIRIS_CLIENT_IMAGES) { $ClientImages = @($env:XIRIS_CLIENT_IMAGES -split ';' | Where-Object { $_ }) }
 if ($ClientImages) {
     $tests += @{ Name = 'scene registry'; Run = "$bin\m1-scene-registry-tests.exe"; With = $ClientImages },
         @{ Name = 'scene registry, data only'; Run = "$bin\m1-scene-registry-tests.exe"; With = @('--data-only') + $ClientImages }

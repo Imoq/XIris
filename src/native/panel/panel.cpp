@@ -44,7 +44,7 @@ LARGE_INTEGER ticks_per_second{}, last_tick{};
 
 bool open = false;
 int select_tab = -1, select_sub = -1;
-Values values;
+Values values, start_values;   // (start_values: a switch kept in xiris.ini, as it was set since the game started)
 ULONGLONG values_at = 0;
 Saved saved;
 bool applied = false, save_failed = false;
@@ -123,6 +123,7 @@ bool read_values() {
         if (local(k)) { auto it = saved.find(k); v[k] = it == saved.end() ? local_start(k) : it->second; }
     v["panel_lang"] = text(panel_lang_setting());   // PC-wide: independent of character settings
     v["lighting"] = text(lighting(v));               // (the Lighting choice: the sun's, shadow maps' and path tracing's switches)
+    for (const auto &[k, x] : start_values) v[k] = x;
     values = std::move(v);
     values_at = GetTickCount64();
     return value("ready") == "1";
@@ -218,12 +219,20 @@ void load_saved(const std::string &name) {
 }
 
 // A change: sent at once; remembered unless it is a check or a slider still being dragged (remembered when let go).
+bool change_ini(const std::vector<std::pair<std::string, std::string>> &lines);
 bool effects_open = false;   // Effect Lighting's own window (effects_window)
 void set(const std::string &key, const std::string &v, bool keep = true) {
     if (key == "effect_window") { effects_open = true; return; }   // (its button on the Lighting tab)
     if (key == "panel_lang") {
         set_panel_lang(int(std::strtod(v.c_str(), nullptr)), true);
         values[key] = text(panel_lang_setting());
+        return;
+    }
+    if (key == "texture_memory") {   // (the game asks before any character is known: kept in xiris.ini, on without a line)
+        const bool kept = change_ini({ { "native.texture_memory", v == "0" ? "0" : "" } });
+        if (kept) start_values[key] = v;
+        start_values["texture_memory_failed"] = kept ? "0" : "1";
+        values_at = 0;   // (read again at once)
         return;
     }
     if (local(key)) { values[key] = saved[key] = v; write_saved(); return; }

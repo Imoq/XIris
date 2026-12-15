@@ -3341,7 +3341,10 @@ std::string look_values_state(const LookOptions &want) const {
         "state_zone_notice="+(scenery_ && scenery_->registry.empty_zone_since && GetTickCount64()-scenery_->registry.empty_zone_since>=5000 ?
             "The game could not load this zone, most likely for want of memory: only characters are drawn until the game is "
             "restarted. xiris.log and XIris's README say more." : "")+"\n"+
-        "state_memory_notice="+memory_notice_+"\n";
+        "state_memory_notice="+memory_notice_+"\n"+
+        // (Expanded Texture Memory: whether it runs, why not, and the size the game has)
+        "texture_memory="+(!strcmp(texture_memory::state(),"on") || !strcmp(texture_memory::state(),"other") ? "1" : "0")+"\n"+
+        "state_texture_memory="+texture_memory::state()+"\nstate_texture_memory_mb="+std::to_string(texture_memory::megabytes())+"\n";
 }
 // what the smooth sun and moon is doing, for the options window: on; on but passing the game's value through
 // (over the last 64 frames: a custom clock or the zone's fixed time); switching at the next game minute; off; or why

@@ -132,6 +132,11 @@ patched one. XIris says so at start, in `xiris.log` and in the settings panel, a
 loaded. To fix it, close the game, back up `pol.exe` and set its large-address-aware flag with a 4 GB patch tool (Visual
 Studio's `editbin /LARGEADDRESSAWARE pol.exe` does it too). Do it again if the warning comes back after a PlayOnline update.
 
+**HD texture packs and the game's own memory:** FFXI keeps its textures and models in one block of 192 MB and crashes when an
+HD pack fills it. XIris has the game take 320 MB instead (Expanded Texture Memory on the panel's Display tab, on at first),
+where the game has 4 GB to work with. The LimitBreak plugin did the same and is no longer needed; left installed, it finds
+the work done and does nothing.
+
 **If Microsoft Defender or another antivirus flags XIris:** XIris is a new, unsigned `d3d8.dll` that a game loader puts
 inside FFXI, and every release is a file the antivirus has never seen. Some then block the download or remove the DLL on
 a guess rather than on a match with known malware; Microsoft Defender's names for such a guess end in `!ml`. To check
