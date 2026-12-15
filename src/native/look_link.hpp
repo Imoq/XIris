@@ -185,7 +185,7 @@ class LookLink {
     bool opened(uint64_t generation) const;
     // Offline tests only: hold the helper's answers (true) or let them go (false).
     void test_hold(bool hold);
-    // ... how long hand_off waits for a first run before the game goes on without it (else 100 ms).
+    // ... how long hand_off waits for a first run before the game goes on without it (else 250 ms: past what a fast card needs, so it shows no plain frame).
     void test_first_run(ULONGLONG wait_ms) { first_run_wait_ms_ = wait_ms; }
     // ... this generation's first runs are over and long past: the next hand-off is one like any other.
     void test_settled(uint64_t generation) { used_generation_ = generation; used_parts_ = ~0u; settled_ = 1; }
@@ -225,7 +225,7 @@ class LookLink {
     uint64_t after_ = 0;           // the renderer's fence value of its first submission behind that Wait
     uint64_t stall_done_ = 0;
     uint64_t first_run_ = 0;       // a first run nothing waits for, until poll sees its answer (0: none)
-    ULONGLONG first_run_since_ = 0, first_run_wait_ms_ = 100;
+    ULONGLONG first_run_since_ = 0, first_run_wait_ms_ = 250;
     uint64_t used_generation_ = 0; // the last hand-off's pictures, the parts used with them so far (a bit each) ...
     uint32_t used_parts_ = 0;
     uint64_t settled_ = 0;         // ... and the hand-off up to which a late compile is still allowed for (kSettleMs)
