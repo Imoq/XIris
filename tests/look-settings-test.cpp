@@ -851,13 +851,15 @@ int main() {
         // The living sky, a trial: off at first, its dials at the trial's own amount; its commands, saved values and
         // description; kept with XIris's graphics off (the sky part draws into the game's own sky).
         CHECK(LookOptions{}.sky_living == 0 && look_start().sky_living == 0 && LookOptions{}.sky_colour == 1.f &&
-              LookOptions{}.sky_glow == 1.f && LookOptions{}.sky_sunlight == 1.f && LookOptions{}.sky_tint == 0.25f && look_values(LookOptions{}).find("\nsky_living=0\n") != npos);
+              LookOptions{}.sky_glow == 1.f && LookOptions{}.sky_sunlight == 1.f && LookOptions{}.sky_tint == 0.25f && LookOptions{}.sky_tint_all == 0 && look_values(LookOptions{}).find("\nsky_living=0\n") != npos);
         {
             LookOptions d = s;
             CHECK(look_apply_command(d, "sky living on") && d.sky_living == 1 && look_apply_command(d, "sky colour 1.5") &&
                   d.sky_colour == 1.5f && look_apply_command(d, "sky glow 0") && d.sky_glow == 0.f &&
                   look_apply_command(d, "sky sunlight 2") && d.sky_sunlight == 2.f && !look_apply_command(d, "sky sunlight 3") &&
                   look_apply_command(d, "sky tint 0.5") && d.sky_tint == 0.5f && !look_apply_command(d, "sky tint 2"));
+            CHECK(look_describe(d).find("tint 50 %)") != npos && look_apply_command(d, "sky suntint on") && d.sky_tint_all == 1 &&
+                  look_describe(d).find("tint 50 % on all light)") != npos && look_apply_command(d, "sky suntint off") && d.sky_tint_all == 0);
             CHECK(look_values(d).find("\nsky_living=1\n") != npos && look_values(d).find("\nsky_colour=1.500\n") != npos &&
                   look_describe(d).find("the living sky (a trial: colour 150 %, glow 0 %, sunlight 200 %, tint 50 %)") != npos);
             LookOptions off = d; off.look = 0;

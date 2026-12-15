@@ -282,7 +282,9 @@ float sun_fade_=1.f,sun_ray_[3]{},sun_ray_view_[3]{};
 float night_ambient_=1.f,night_moon_=1.f; int night_clock_=-1;
 float sun_tint_[3]{1.f,1.f,1.f};   // the living sky's colour on our sun's or moon's light (look_sun_frame), with night_moon_
 float sky_tint_[3]{1.f,1.f,1.f};   // ... and on the sky's own light, the ambient (look_sky_tint), with night_ambient_: 1
-float sky_tint_kept_[3]{1.f,1.f,1.f};   // unless our own light ran this frame; the zone's last, through a frame without the dome
+float sky_seen_[3]{};   // the game's sky as a level floor takes it (sky_level_colour): this zone's last, through a frame
+bool sky_seen_ok_=false;
+bool moon_lit_=false;   // our light this frame the moon's   // without the dome
 uint64_t sky_tint_epoch_=UINT64_MAX;
 // The game's sky this frame as a level floor takes it (look_sky_level); false without a dome this frame.
 bool sky_level_colour(float out[3]) const {
@@ -295,23 +297,25 @@ bool sky_level_colour(float out[3]) const {
     look_sky_level(heights,colours,sky_ring_count_,out);
     return true;
 }
-// The living sky (Sky Tint): the sky's own light (the ambient: shade, the open sky's light, bounce light's sky) Sky
-// Tint's share of the way toward the colour of the game's sky (sky_level_colour), its brightness kept: each colour's
-// factor on the ambient colours, with the zone's own ambient as the yardstick (look_sky_tint_factors). With our own
-// light, outdoors (none of a cave's light); kept through a frame without the dome, 1 again in another zone or with it
-// off. In Abyssea its ambient is blue-purple under a red-brown sky; elsewhere the game's ambient already leans toward its
-// sky, so it moves little.
-void look_sky_tint(const ZoneLight &light,uint64_t epoch,bool own) {
+// The living sky (Sky Tint): the light Sky Tint's share of the way toward the colour of the game's sky (sky_level_colour),
+// its brightness kept (look_sky_tint_factors): the sky's own light (the ambient: shade, the open sky's light, bounce
+// light's sky), with the zone's ambient as the yardstick, and our moon's light (with Sky Tint on Sunlight, the sun's
+// too) on top of Sunlight Color, the light as it stands the yardstick. With our own light, outdoors (none of a cave's).
+// The sky's own light alone barely shows: our sun or moon outshines it (Abyssea's white moon twenty times over).
+void look_sky_tint(const ZoneLight &light,uint64_t epoch,bool own,bool moon) {
+    sky_tint_[0]=sky_tint_[1]=sky_tint_[2]=1.f;
+    if (sky_tint_epoch_!=epoch) sky_tint_epoch_=epoch,sky_seen_ok_=false;
+    if (sky_level_colour(sky_seen_)) sky_seen_ok_=true;
     const float k=look_used_.sky_living && own ? look_used_.sky_tint*(1.f-cave_share_) : 0.f;
-    if (k<=0.f || sky_tint_epoch_!=epoch) {
-        sky_tint_epoch_=epoch; sky_tint_kept_[0]=sky_tint_kept_[1]=sky_tint_kept_[2]=1.f;
-        if (k<=0.f) return;
+    if (k<=0.f || !sky_seen_ok_) return;
+    const float game[3]{float((light.ambient>>16)&255)/255.f,float((light.ambient>>8)&255)/255.f,float(light.ambient&255)/255.f};
+    look_sky_tint_factors(sky_seen_,game,k,sky_tint_);
+    if (moon || look_used_.sky_tint_all) {
+        float now[3],f[3];
+        for (int i=0;i<3;++i) now[i]=sun_light_diffuse_[i]*sun_tint_[i];
+        look_sky_tint_factors(sky_seen_,now,k,f);
+        for (int i=0;i<3;++i) sun_tint_[i]*=f[i];
     }
-    if (float sky[3]; sky_level_colour(sky)) {
-        const float game[3]{float((light.ambient>>16)&255)/255.f,float((light.ambient>>8)&255)/255.f,float(light.ambient&255)/255.f};
-        look_sky_tint_factors(sky,game,k,sky_tint_kept_);
-    }
-    memcpy(sky_tint_,sky_tint_kept_,sizeof sky_tint_);
 }
 bool sun_ray_shaped_=false;
 uint32_t sun_shape_serial_=0;    // counts every change of the three, for the constants built from them
@@ -3607,6 +3611,7 @@ bool look_sun_frame(const SceneRegistry &scene,const DirectX::XMFLOAT3 &eye,cons
         // A zone whose sky and light are the same all day (one light record: Abyssea) keeps the game's colour.
         float toward[3];
         sun_tint_[0]=sun_tint_[1]=sun_tint_[2]=1.f;
+        moon_lit_=environment_.sun_toward(toward) && d.x*toward[0]+d.y*toward[1]+d.z*toward[2]>=0.f;   // (Sky Tint's)
         const bool steady_sky=light_day_ok_ && light_day_.records<=1;
         const float k=look_used_.sky_living && own_state==SunOwnOn && !steady_sky ? look_used_.sky_sunlight*(1.f-cave_share_) : 0.f;
         if (k>0.f && environment_.sun_toward(toward)) {
@@ -3626,7 +3631,7 @@ bool look_sun_frame(const SceneRegistry &scene,const DirectX::XMFLOAT3 &eye,cons
             }
         }
     }
-    look_sky_tint(light,scene.epoch,own_state==SunOwnOn);
+    look_sky_tint(light,scene.epoch,own_state==SunOwnOn,moon_lit_);
     sun_celestial_=sunlike;
     // Without GI, a cave's light is kept as the game draws it from halfway through a blend toward it, and through all of a
     // blend back to the sun (which comes up at its end); with GI, the meters' fill takes it over smoothly.

@@ -566,9 +566,12 @@ std::vector<Row> experimental(const C &c) {
             "twilight's pink band and the glow round the moon are. At 0: none.").off(!c.on("sky_living")).any_card(),
         slider("sky_sunlight", "Sunlight Color", 0, 200, PCT, 100, "How golden sunlight turns as the sun lowers, and how "
             "cool moonlight is. With XIris lighting only. At 0: the game's own colour.").off(!c.on("sky_living")).any_card(),
-        slider("sky_tint", "Sky Tint", 0, 100, PCT, 100, "How much the light from the sky, in shade and all around, takes "
-            "the colour of the sky above, as the game paints it at this hour: red-brown in Abyssea, teal in Dynamis. Its "
-            "brightness stays. With Ray Tracing or Path Tracing only. At 0: the game's own colour.").off(!c.on("sky_living")).any_card(),
+        slider("sky_tint", "Sky Tint", 0, 100, PCT, 100, "How much the light takes the colour of the sky above, as the game "
+            "paints it at this hour: the light from the sky (in shade and all around) and the moon's, red-brown in Abyssea, "
+            "teal in Dynamis. Its brightness stays. With Ray Tracing or Path Tracing only. At 0: the game's own colour.")
+            .off(!c.on("sky_living")).any_card(),
+        toggle("sky_tint_all", "Sky Tint on Sunlight (Trial)", "A trial to compare: Sky Tint on the sun's light too, by day "
+            "(a blue noon sky cools sunlit ground). Off: the moon's light and the sky's only.").off(!c.on("sky_living")).any_card(),
         // DLSS 5: any lighting, any upscaler; NVIDIA's file for it is the player's own to add (look_helper.inl's dlss5_why).
         toggle("dlss5", "DLSS 5 (Trial)", "Not finished. NVIDIA's DLSS 5 redoes the light and surfaces of the finished picture, "
             "after upscaling and before Frame Generation. Menus and names are not touched. It needs an NVIDIA RTX 50 card "
@@ -875,7 +878,7 @@ const std::unordered_map<std::string, std::vector<Section>> &layouts() {
             { "HDR", { "hdr", ">hdr_white", ">hdr_peak", ">hdr_sun", ">hdr_sky" }, "Trials of new features, off at first. They may change or go away." },
             { "Lamps", { "lamps_flames" }, nullptr },
             { "Water", { "water" }, nullptr },
-            { "Sky", { "sky_living", "sky_colour", "sky_glow", "sky_sunlight", "sky_tint" }, nullptr },
+            { "Sky", { "sky_living", "sky_colour", "sky_glow", "sky_sunlight", "sky_tint", "sky_tint_all" }, nullptr },
             { "DLSS 5", { "dlss5", ">dlss5_preset", ">dlss5_model", ">dlss5_size", ">dlss5_look", ">dlss5_passes", ">dlss5_amount", ">dlss5_tone", ">dlss5_detail",
                           ">dlss5_automask", ">>dlss5_skin", ">dlss5_mix", ">>dlss5_keep", ">>dlss5_colors", ">>dlss5_brighten", ">>dlss5_darken",
                           ">>dlss5_characters", ">>dlss5_effects", ">>dlss5_sky", ">>dlss5_lights", ">dlss5_compare" }, nullptr } } },
@@ -1113,7 +1116,7 @@ const std::vector<std::string> &order() {
         "sun_rock", "rock_soft", "sun_size", "sun_soft", "sun_maps", "sun_horizon_height", "sun_horizon", "sun_tilt", "night",
         "bounce_strength", "bounce_sky", "bounce_back", "bounce_colour", "bounce_lamp_strength",
         "cave_light", "min_light", "glow_light", "sun_bounce", "lamp_strength", "lamp_reach", "lamp_size", "lamps_far",
-        "lamps_body", "lamps_plants", "lamps_crystals", "lamps_windows", "lamps_all", "lamps_flames", "water", "sky_living", "sky_colour", "sky_glow", "sky_sunlight", "sky_tint", "draw_distance", "draw_fog", "draw_light",
+        "lamps_body", "lamps_plants", "lamps_crystals", "lamps_windows", "lamps_all", "lamps_flames", "water", "sky_living", "sky_colour", "sky_glow", "sky_sunlight", "sky_tint", "sky_tint_all", "draw_distance", "draw_fog", "draw_light",
         "lamps_own", "ao_strength", "ao_radius", "dlss_effects",
         "traced_bounces", "traced_bodies", "traced_lamps", "traced_preset", "traced_shine", "traced_rough",
         "traced", "effect_light", "spell_light", "ability_light", "skill_light", "monster_light", "pet_light", "item_light",

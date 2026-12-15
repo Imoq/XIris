@@ -177,7 +177,7 @@ struct LookOptions {
     // and light are the same all day (one light record: Abyssea) none of the hour's own: no glow, no twilight, no night
     // colour, sunlight as the game's. In every lighting, and with XIris's graphics off too (the sky part): it is the
     // game's own sky, drawn through the same draws.
-    uint32_t sky_living = 0;
+    uint32_t sky_living = 0, sky_tint_all = 0;   // (sky_tint_all: a trial switch, Sky Tint on the sun too, not only the moon)
     float sky_colour = 1.f, sky_glow = 1.f, sky_sunlight = 1.f, sky_tint = 0.25f;
     // Draw Distance (with our own scenery): how far, in units, the zone's land is drawn though the game's camera lists
     // leave it out (SceneRegistry::far_distance); the game's fog keeps its own range and fades the rest by then. 0: off,
@@ -585,6 +585,7 @@ inline constexpr LookSetting kLookSettings[] = {
     look_switch("lamps_flames", "lamps flames", "native.rt_lamps_flames", &LookOptions::lamps_flames),
     look_switch("water", "water", "native.rt_water", &LookOptions::water),
     look_switch("sky_living", "sky living", "native.sky_living", &LookOptions::sky_living),
+    look_switch("sky_tint_all", "sky suntint", "native.sky_tint_all", &LookOptions::sky_tint_all),
     look_number("sky_colour", "sky colour", "native.sky_colour", &LookOptions::sky_colour, 0, 2),
     look_number("sky_glow", "sky glow", "native.sky_glow", &LookOptions::sky_glow, 0, 2),
     look_number("sky_sunlight", "sky sunlight", "native.sky_sunlight", &LookOptions::sky_sunlight, 0, 2),
