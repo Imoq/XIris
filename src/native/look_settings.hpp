@@ -172,7 +172,7 @@ struct LookOptions {
     // where the game draws no glow round the sun: clouds, rain), the moon's cool light on the night sky and a glow round
     // the moon. With our own sun and moon light, their light coloured as through the air (`sky_sunlight`): gold to
     // orange as the sun lowers, cool under the moon; and the sky's own light (shade, the open sky's light, bounce light's
-    // sky) that share of the way toward the colour of the game's sky this moment, its brightness kept (`sky_tint`, 0 to
+    // sky) and the moon's, never the sun's, that share of the way toward the colour of the game's sky this moment, its brightness kept (`sky_tint`, 0 to
     // 1). The low sun's glow and twilight's band as warm as the game's own horizon is at that hour, and in a zone whose sky
     // and light are the same all day (one light record: Abyssea) none of the hour's own: no glow, no twilight, no night
     // colour, sunlight as the game's. In every lighting, and with XIris's graphics off too (the sky part): it is the
