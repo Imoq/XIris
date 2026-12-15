@@ -494,7 +494,10 @@ float2 sun_pixel(uint2 xy) {
                 const float w = asfloat(s.x);
                 const float3 p = point_at(px, w);
                 const float3 n = normalize(mul(float4(unoct(s.y), 0), inverse_view).xyz);
-                away = dot(n, light.xyz) < 0;   // (then from its far side: its own triangle is not in the way)
+                // Turned from the light: from its far side (its own triangle is not in the way). A wall edge-on to the light
+                // faces it by the stored normal's rounding alone (about 0.001), whose sign changed as the camera turned: it
+                // counts as facing the light, or its shadow came and went.
+                away = dot(n, light.xyz) < -0.002;
                 ray.Origin = p + (away ? -n : n) * (0.02 + 1e-5 * w);
                 footprint = 2 * w * size.w / projection.y * saturate(abs(dot(n, light.xyz))) /
                             max(dot(n, normalize(inverse_view[3].xyz - p)), 0.05);
