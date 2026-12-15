@@ -558,6 +558,8 @@ AO Only=仅显示环境光遮蔽 (AO Only)
 Ambient occlusion by itself on white, to see where it falls. Path tracing (which shades corners itself) is off while it shows.=在白模上单独显示 AO 暗角分布；开启时暂时暂停路径追踪。
 Show Light Sources=显示所有光源球体
 Every lamp light near you as a ball of its color, where its light comes from, through walls too. Dark rim: the game's light; white rim: moved to the visible flame; green rim: added by XIris.=用彩色发光球标出附近每个灯具的光源位置（可透墙）：深边=原版灯、白边=已对齐火苗、绿边=XIris 补全。
+Lights Only=仅显示光源
+In place of the picture: only XIris's own lights (lamps, crystals, spells, abilities, weapon glows), as colors. Dark blue is faint, then green and yellow, red is strongest; grey is none. Sun, sky and the game's own light are left out, and walls do not block it here: it shows how far each light reaches. Each light near you gets a label: what it is, its reach and its strength.=以颜色代替画面，只显示 XIris 自己的光源（灯、水晶、魔法、技能、武器光芒）：深蓝最弱，其次绿色和黄色，红色最强；灰色表示没有光。不含太阳、天空和游戏自身的光，墙壁也不遮挡：显示每个光源能照多远。附近每个光源都有标签：种类、范围和强度。
 Material Map Coverage=材质贴图覆盖率检查
 Material colors: grey unassigned, blue-grey stone, brown wood, cyan metal, gold sand, dark brown soil, white snow, purple fabric, beige paper, green plants, light blue ice, terracotta ceramic, deep blue water. Bright green: a pack's maps in use. Red: the pack has none for that texture.=材质颜色：灰色为未分类，蓝灰色为石头，棕色为木材，青色为金属，金色为沙子，深棕色为泥土，白色为雪，紫色为布料，米色为纸，绿色为植物，浅蓝色为冰，赤陶色为陶瓷，深蓝色为水。亮绿色：正在使用材质包贴图。红色：材质包中没有该纹理的贴图。
 With surface shine set by the surface, colours show the built-in material class. Grey marks unassigned scenery and green marks active pack maps. In the pack-only view, green marks matches and red marks textures missing from the pack.=反光按表面材质决定时，不同颜色表示内置材质类别。灰色表示尚未分类的场景表面，绿色表示正在使用材质包中的贴图。仅查看材质包时，绿色表示已匹配，红色表示包中缺少对应的贴图。

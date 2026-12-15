@@ -65,4 +65,48 @@ inline void lamp_cap(float glow, float &reach, float &power) {
     reach = (std::min)(reach, 1.25f * by_reach);
     power = (std::min)(power, 1.5f * by_power);
 }
+// Lamp kinds: a lamp's light by what it is, not by the game's number for it (which follows neither kind nor size: it
+// gives braziers, the largest fires, power 2, and street lamps less than wall lamps). The model that holds a lamp
+// (the smallest piece of scenery whose box holds its flame, 0.3 units to spare) names its kind and size tier, sorted by
+// eye from photographs of the 150 commonest holders (lamp_kinds.inl). A name used for different models in different
+// zones is matched by the holder's largest side too, within a fifth (`side`; 0: any). Its reach and power: its kind's
+// for a middle lamp, times its tier's (small or large by its drawn glow or flame against its kind's middle). Starting
+// values, to be tuned by eye.
+struct LampKindRow { char name[17]; float side; uint8_t kind, tier; };
+inline constexpr LampKindRow kLampKindRows[]{
+#include "lamp_kinds.inl"
+};
+struct LampKind { const char *name; float reach, power; };
+inline constexpr LampKind kLampKinds[]{
+    {"candlestand", 5, 4}, {"table lamp", 5, 4}, {"wall lamp", 8, 6}, {"wall torch", 8, 6}, {"fire on a rock", 8, 6},
+    {"ceiling lamp", 9, 7}, {"street lamp", 10, 8}, {"standing torch", 10, 8}, {"brazier", 12, 10}, {"campfire", 14, 12},
+};
+inline constexpr const char *kLampTiers[3]{"small", "middle", "large"};
+inline constexpr float kTierReach[3]{0.75f, 1.f, 1.25f}, kTierPower[3]{0.6f, 1.f, 1.5f};
+// The row for a holder model by its name as the game holds it (16 characters, a zero byte read as a space) and its
+// box's largest side; null: none.
+inline const LampKindRow *lamp_kind_of(const char *holder, float side) {
+    for (const LampKindRow &r : kLampKindRows) {
+        const size_t n = std::strlen(r.name);
+        if (std::strncmp(r.name, holder, n) || (n < 16 && holder[n] != ' ' && holder[n] != 0)) continue;
+        if (!r.side || std::fabs(side - r.side) <= 0.2f * r.side) return &r;
+    }
+    return nullptr;
+}
+// A light's share of its full strength by its power times its colour now (`level`): of the strongest read of it (`most`), or
+// where that is under a quarter of what the whole game gives its kind (`usual`; the zone entered by day), of that.
+inline float lamp_level_share(float level, float most, float usual) {
+    const float full = most < 0.25f * usual ? usual : most;
+    return full > 0 ? (std::min)((std::max)(level / full, 0.f), 1.f) : 0.f;
+}
+// Whether a lamp whose pictures the game has not drawn in this zone is lit at its flame all the same: one the game has run,
+// as its kind's drawn copies; one with a holder's kind, by a light's schedule (`scheduled`), one the server switches only
+// once run. Never a spare at the zone's middle.
+inline bool undrawn_lamp_lights(bool spare, bool ran, bool switched, bool kind_drawn, bool scheduled) {
+    return !spare && ((kind_drawn && ran && !switched) || (scheduled && (ran || !switched)));
+}
+inline void lamp_of_kind(const LampKindRow &r, float &reach, float &power) {
+    reach = kLampKinds[r.kind].reach * kTierReach[r.tier];
+    power = kLampKinds[r.kind].power * kTierPower[r.tier];
+}
 }

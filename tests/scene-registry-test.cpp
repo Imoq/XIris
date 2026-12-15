@@ -370,6 +370,31 @@ int main(int argc,char **argv) {
             lamp_of_size(0.f,reach,power); lamp_of_size(0.3f,r2,p2); CHECK(reach==r2 && power==p2 && power>1.f);
             lamp_of_size(440.f,reach,power); lamp_of_size(16.f,r2,p2); CHECK(reach==r2 && power==p2 && power<11.f && reach<12.f);
             lamp_of_size(NAN,reach,power); CHECK(fabsf(reach-8.f)<1e-4f && fabsf(power-6.f)<1e-4f);
+            // Lamp kinds by holder model, its name as the game holds it (a zero byte a space): a whole name only; a name
+            // used for different models in different zones only at its own size, within a fifth.
+            const LampKindRow *brazier=lamp_kind_of("tourou          ",2.f),*sconce=lamp_kind_of("lanp            ",1.f);
+            CHECK(brazier && !strcmp(kLampKinds[brazier->kind].name,"brazier") && sconce && !strcmp(kLampKinds[sconce->kind].name,"wall lamp"));
+            CHECK(lamp_kind_of("tourou",2.f)==brazier && !lamp_kind_of("touroux         ",2.f) && !lamp_kind_of("tour            ",2.f));
+            const LampKindRow *crate=lamp_kind_of("lamp            ",0.7f);
+            CHECK(crate && !strcmp(kLampKinds[crate->kind].name,"table lamp") && lamp_kind_of("lamp            ",0.8f)==crate);
+            for (const float side:{1.05f,1.26f}) {   // (Jeuno's bracket lantern: another model of that name)
+                const LampKindRow *bracket=lamp_kind_of("lamp            ",side);
+                CHECK(bracket && !strcmp(kLampKinds[bracket->kind].name,"wall lamp") && bracket->tier==1);
+            }
+            CHECK(!lamp_kind_of("lamp            ",0.9f) && !lamp_kind_of("lamp            ",0.5f) && !lamp_kind_of("ramp01          ",1.f));
+            // (its light: its kind's for a middle lamp, a small one shorter and dimmer, a large one longer and brighter)
+            for (const LampKindRow &r:kLampKindRows) CHECK(r.kind<std::size(kLampKinds) && r.tier<3 && r.side>=0.f);
+            const LampKindRow mid{"x",0,8,1},big{"x",0,8,2},little{"x",0,8,0};
+            lamp_of_kind(mid,reach,power); CHECK(reach==12.f && power==10.f);
+            lamp_of_kind(big,r2,p2); CHECK(r2>reach && p2>power);
+            lamp_of_kind(little,r2,p2); CHECK(r2<reach && p2<power);
+            // (a light turned down by its power: off at none, whatever its schedule says; one first read by day is not full)
+            CHECK(lamp_level_share(0.f,8.f,8.f)==0.f && lamp_level_share(0.f,0.f,0.f)==0.f && lamp_level_share(4.f,4.f,8.f)==1.f);
+            CHECK(lamp_level_share(2.f,8.f,8.f)==0.25f && lamp_level_share(0.16f,0.16f,8.f)==0.02f);
+            // A lamp not drawn yet: lit by its schedule whether the game has run it or not; one the server switches only once run.
+            CHECK(undrawn_lamp_lights(false,false,false,false,true) && undrawn_lamp_lights(false,true,true,false,true));
+            CHECK(!undrawn_lamp_lights(false,false,true,true,true) && !undrawn_lamp_lights(true,true,false,true,true));
+            CHECK(undrawn_lamp_lights(false,true,false,true,false) && !undrawn_lamp_lights(false,false,false,true,false));
         }
         // A draw moved by a world offset: in the effect pass (identity view, the world matrix placing it in the camera's
         // space) the offset turns with the camera; in a pass whose view is the camera, it is the offset itself.
