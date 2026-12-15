@@ -3,6 +3,7 @@
 #include "native.hpp"
 #include "xi.hpp"
 #include <algorithm>
+#include <chrono>
 #include <cstdio>
 #include <cstring>
 #include <cwchar>
@@ -57,10 +58,14 @@ static const MaterialIndex &material_labels() {
     static const MaterialIndex labels = [] {
         MaterialIndex index;
         std::vector<uint8_t> bytes;
+        const auto start = std::chrono::steady_clock::now();
         // (the download's xiris folder; in a build, and an install whose xiris folder is from 1.0.14 or before: beside d3d8.dll)
-        if (material_read_file(dll_dir() + L"\\xiris\\material-labels.bin", bytes) || material_read_file(dll_dir() + L"\\material-labels.bin", bytes))
+        const bool loaded = material_read_file(dll_dir() + L"\\xiris\\material-labels.bin", bytes) ||
+                            material_read_file(dll_dir() + L"\\material-labels.bin", bytes);
+        const std::chrono::duration<double, std::milli> elapsed = std::chrono::steady_clock::now() - start;
+        if (loaded)
             index.read(bytes, "XMLB");
-        log("native: %zu surface material labels", index.content.size());
+        log("native: %zu surface material labels read_ms=%.2f", index.content.size(), elapsed.count());
         return index;
     }();
     return labels;

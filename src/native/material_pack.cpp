@@ -5,7 +5,6 @@
 #include <cctype>
 #include <cstring>
 #include <cwchar>
-#include <fstream>
 #include <system_error>
 
 namespace xi12::native {
@@ -143,18 +142,22 @@ std::wstring material_path(const std::wstring &dir, uint64_t key) {
 }
 
 bool material_read_file(const std::wstring &path, std::vector<uint8_t> &out) {
-    std::ifstream f(path, std::ios::binary | std::ios::ate);
-    if (!f)
+    // MSVC's filebuf splits even binary reads into 4095-byte chunks. The first scene needs the whole label table.
+    HANDLE file = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING, 0, nullptr);
+    if (file == INVALID_HANDLE_VALUE)
         return false;
-    const auto size = f.tellg();
-    if (size <= 0 || size > (64ll << 20))
-        return false;
-    try {
-        out.resize(size_t(size));
-    } catch (const std::bad_alloc &) {   // (the 32-bit game's address space)
-        return false;
+    LARGE_INTEGER size;
+    bool ok = false;
+    if (GetFileSizeEx(file, &size) && size.QuadPart > 0 && size.QuadPart <= (64ll << 20)) {
+        try {
+            out.resize(size.LowPart);
+            DWORD got;
+            ok = ReadFile(file, out.data(), size.LowPart, &got, nullptr) && got == size.LowPart;
+        } catch (const std::bad_alloc &) {   // (the 32-bit game's address space)
+        }
     }
-    return bool(f.seekg(0).read(reinterpret_cast<char *>(out.data()), size));
+    CloseHandle(file);
+    return ok;
 }
 
 MaterialReader::Read MaterialReader::read(const Ask &a) {
