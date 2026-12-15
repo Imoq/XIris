@@ -437,7 +437,7 @@ struct SceneRegistry {
     struct RejectedTick { uint64_t frame = 0, count = 0; uintptr_t entity = 0; uint32_t index = 0; uint8_t reason = 0; };
     std::unordered_map<uintptr_t, RejectedTick> rejected_ticks;
 #endif
-    float actor_scene_delta = 0;
+    float actor_scene_delta = 0, actor_scene_pair = 1;
     // The game's frame steps (camera +0x28, at least 1; the motion clocks' delta, 0x10014CF0 in build 0x6A7297F5),
     // read at the draw step for the head-look easing. Null keeps the update-time head-look (one draw step late).
     float (__cdecl *actor_frame_steps)() = nullptr;
@@ -528,7 +528,7 @@ struct SceneRegistry {
     const char *init_actors(ClientText text);
     void reset_entity(uintptr_t entity);
     void resource_retired(uintptr_t actor);
-    void actor_scene_begin(float delta);
+    void actor_scene_begin(float delta, float pair_step = 1);
     void actor_scene_end();
     void actor_native_pose(uintptr_t actor, uint32_t wrapper);
     // Debug builds: where the game's own drawing puts a player's body while our copy keeps it on our clock (a

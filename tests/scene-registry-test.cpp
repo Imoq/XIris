@@ -760,6 +760,13 @@ int main(int argc,char **argv) {
             CHECK(overlay.advance(.5f) && overlay.inputs().nodes.empty());
             put(model,0x64,uint32_t(0)); put(model,0x28,addr(node));
         }
+        {   // A motion of two steps goes on by the pair step (an insect's wing beat at the game's 30 frames a second), not the tick.
+            put(clip,0x34,uint16_t(2)); put(clip,0x36,1.f); put(node,8,uint8_t(0)); put(node,0x10,1.f); put(node,0x24,0.f);
+            put(node,0x28,1.f); put(node,0x2c,int32_t(0));
+            OwnedActorAnimation wings; CHECK(wings.capture(addr(actor),addr(model),addr(manager),0x123456));
+            CHECK(wings.advance(.5f,.25f) && wings.inputs().nodes[0].state.time==.25f);
+            CHECK(wings.advance(.5f) && wings.inputs().nodes[0].state.time==1.25f);   // (the game's own: one a drawn frame)
+        }
         put(clip,0x34,uint16_t(2)); put(clip,0x36,0.f);
         put(node,8,uint8_t(0)); put(node,0xc,0.f); put(node,0x10,1.f); put(node,0x14,0.f);
         put(node,0x18,0.f); put(node,0x24,0.f); put(node,0x28,0.f);

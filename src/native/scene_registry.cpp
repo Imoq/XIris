@@ -1907,8 +1907,8 @@ void SceneRegistry::actor_interaction_proxy(uintptr_t actor) {
         o->interaction_proxy = true;
 }
 #endif
-void SceneRegistry::actor_scene_begin(float delta) {
-    ++actor_scene_ticks; actor_scene_delta = delta;
+void SceneRegistry::actor_scene_begin(float delta, float pair_step) {
+    ++actor_scene_ticks; actor_scene_delta = delta; actor_scene_pair = pair_step;
 }
 void SceneRegistry::actor_scene_end() {
     if (!roster_ready || !in_world || !schedule_actor_pose) return;
@@ -1918,7 +1918,7 @@ void SceneRegistry::actor_scene_end() {
         if (!actor_background_consumer(o) || o.actor || o.hidden || !o.owned_animation ||
             o.last_native_scene_tick == actor_scene_ticks) continue;
         try {
-            if (!o.owned_animation->advance(actor_scene_delta)) continue;
+            if (!o.owned_animation->advance(actor_scene_delta, actor_scene_pair)) continue;
             auto pose = o.owned_animation->evaluate(o.key);
             if (!pose) continue;
             o.owned_pose = std::move(pose); o.owned_pose_frame = frame;
@@ -2259,7 +2259,7 @@ void SceneRegistry::actor_tick(uintptr_t actor, uint32_t model, uint32_t manager
         // The game holds this body (a replacement actor, or the same one waiting for a file it requested) but cannot
         // pose it yet. Keep the retained visual moving until the game's first pose replaces it.
         try {
-            if (o.owned_animation->advance(actor_scene_delta))
+            if (o.owned_animation->advance(actor_scene_delta, actor_scene_pair))
                 if (auto pose = o.owned_animation->evaluate(o.key)) {
                     o.owned_pose = std::move(pose); o.owned_pose_frame = frame; o.owned_pose_tick = o.actor_ticks;
                     ++o.actorless_ticks; deform_actor_snapshot(o);

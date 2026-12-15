@@ -54,6 +54,7 @@ int32_t g_fade_w = 1;
 uintptr_t g_scale, g_scale_out, g_accessor, g_d8c, g_d88, g_effects, g_counter_fn, g_net_icon, g_history, g_segment, g_sweep,
     g_recovery_hold, g_trail_tail, g_job_walker, g_eb0_ret, g_app_slot, g_lerp;
 float g_ground_reach = 1, g_call_step = 1, g_web0 = 1;
+float g_shove_pass = 1;   // what a knockback's loop takes off its tick each pass: `n` passes for the frame's `s` 60ths
 uint32_t g_ent_frame = 0;
 uint8_t g_glow_on, g_net_icon_on, g_history_on, g_obstruction_on, g_trail_on, g_counter_on, g_gust_on;
 int32_t g_glow_counter = 0;
@@ -70,7 +71,8 @@ enum Group : uint8_t {
     Entities, Glow, Visibility, Player, MovementDeadband, MotionFade, CameraGate, NetIcon, History, Obstruction, ZoomReturn,
     LightBlend, ShadowDirection, CastBar, ActorState, WorldPhase, Trails, EventWalk, EventMove, EventTimedMove, SoundGrace,
     MouseRepeat, HelpDesk, ConnectionRetry, ActorCounters, PreviewCamera, WindGusts, HoldBar, PlayerGravity, EffectSound,
-    EffectSkeleton, MovedFlag, GroundSweep, ScheduleMoves, MapWindow, ModelTurn, HeadTurn, WindowSlide, MapFade, kGroups
+    EffectSkeleton, MovedFlag, GroundSweep, ScheduleMoves, MapWindow, ModelTurn, HeadTurn, WindowSlide, MapFade, Knockback,
+    TimedPush, kGroups
 };
 uint8_t g_on[kGroups] = {};
 bool g_found[kGroups] = {};
@@ -101,6 +103,18 @@ double __cdecl push_factor(double x, float d) {
 }
 // The heading loops: the caller's per-60th k as the factor for sig.
 void __cdecl convert_k(float *k) { *k = float(1 - std::pow(1 - clamp01(*k), g_sig)); }
+
+// A knocked-back body's slide. Each pass was one 60th: the place moves by the speed, and once the push is over the speed
+// loses a share k of itself. Over sig 60ths the place takes the part of those moves that falls in them, so the body ends
+// where the game's own passes leave it at any frame rate.
+double shove_lost(double k) { return g_sig == 1 ? k : 1 - std::pow(1 - clamp01(k), g_sig); }
+void shove(float *place, const float *speed, double share) { for (int i = 0; i < 3; ++i) place[i] = float(place[i] + speed[i] * share); }
+void __cdecl shove_steady(float *place, const float *speed) { shove(place, speed, g_sig); }
+void __cdecl shove_slowing(float *place, const float *speed) {
+    const double k = speed[4];   // (the actor's +0x140; its speed is at +0x130)
+    shove(place, speed, k > 0 ? shove_lost(k) / k : g_sig);
+}
+void __cdecl shove_loss(float *lost, const float *speed, float k) { for (int i = 0; i < 3; ++i) lost[i] = float(speed[i] * shove_lost(k)); }
 
 // A counter the game counts down by 1 a call, run down by a fraction instead; a write of the game's restarts it.
 struct Shadow { int32_t last = 0; double value = 0; bool valid = false; };
@@ -466,6 +480,7 @@ float __cdecl smooth_tick(uintptr_t ret, uintptr_t esi) {
     return kind == W ? whole : kind == S ? float(g_frame.s) : kind == N ? float(g_frame.n) : special(kind, esi);
 }
 bool smooth_move_real() { return g_move_real; }
+float smooth_pair_step() { return g_on[Motion] ? g_call_step : 1.f; }
 void smooth_tick_entry(uintptr_t tick, uintptr_t entry) { if (g_accessor == tick) g_accessor = entry; }
 
 namespace {
@@ -852,6 +867,10 @@ __declspec(naked) void gust_stub() {
         ret
     }
 }
+// The knockback's calls of the vector helpers, with their own arguments.
+__declspec(naked) void shove_steady_stub() { __asm { jmp shove_steady } }
+__declspec(naked) void shove_slowing_stub() { __asm { jmp shove_slowing } }
+__declspec(naked) void shove_loss_stub() { __asm { jmp shove_loss } }
 
 // ---- Where each routine is (the game's own code, found by pattern; TrueFPS's table, its RVAs as comments) --------------
 enum class Kind : uint8_t {
@@ -862,7 +881,7 @@ enum class Kind : uint8_t {
     Byte,         // the first byte as `new_byte`
     Disp8,        // a `jle disp8`'s displacement as `new_byte` (the original in float2_bits)
 };
-enum class Target : uint8_t { None, Scale, ScaleOut, StepAccessor, FrameCounter, NetIconFn, HistoryWriter, SegmentTest, TrailStep, JobWalker, Sweep, Lerp };
+enum class Target : uint8_t { None, Scale, ScaleOut, StepAccessor, FrameCounter, NetIconFn, HistoryWriter, SegmentTest, TrailStep, JobWalker, Sweep, Lerp, Add };
 enum class Global : uint8_t { None, D8C, D88, EffectsObj };
 enum class Band : uint8_t { Exact, UnitPositive, UnitNegative };
 struct SiteSpec {
@@ -926,6 +945,14 @@ constexpr const char *kLocHeadBlend = "68 ?? ?? ?? ?? 8D 94 24 84 00 00 00 51 8D
 constexpr const char *kLocSlideX = XI_SLIDE "03 C3", *kLocSlideY = XI_SLIDE "03 D8";   // (x adds bx, y into bx)
 #undef XI_SLIDE
 constexpr const char *kLocMapFade = "8A 96 A4 00 00 00 8B FA 81 E7 FF 00 00 00 3B CF";
+constexpr const char *kLocPairMotion = "D8 05 ?? ?? ?? ?? EB 0C E8 ?? ?? ?? ?? D8 4C 24 10";
+constexpr const char *kLocKnockback = "83 EC 10 53 56 57 8B F1 E8 ?? ?? ?? ?? D9 86 44 01 00 00 8B 86 44 01 00 00 D8 E1";
+constexpr const char *kLocKnockHold = "53 57 E8 ?? ?? ?? ?? 83 C4 08 D9 44 24 0C D8 25 ?? ?? ?? ?? D9 54 24 0C";
+constexpr const char *kLocKnockSlow = "57 53 E8 ?? ?? ?? ?? 83 C4 08 8B 96 40 01 00 00 8D 44 24 10 52 57 50 E8 ?? ?? ?? ?? 8D 4C 24 1C 51 57 57 "
+                                      "E8 ?? ?? ?? ?? D9 44 24 24 D8 25 ?? ?? ?? ?? 83 C4 18";
+constexpr const char *kLocTimedPush = "51 56 57 8B F9 E8 ?? ?? ?? ?? D9 87 18 01 00 00 D8 E1";
+constexpr const char *kLocPushOn = "56 57 E8 ?? ?? ?? ?? D9 44 24 10 D8 25 ?? ?? ?? ?? 83 C4 08 D9 54 24 08";
+constexpr const char *kLocPushEnd = "56 53 E8 ?? ?? ?? ?? D9 44 24 14 D8 25 ?? ?? ?? ?? 83 C4 08 D9 54 24 0C";
 constexpr SiteSpec kSites[] = {
     // 0 the look-at follow loop (0x1F5D9)
     {"look-at factor call", kLocLookAt, 0, "68 ?? ?? ?? ?? 52", -6, Kind::CallToStub, 5, 0, 0, 0, 0, Target::Scale, Global::None, 0, &scale_stub_lookat, nullptr, nullptr, 0, Band::Exact, -5, &g_lookat_bits},
@@ -1025,6 +1052,19 @@ constexpr SiteSpec kSites[] = {
     {"window slide y least step on", kLocSlideY, 0x37, nullptr, 0, Kind::SwapImm, 6, 2, kBits1, 0, 0, Target::None, Global::None, 0, nullptr, &g_slide_up, nullptr, 0, Band::Exact, 0, nullptr},
     // 69 the map's fade step (0x1EF150)
     {"map fade step", kLocMapFade, 0, nullptr, 0, Kind::ReplaceCall, 6, 0, 0, 0, 0, Target::None, Global::None, 0, &map_fade_stub, nullptr, nullptr, 0, Band::Exact, 0, nullptr},
+    // 70 a motion of two steps (an insect's wing beat) goes on by one a drawn frame (0x1A9B3): by native's frames
+    {"two-step motion", kLocPairMotion, 0, nullptr, 0, Kind::SwapImm, 6, 2, kBits1, 0, 0, Target::None, Global::None, 0, nullptr, &g_call_step, nullptr, 0, Band::Exact, 0, nullptr},
+    // 71-75 the knockback's slide (0xAAB80): at full speed, then slowing
+    {"knockback move", kLocKnockHold, 2, nullptr, 0, Kind::CallToStub, 5, 0, 0, 0, 0, Target::Add, Global::None, 0, &shove_steady_stub, nullptr, nullptr, 0, Band::Exact, 0, nullptr},
+    {"knockback pass", kLocKnockHold, 14, nullptr, 0, Kind::SwapImm, 6, 2, kBits1, 0, 0, Target::None, Global::None, 0, nullptr, &g_shove_pass, nullptr, 0, Band::Exact, 0, nullptr},
+    {"knockback slowing move", kLocKnockSlow, 2, nullptr, 0, Kind::CallToStub, 5, 0, 0, 0, 0, Target::Add, Global::None, 0, &shove_slowing_stub, nullptr, nullptr, 0, Band::Exact, 0, nullptr},
+    {"knockback speed lost", kLocKnockSlow, 23, nullptr, 0, Kind::CallToStub, 5, 0, 0, 0, 0, Target::ScaleOut, Global::None, 0, &shove_loss_stub, nullptr, nullptr, 0, Band::Exact, 0, nullptr},
+    {"knockback slowing pass", kLocKnockSlow, 44, nullptr, 0, Kind::SwapImm, 6, 2, kBits1, 0, 0, Target::None, Global::None, 0, nullptr, &g_shove_pass, nullptr, 0, Band::Exact, 0, nullptr},
+    // 76-79 the push for a set time (0xAAE00), and its last move
+    {"timed push move", kLocPushOn, 2, nullptr, 0, Kind::CallToStub, 5, 0, 0, 0, 0, Target::Add, Global::None, 0, &shove_steady_stub, nullptr, nullptr, 0, Band::Exact, 0, nullptr},
+    {"timed push pass", kLocPushOn, 11, nullptr, 0, Kind::SwapImm, 6, 2, kBits1, 0, 0, Target::None, Global::None, 0, nullptr, &g_shove_pass, nullptr, 0, Band::Exact, 0, nullptr},
+    {"timed push last move", kLocPushEnd, 2, nullptr, 0, Kind::CallToStub, 5, 0, 0, 0, 0, Target::Add, Global::None, 0, &shove_steady_stub, nullptr, nullptr, 0, Band::Exact, 0, nullptr},
+    {"timed push last pass", kLocPushEnd, 11, nullptr, 0, Kind::SwapImm, 6, 2, kBits1, 0, 0, Target::None, Global::None, 0, nullptr, &g_shove_pass, nullptr, 0, Band::Exact, 0, nullptr},
 };
 constexpr size_t kSiteCount = sizeof kSites / sizeof kSites[0];
 constexpr size_t kSpringSite = 6;
@@ -1053,7 +1093,7 @@ const GroupSpec kGroupSpecs[kGroups] = {
     {"actor heading", 18, 2, "FF 90 3C 01 00 00 89 44 24 14 DB 44 24 14 D8 0D ?? ?? ?? ?? D9 5C 24 14 E8 ?? ?? ?? ??", 24, 0xc6882, {{0xc6887, N, "D9 54 24 ?? D8 1D ?? ?? ?? ??"}, {0xc6c69, N, "D9 54 24 ?? D8 1D ?? ?? ?? ??"}}, 2},
     {"actor fades", 0, 0, kLocRenderX, 0, 0xc65ee, {{0xc76cf, S, "D8 0D ?? ?? ?? ?? D8 44 24 ??"}, {0xc7f18, S, "D8 0D ?? ?? ?? ?? D8 6C 24 ??"}}, 2},
     {"walk animation rate", 20, 2, "D8 0D ?? ?? ?? ?? D9 C9 D8 0D ?? ?? ?? ?? DE C1 D9 5C 24 04", 0, 0xc8b36, {{0xc8acd, S, "D8 4C 24 ?? EB ??"}, {0xc8aec, S, "D8 4C 24 ?? D9 54 24 ??"}}, 2},
-    {"motion playback", 0, 0, "D8 05 ?? ?? ?? ?? EB 0C E8 ?? ?? ?? ?? D8 4C 24 10", 0, 0x1a9a3, {{0x1a9b0, S, "D8 4C 24 ?? D8 46 ??"}}, 1},
+    {"motion playback", 70, 1, kLocPairMotion, 0, 0x1a9a3, {{0x1a9b0, S, "D8 4C 24 ?? D8 46 ??"}}, 1},
     {"effects engine", 22, 3, "E8 ?? ?? ?? ?? D9 9E B0 0E 00 00 5F 5E 83 C4 08", 0, 0x6a000, {{0x6a005, S, "D9 9E ?? ?? ?? ?? 5F"}}, 1},
     {"other actors' movement", 25, 3, "0F BF AE F0 00 00 00 89 6C 24 18 E8 ?? ?? ?? ??", 0, 0x8d340, {{0x8d350, EntArrive, "E8 ?? ?? ?? ?? 3B E8"}, {0x8d388, S, "D8 4E ?? D8 07"}, {0x8d394, S, "D8 4E ?? D8 46 ??"}, {0x8d3a2, S, "D8 4E ?? D8 46 ??"}, {0x8d3c3, EntDec, "E8 ?? ?? ?? ?? 66 29 86 ?? ?? ?? ??"}, {0x8d622, S, "D8 4E ?? D8 46 ??"}, {0x8d630, S, "D8 4E ?? D8 46 ??"}, {0x8d63e, S, "D8 4E ?? D8 46 ??"}, {0x8d64c, EntRot, "D8 4E ?? D8 46 ??"}, {0x8d65a, EntRot, "D8 4E ?? D8 46 ??"}, {0x8d668, EntRot, "D8 4E ?? D8 46 ??"}, {0x8d676, EntDec, "E8 ?? ?? ?? ?? 66 29 86 ?? ?? ?? ??"}}, 12},
     {"target name pulse", 28, 1, kLocGlow, 0, 0x83197, {}, 0},
@@ -1091,8 +1131,7 @@ const GroupSpec kGroupSpecs[kGroups] = {
     {"effects skeleton lifetime", 0, 0, kLocSkeletonFloor, 0, 0x478bf, {{0x478c4, EffectsKind, "D8 AB 10 01 00 00"}, {0x478dc, EffectsKind, "D8 05 ?? ?? ?? ?? D9 9B 10 01 00 00"}}, 2},
     {"player moved flag", 60, 1, kLocMoved, 0, 0xa5ba9, {}, 0},
     {"player ground sweep", 59, 1, "51 8B 0D ?? ?? ?? ?? E8 ?? ?? ?? ?? 85 C0 74 07 C6 86 E0 05 00 00 01", 7, 0xa52a1, {}, 0},
-    // Beyond TrueFPS. A weapon skill's or ability's dash to its target and move to a point (the scheduler's moves; its knockback
-    // and slide step a whole 60th a loop, left on whole 60ths).
+    // Beyond TrueFPS. A weapon skill's or ability's dash to its target and move to a point (the scheduler's moves).
     {"weapon skill and ability moves", 0, 0, kLocApproach, 12, 0xa9fcc, {{0xa9fcc, S, "D9 5C 24 08 D9 86 08 01 00 00"}, {0xaa1fc, S, "D9 5C 24 08 D9 86 08 01 00 00"}}, 2},
     // The map: opening, zoom (eased and by key), glide and a glide's start (its pan by stick or mouse tests fixed per-frame
     // distances, left on whole 60ths).
@@ -1103,6 +1142,9 @@ const GroupSpec kGroupSpecs[kGroups] = {
     {"characters' head turning", 62, 1, kLocHeadTick, 5, 0x2ad5a, {{0x2ad5a, N, "D9 54 24 10 D8 1D ?? ?? ?? ?? DF E0"}}, 1},
     {"window slide", 63, 6, kLocSlideX, 0, 0x117607, {}, 0},
     {"map fade", 69, 1, kLocMapFade, 0, 0x1ef150, {}, 0},
+    // The scheduler's other two moves: a knockback's slide, and a push for a set time.
+    {"knockback", 71, 5, kLocKnockback, 13, 0xaab8d, {{0xaab8d, S, "D9 86 44 01 00 00 8B 86 44 01 00 00"}}, 1},
+    {"timed push", 76, 4, kLocTimedPush, 10, 0xaae0a, {{0xaae0a, S, "D9 87 18 01 00 00 D8 E1"}}, 1},
 };
 
 constexpr const char *kFtol = "55 8B EC 83 C4 F4 9B D9 7D FE 9B 66 8B 45 FE 80 CC 0C 66 89 45 FC D9 6D FC DF 7D F4 D9 6D FE 8B 45 F4 8B 55 F8 C9 C3";
@@ -1128,6 +1170,7 @@ constexpr const char *kHistoryFn =
     "BB 03 00 00 00 8D 70 F4 56 50 E8 ?? ?? ?? ?? 83 C4 08 4B 8B C6 75 EE 55 57 E8 ?? ?? ?? ?? 8A 47 34 83 C4 08 FE C0 5E 88 47 34 5B 5F 5D C2 08 00";
 constexpr const char *kScaleFn = "8B 44 24 04 D9 44 24 08 D8 08 D9 18 D9 44 24 08 D8 48 04 D9 58 04 D9 44 24 08 D8 48 08 D9 58 08 C3";
 constexpr const char *kScaleOutFn = "8B 44 24 08 8B 4C 24 04 D9 44 24 0C D8 08 D9 19 D9 44 24 0C D8 48 04 D9 59 04 D9 44 24 0C D8 48 08 D9 59 08 C3";
+constexpr const char *kAddFn = "8B 44 24 04 8B 4C 24 08 D9 00 D8 01 D9 18 D9 41 04 D8 40 04 D9 58 04 D9 41 08 D8 40 08 D9 58 08 C3";
 // out = a * (1 - t) + b * t, cdecl (out, b, a, t).
 constexpr const char *kLerpFn = "D9 05 ?? ?? ?? ?? D8 64 24 10 8B 44 24 0C 8B 4C 24 08 8B 54 24 04 D9 C0 D8 08 D9 44 24 10 D8 09 DE C1 D9 1A "
                                 "D9 C0 D8 48 04 D9 44 24 10 D8 49 04 DE C1 D9 5A 04 D8 48 08 D9 44 24 10 D8 49 08 DE C1 D9 5A 08 C3";
@@ -1162,7 +1205,7 @@ struct Found {
     std::string why[kGroups];
     std::vector<Entry> entries;
     uintptr_t scale = 0, scale_out = 0, accessor = 0, d8c = 0, d88 = 0, effects = 0, counter_fn = 0, net_icon = 0, history = 0,
-        segment = 0, sweep = 0, recovery_hold = 0, trail_tail = 0, job_walker = 0, eb0_ret = 0, lerp = 0;
+        segment = 0, sweep = 0, recovery_hold = 0, trail_tail = 0, job_walker = 0, eb0_ret = 0, lerp = 0, add = 0;
     uint32_t bits[kSiteCount] = {};
     float spring_far = 0;
 };
@@ -1242,6 +1285,7 @@ bool locate(const Image &im, Searched &searched, const SiteSpec &spec, const uin
         case Target::Scale: ok = ok && im.at(target, kScaleFn) && known(f.scale, true, "the vector helper"); break;
         case Target::ScaleOut: ok = ok && im.at(target, kScaleOutFn) && known(f.scale_out, true, "the vector helper"); break;
         case Target::Lerp: ok = ok && im.at(target, kLerpFn) && known(f.lerp, true, "the vector blend"); break;
+        case Target::Add: ok = ok && im.at(target, kAddFn) && known(f.add, true, "the vector sum"); break;
         case Target::None: break;
         }
         if (!ok) { if (why.empty()) why = std::string(spec.name) + ": its call is not the expected one"; return false; }
@@ -1473,7 +1517,7 @@ void smooth_frame(double s, double whole, double carry_before, double real, bool
             for (auto &x : g_on) x = 0;
             g_one = 1; g_sig = 1; g_f025 = .25f; g_f0125 = .125f; g_f05 = .5f; g_sigma = 1; g_q075 = .75f; g_p025 = .25f;
             g_f001 = g_fc001 = fb(kBits001); g_f002 = fb(kBits002); g_f00001 = g_fc00001 = fb(kBits00001); g_fz025 = .25f; g_fzlow = -1; g_fzhigh = 1;
-            g_fl04 = fb(kBits04); g_fl004 = fb(kBits004); g_fsound = 1; g_call_step = 1; g_six_degree = fb(kBitsSixDeg);
+            g_fl04 = fb(kBits04); g_fl004 = fb(kBits004); g_fsound = 1; g_call_step = g_shove_pass = 1; g_six_degree = fb(kBitsSixDeg);
             g_lookat_k = fb(g_lookat_bits); g_recenter_k = fb(g_recenter_bits); g_reset_k = g_reset_f = fb(g_reset_bits); g_first_k = fb(g_first_bits);
             g_model_k = fb(g_model_bits); g_head_k = fb(g_head_bits);
             g_glow_on = g_net_icon_on = g_history_on = g_obstruction_on = g_trail_on = g_counter_on = g_gust_on = 0;
@@ -1526,6 +1570,7 @@ void smooth_frame(double s, double whole, double carry_before, double real, bool
     g_model_k = per_iteration(g_model_bits, v.one, v.sig);
     g_head_k = per_iteration(g_head_bits, v.one, v.sig);
     g_call_step = float(v.s / kNative);
+    g_shove_pass = v.n ? float(v.s / (v.n - 0.5)) : 1;   // (the half: `n` passes whatever the rounding)
     // Native frames from real 60ths: the name pulse, the whole native frames (counters, the icon, the history, trails, the
     // cutscene clocks), the cutscene step, mouse repeat and Help Desk, the preview camera's 6 degrees.
     g_glow_ticks = std::fmod(g_glow_ticks + v.move / kNative, 22.5);
