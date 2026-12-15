@@ -67,6 +67,7 @@
 {"kog_lump_m",0.00f,8,2},   // brazier, 34 lamps, flame 1.47
 {"lal_28",0.00f,2,2},   // wall lamp, 20 lamps, glow 7.00
 {"lamp",0.70f,1,0},   // table lamp, 192 lamps, glow 1.97
+{"lamp",1.26f,2,1},   // wall lamp, 16 lamps, glow 0.79
 {"lamp01",1.17f,2,2},   // wall lamp, 26 lamps, glow 3.94
 {"lamp02",0.60f,2,2},   // wall lamp, 89 lamps, glow 3.94
 {"lamp03",0.00f,2,1},   // wall lamp, 17 lamps, glow 1.18

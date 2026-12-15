@@ -377,6 +377,10 @@ int main(int argc,char **argv) {
             CHECK(lamp_kind_of("tourou",2.f)==brazier && !lamp_kind_of("touroux         ",2.f) && !lamp_kind_of("tour            ",2.f));
             const LampKindRow *crate=lamp_kind_of("lamp            ",0.7f);
             CHECK(crate && !strcmp(kLampKinds[crate->kind].name,"table lamp") && lamp_kind_of("lamp            ",0.8f)==crate);
+            for (const float side:{1.05f,1.26f}) {   // (Jeuno's bracket lantern: another model of that name)
+                const LampKindRow *bracket=lamp_kind_of("lamp            ",side);
+                CHECK(bracket && !strcmp(kLampKinds[bracket->kind].name,"wall lamp") && bracket->tier==1);
+            }
             CHECK(!lamp_kind_of("lamp            ",0.9f) && !lamp_kind_of("lamp            ",0.5f) && !lamp_kind_of("ramp01          ",1.f));
             // (its light: its kind's for a middle lamp, a small one shorter and dimmer, a large one longer and brighter)
             for (const LampKindRow &r:kLampKindRows) CHECK(r.kind<std::size(kLampKinds) && r.tier<3 && r.side>=0.f);
