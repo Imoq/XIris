@@ -6269,7 +6269,7 @@ namespace xi12::native
 		void sun_glow_note(UINT prims)
 		{
 			moon_card_note(prims);
-			if (!look_used_.sky_living || prims < 64 || (vs_ & 0x80000000) || (vs_ & D3DFVF_POSITION_MASK) != D3DFVF_XYZ ||
+			if (!(look_used_.sky_living || look_used_.water) || prims < 64 || (vs_ & 0x80000000) || (vs_ & D3DFVF_POSITION_MASK) != D3DFVF_XYZ ||
 				!rs_[D3DRS_ALPHABLENDENABLE] || rs_[D3DRS_DESTBLEND] != D3DBLEND_ONE || rs_[D3DRS_ZWRITEENABLE] ||
 				rs_[D3DRS_FOGENABLE] || (tss_[0][D3DTSS_COLORARG1] & 0xF) == D3DTA_TEXTURE ||
 				(tss_[0][D3DTSS_COLORARG2] & 0xF) == D3DTA_TEXTURE ||

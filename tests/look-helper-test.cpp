@@ -3913,6 +3913,103 @@ void whole_look_test(Gpu &gpu) {
         printf("whole look: %s: %u and %u pixels differ from everything's (left, right eye)\n", cases[k].name, left, right);
         check(left > 0 && right > 0 && left != ~0u && right != ~0u, (std::string("whole look: the case changes the picture: ") + covers[k]).c_str());
     }
+    // What the water mirrors with Water (Trial) (ray tracing's mirrors): marked water 3 units over the eye
+    // (the game's up is -y, this scene's +y: its water hangs, and mirrors what is below it), the wall mirrored in it, and a board hung before the wall. The board shown by the view is mirrored; the same board the view leaves out
+    // (Placement::flags bit 1) is not, nor one whose back it sees, where the wall behind it is; under whole fog the water
+    // shows the fog. Without the wall, the sun's glow lies where the light's mirror image is, and fades without an edge.
+    {
+        LookLink::Textures w;
+        const bool wet = generation(0, w, look::GenerationMirrors) && w.paint;
+        check(wet, "water: two eyes' pictures with the mirrors' acknowledged");
+        const float front[4][3] = {{-6, 2.3f, -7}, {6, 2.3f, -7}, {6, 3.2f, -7}, {-6, 3.2f, -7}};
+        const float behind[4][3] = {{6, 2.3f, -7}, {-6, 2.3f, -7}, {-6, 3.2f, -7}, {6, 3.2f, -7}};
+        const LookQuad board = look_quad(front), turned = look_quad(behind);
+        bool sent = sender.shape(7, &board, sizeof board, 4, uint32_t(offsetof(LookQuad, i)), 6, 250u << 24 | 20u << 16 | 20u << 8) &&
+                    sender.shape(8, &turned, sizeof turned, 4, uint32_t(offsetof(LookQuad, i)), 6, 250u << 24 | 20u << 16 | 20u << 8);
+        const auto with = [&](uint32_t shape, uint32_t flags) {
+            std::vector<xi12::rt::Placement> all_of = placements;
+            if (shape) all_of.push_back(placed(shape)), all_of.back().flags |= flags;
+            for (auto &p : all_of) p.flags ^= 1;   // (this scene's up is the game's down, a mirror image: its fronts by the other winding)
+            return all_of;
+        };
+        const std::vector<xi12::rt::Placement> open(placements.begin() + 4, placements.begin() + 5);   // the post alone: all sky
+        check(sent, "water: the board's shapes sent");
+        fixed(0, shift);
+        upload(w, shift, 1.f);
+        LookRaster r;
+        for (unsigned e = 0; e < 2 && wet; ++e) {
+            const LookLink::Textures &x = e ? *w.right : w;
+            look_raster(e, shift[e], 1.f, r);
+            std::vector<uint32_t> paint(size_t(kLookW) * kLookH, 0xFF000000u);
+            for (uint32_t y = 0; y < kLookH; ++y) {
+                const float dy = (1 - 2 * (float(y) - shift[e][1]) / kLookH) / kLookP22, far_off = 3 / dy;
+                for (uint32_t c = 0; c < kLookW && dy > 0.3f; ++c) {
+                    const size_t i = size_t(y) * kLookW + c;
+                    r.colour[i] = 0xFF604020u;
+                    r.depth[i] = r.sun_depth[i] = -p33 + p43 / far_off;
+                    std::memcpy(&r.surface[2 * i], &far_off, 4);
+                    r.surface[2 * i + 1] = r.lamps[2 * i + 1] = oct16(0, -1, 0);
+                    r.lamps[2 * i] = 0xFF302010u, paint[i] = 0x01302010u;   // (1 255th: the water's own surface, the mirror whole)
+                }
+            }
+            upload_pixels(gpu, x.colour.Get(), DXGI_FORMAT_B8G8R8A8_UNORM, kLookW, kLookH, r.colour.data());
+            upload_pixels(gpu, x.depth.Get(), DXGI_FORMAT_R32_FLOAT, kLookW, kLookH, r.depth.data());
+            upload_pixels(gpu, x.sun_depth.Get(), DXGI_FORMAT_R32_FLOAT, kLookW, kLookH, r.sun_depth.data(), 4, e);
+            upload_pixels(gpu, x.sun_surface.Get(), DXGI_FORMAT_R32G32_UINT, kLookW, kLookH, r.surface.data(), 8, e);
+            upload_pixels(gpu, x.sun_lamps.Get(), DXGI_FORMAT_R32G32_UINT, kLookW, kLookH, r.lamps.data(), 8, e);
+            upload_pixels(gpu, x.paint.Get(), DXGI_FORMAT_R8G8B8A8_UNORM, kLookW, kLookH, paint.data(), 4, e);
+        }
+        // The mean colour of a patch of the water, in a frame of the scene. `tune`: the slot's own.
+        const auto middle_of = [&](uint64_t frame, auto tune, double (&mean)[3]) {
+            LookOn plain = all;
+            plain.lamps = plain.ao = plain.shafts = plain.bodies = plain.soft = false;
+            look::Slot s = slot_of(plain, frame, shift, w.generation, 0, false);
+            s.water = 1, s.traced_flags = look::TracedWaterDepth;
+            tune(s);
+            mean[0] = mean[1] = mean[2] = 0;
+            for (unsigned k = 0; k < 24; ++k)   // (the meters' light settles on this scene first)
+                if (!job(w, s)) return false;
+            for (uint32_t y = 66; y < 81; ++y)
+                for (uint32_t x = 280; x < 360; ++x)
+                    for (unsigned k = 0; k < 3; ++k) mean[k] += out[0][(size_t(y) * kLookW + x) * 4 + k] / 1200.0;
+            return true;
+        };
+        const auto off = [](const double (&a)[3], const double (&b)[3]) { return std::fabs(a[0] - b[0]) + std::fabs(a[1] - b[1]) + std::fabs(a[2] - b[2]); };
+        const auto none = [](look::Slot &) {};
+        double bare[3], shown[3], left_out[3], back[3], fog[3], dry[3], dark_sky[3], sun[3], aside[3];
+        const std::vector<xi12::rt::Placement> walled = with(0, 0);
+        bool done = wet && sender.frame(3, walled) && middle_of(3, [](look::Slot &s) { s.water = 0; }, dry) && middle_of(3, none, bare) &&
+                    sender.frame(4, with(7, 0)) && middle_of(4, none, shown) && sender.frame(5, with(7, 2)) && middle_of(5, none, left_out) &&
+                    sender.frame(6, with(8, 0)) && middle_of(6, none, back) && sender.frame(7, walled);
+        done = done && middle_of(7, [](look::Slot &s) {
+            const uint32_t green = 0x00FF00;
+            s.water_fog[0] = 0.1f, s.water_fog[1] = 0.2f, s.water_fog[2] = 0.2f;
+            std::memcpy(&s.water_fog[3], &green, 4);
+        }, fog);
+        // (toward the sun: the way the patch mirrors the eye; then a quarter turn off it)
+        const float up = (1 - 2 * 73.f / kLookH) / kLookP22;
+        float sun_way[3], aside_way[3];
+        for (unsigned k = 0; k < 3; ++k)
+            sun_way[k] = -up * kCamera[4 + k] - kCamera[8 + k], aside_way[k] = -up * kCamera[4 + k] - kCamera[0 + k];
+        const auto glow = [&](const float (&way)[3]) { return [&way](look::Slot &s) {
+            std::memcpy(s.water_sun, way, sizeof way);
+            s.water_glow[0] = s.water_glow[1] = s.water_glow[2] = 0.37f;
+        }; };
+        done = done && sender.frame(8, open) && middle_of(8, none, dark_sky) && middle_of(8, glow(sun_way), sun) && middle_of(8, glow(aside_way), aside);
+        check(done, "water: every job handed off");
+        if (done) {
+            printf("water: the patch: dry %.0f %.0f %.0f; the wall mirrored %.0f %.0f %.0f; a board shown changes it by %.1f, left out of the "
+                   "view %.1f, seen from behind %.1f; whole fog %.0f %.0f %.0f; the sun adds %.1f, a quarter turn away %.1f\n", dry[0], dry[1], dry[2],
+                   bare[0], bare[1], bare[2], off(shown, bare), off(left_out, bare), off(back, bare), fog[0], fog[1], fog[2],
+                   off(sun, dark_sky), off(aside, dark_sky));
+            check(off(bare, dry) > 3, "water: it mirrors");
+            check(off(shown, bare) > 6, "water: what the view shows is mirrored");
+            check(off(left_out, bare) < 0.25 * off(shown, bare), "water: what the view leaves out is not mirrored");
+            check(off(back, bare) < 0.25 * off(shown, bare), "water: a side the raster does not draw is seen through");
+            check(fog[1] > bare[1] + 3 && fog[0] < bare[0] && fog[2] < bare[2], "water: the game's fog lies over what is mirrored");
+            check(off(sun, dark_sky) > 20 && off(aside, dark_sky) < 2, "water: the sun lies where its mirror image is");
+        }
+    }
     const auto halton = [](uint32_t i, uint32_t b) { float f = 1, r = 0; for (; i; i /= b) { f /= float(b); r += f * float(i % b); } return r; };
     const auto halton_shift = [&](unsigned j, float (&s)[2][2]) {
         for (unsigned e = 0; e < 2; ++e)

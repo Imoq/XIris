@@ -45,7 +45,8 @@ struct alignas(8) AssetSlot {
     Geometry geometry[max_geometry];
     uint64_t ready_after;
 };
-// pose: which of its shape's pose blocks. fade: an alpha-tested placement's shadow strength, 0 to 255 (full); an opaque
+// flags: bit 0 drawn with the culling reversed; bit 1 the game's view does not show it from here (its list for this place,
+// its distance): it casts, but no water mirrors it. pose: which of its shape's pose blocks. fade: an alpha-tested placement's shadow strength, 0 to 255 (full); an opaque
 // one's is not read. fill: the game's own ambient light on the piece (its area's flat fill), red in the low byte, 0 to 2 as
 // 0 to 255; fill_light: its directional lights as one, the way toward it (world, octahedral, x in the low byte, y in the
 // next, 0 to 255 for -1 to 1) and its colour (5:6:5 from bit 16, red lowest, 0 to 2): bounce light's sources where the

@@ -166,8 +166,9 @@ struct LookOptions {
     // The game's water, a trial (with our own light): where the game marks water (the zone's water map, water_map.hpp:
     // what characters wade and splash by), the colours the game paints under the water's level stay whatever Baked
     // Shading says (they are the game's water in Windurst and 79 other zones), and path tracing's water mirror lies on
-    // all such water, the sea the game draws as a moving sheet included. Off: the water mirror on the game's water
-    // planes only, as before.
+    // all such water, the sea the game draws as a moving sheet included, and shows what the view does: no land the game
+    // leaves out of it, the sky as drawn with its moon, and a soft sun (look_bounce.hlsl's water_sky). Off: the water
+    // mirror on the game's water planes only, as before.
     uint32_t water = 0;
     // The living sky, a trial: the game's sky drawn livelier, steered by its own colours this hour and weather, in every
     // zone with a sky (special skies too): the dome's colours lifted (`sky_colour`, 1 the trial's own amount), the low
