@@ -116,6 +116,7 @@ struct C {
 struct R : Row {
     R &indent(int n) { Row::indent = n; return *this; }
     R &off(bool b) { Row::off = b; return *this; }
+    R &needs(const std::string &s) { Row::needs = trs(s); return *this; }   // why its own `off` is so, where no setting above it says it
     R &why(const std::string &s) { Row::why = trs(s); return *this; }
     R &part(const std::string &s) { Row::part = trs(s); return *this; }
     R &vr_why(const std::string &s) { Row::vr_why = trs(s); return *this; }
@@ -239,8 +240,7 @@ std::vector<Row> display(const C &c) {
         choice("world", "Render Scale", { { 0, "Game Resolution" }, { 50, "50%" }, { 75, "75%" },
             { 100, "100% (Window)" }, { 125, "125%" }, { 150, "150%" }, { 200, "200%" } },
             "The resolution the 3D world is drawn at, compared with your window. Lower is faster; above 100% is sharper and "
-            "slower. Menus and names are not affected.").off(upscaled).vr_why("In VR: VR Render Scale and VR DLSS set it"),
-        state(!c.vr && upscaled ? "Set by the upscaler while Quality, Balanced or Performance is on." : ""),
+            "slower. Menus and names are not affected.").off(upscaled).needs("Set by the upscaler while Quality, Balanced or Performance is on.").vr_why("In VR: VR Render Scale and VR DLSS set it"),
         state(!c.vr && c.has("state_world") && c.has("state_window")
             ? f(tr("Render resolution %s, window %s."), c.get("state_world")->c_str(), c.get("state_window")->c_str()) : ""),
         toggle("detail", "Maximum Level of Detail (LOD)", "Scenery always uses its most detailed models at any distance, "
@@ -1046,9 +1046,11 @@ std::vector<std::vector<Row>> all_rows(const Values &v) {
                 : maps && rays ? std::string(tr("Needs Ray Tracing or Path Tracing."))
                 : strength ? std::string(tr("Only under Shadow Maps, with Enhanced Sun & Moon Lighting off."))
                 : needs_own && !r.any_card && !lit ? f(tr("Needs %s."), tr("Enhanced Sun & Moon Lighting"))
+                : own_off && !r.needs.empty() ? r.needs
                 : own_off && !up.empty() ? f(tr("Needs %s."), up.c_str())
                 : std::string(tr("Not available here."));
         }
+        else r.needs.clear();
         r.reset = !r.check && r.key != "preset" && (remembered(r.key) || r.key == "panel_lang") && changed(v, r.key);
     };
 

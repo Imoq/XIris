@@ -573,7 +573,7 @@ Off: characters get no ambient light, only the sun or moon and lamps.=关闭后�
 Path-traced characters take none=路径追踪角色不使用此环境光
 
 # ---- Tab: VR ----
-Image Quality=VR 画质
+Image Quality=画质
 VR FSR / Native AA=VR FSR / 原生抗锯齿
 VR DLSS / DLAA=VR DLSS / DLAA
 The headset's own upscaling mode (with the upscaler on the Image Quality page), apart from the desktop one.=头显专属超分辨率档位（沿用画质页面所选引擎），独立于桌面显示。

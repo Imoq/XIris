@@ -573,7 +573,7 @@ Off: characters get no ambient light, only the sun or moon and lamps.=オフに�
 Path-traced characters take none=パストレーシング時は使用しません
 
 # ---- Tab: VR ----
-Image Quality=VR 画質
+Image Quality=画質
 VR FSR / Native AA=VR FSR / ネイティブ AA
 VR DLSS / DLAA=VR DLSS / DLAA
 The headset's own upscaling mode (with the upscaler on the Image Quality page), apart from the desktop one.=ヘッドセット専用の超解像モード（デスクトップとは独立設定）。

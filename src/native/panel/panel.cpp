@@ -1262,7 +1262,12 @@ void panel_window(ULONGLONG now) {
             ImGui::EndChild();
             ImGui::PopStyleVar();
             ImGui::SameLine(0, 18 * scale_now);
-            if (ImGui::BeginChild("##xiris_page", ImVec2(0, high), ImGuiChildFlags_None, ImGuiWindowFlags_AlwaysVerticalScrollbar)) page_now(s, now);   // (its room always there: nothing moves when a page grows)
+            // (the scroll bar's room is always there, so nothing moves when a page grows; the bar only where there is more to see)
+            static bool more = false;
+            if (!more) ImGui::PushStyleColor(ImGuiCol_ScrollbarGrab, ImVec4(0, 0, 0, 0));
+            const bool drawn = ImGui::BeginChild("##xiris_page", ImVec2(0, high), ImGuiChildFlags_None, ImGuiWindowFlags_AlwaysVerticalScrollbar);
+            if (!more) ImGui::PopStyleColor();
+            if (drawn) page_now(s, now), more = ImGui::GetScrollMaxY() > 0;
             ImGui::EndChild();
             ImGui::Separator();
             strip(help);

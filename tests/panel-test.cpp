@@ -376,6 +376,8 @@ int main() {
             off = v, off["look"] = "0";
             CHECK(find(every(off), "sun_tilt").needs == "Needs XIris Graphics." && !usable(rows("display", off)).empty());
             for (const Row &r : every(off)) CHECK(r.off ? !r.needs.empty() : r.needs.empty());
+            off = v, off["dlss"] = "2";
+            CHECK(find(every(off), "world").needs.find("Set by the upscaler") == 0 && find(every(v), "world").needs.empty());
         }
         // The search: by name first, then by help, section and page; every word; greyed settings too; English names in
         // every language; nothing for no words.
