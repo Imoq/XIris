@@ -3,6 +3,7 @@
 #include "d3d8to9.hpp"
 #include "log_trim.hpp"
 #include "file_layout.hpp"
+#include "texture_memory.hpp"
 #include <cstdarg>
 #include <cstdio>
 #include <cstring>
@@ -312,6 +313,7 @@ namespace xi12
 			log("native: Windows d3d8.dll %p, Direct3DCreate8 %p (front end steps aside)", m, fn);
 			return fn ? fn(sdk_version) : nullptr;
 		}
+		texture_memory::start();
 
 		// Our own D3D12 device (docs/HOW-IT-WORKS.md). Adapter, format and caps queries go through a D3D9 object (d3d8to9's
 		// Direct3D8); its CreateDevice hands over to src/native.

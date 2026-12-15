@@ -189,7 +189,20 @@ std::vector<Row> top(const C &c) {
     };
 }
 
+// What came of Expanded Texture Memory at this start (texture_memory.hpp), or that the switch waits for the next one.
+std::string texture_memory_line(const C &c) {
+    const std::string got = c.str("state_texture_memory", "");
+    const double mb = c.num("state_texture_memory_mb");
+    if (got.empty()) return "";
+    if (got == "small") return "Not available: this game has only 2 GB of memory to work with, not 4. XIris's README says how to fix it.";
+    if (got == "unavailable") return "Not available: XIris did not find where this game build sets up its memory.";
+    if (c.on("texture_memory_failed")) return "xiris.ini could not be changed.";
+    if (c.on("texture_memory") == (got == "off")) return "Counts from the game's next start.";
+    if (got == "on" && mb && mb < 320) return f(tr("There was no room for more at this start: the game has %.0f MB."), mb);
+    return mb ? f(tr("The game has %.0f MB of texture memory now."), mb) : "";
+}
 std::vector<Row> display(const C &c) {
+    const bool memory_fixed = c.is("state_texture_memory", "small") || c.is("state_texture_memory", "unavailable");
     const bool upscaled = c.num("dlss") >= 2;
     const bool timing_off = c.is("state_timing", "off");
     return {
@@ -214,6 +227,10 @@ std::vector<Row> display(const C &c) {
         choice("panel_lang", "Language", { { 0, "Auto (System)" }, { 1, "English" }, { 2, "Chinese (Simplified)" }, { 3, "Japanese" } },
             "Panel display language (saved per PC, kept across characters and Reset to Defaults). Auto follows Windows' "
             "display language. Custom overrides can be placed in xiris\\settings\\lang\\<code>.txt (also /xiris lang auto|en|zh|ja)."),
+        toggle("texture_memory", "Expanded Texture Memory", "Gives the game 320 MB for its textures and models instead of its own "
+            "192 MB, so HD texture packs have more room before the game runs out and crashes. For every character, from the "
+            "game's next start. The LimitBreak plugin is no longer needed.").off(memory_fixed),
+        state(texture_memory_line(c)),
         toggle("update_check", "Check for Updates", "Once each time the game starts, asks GitHub whether a newer XIris is "
             "out, and says so at the foot of this panel. Off: XIris never goes online."),
         choice("cutscene_speed", "Cutscene Speed", { { 1, "Normal Speed" }, { 2, "2x Speed" }, { 3, "3x Speed" },
@@ -864,6 +881,7 @@ const std::unordered_map<std::string, std::vector<Section>> &layouts() {
         { "display", {
             { "Screen", { "vsync", "show_fps", "fps_limit", ">fps_background", "world", "sharpen", "detail", "aniso", "cutscene_speed" }, nullptr },
             { "Draw Distance", { "draw_distance", ">draw_fog", ">draw_light" }, nullptr },
+            { "Game Memory", { "texture_memory" }, nullptr },
             { "Panel", { "panel_size", "panel_lang", "update_check" }, nullptr } } },
         { "dlss", {
             { "Upscaling", { "upscaler", "dlss", "dlss_effects" }, nullptr },

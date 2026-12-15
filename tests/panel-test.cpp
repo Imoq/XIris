@@ -168,6 +168,26 @@ int main() {
         CHECK(with_start_line(ini, "dred", "") == "; mine\r\nnative.vsync = 1\n#dred = 1\nlast = 2");
         CHECK(with_start_line("", "dred", "1") == "dred = 1\r\n" && with_start_line("", "dred", "").empty());
     }
+    // Expanded Texture Memory: the line under it says what came of it at this start, and the switch is greyed where it cannot.
+    {
+        const auto says = [](const char *wanted, const char *got, const char *mb, bool &off) {
+            std::string line;
+            const auto list = rows("display", { { "texture_memory", wanted }, { "state_texture_memory", got }, { "state_texture_memory_mb", mb } });
+            for (size_t i = 0; i < list.size(); ++i)
+                if (list[i].key == "texture_memory") off = list[i].off, line = i + 1 < list.size() && list[i + 1].kind == Kind::State ? list[i + 1].label : "";
+            return line;
+        };
+        bool off = true;
+        CHECK(says("1", "on", "320", off) == "The game has 320 MB of texture memory now." && !off);
+        CHECK(says("1", "on", "192", off) == "There was no room for more at this start: the game has 192 MB." && !off);
+        CHECK(says("0", "off", "192", off) == "The game has 192 MB of texture memory now." && !off);
+        CHECK(says("1", "other", "320", off) == "The game has 320 MB of texture memory now." && !off);
+        CHECK(says("1", "on", "0", off).empty() && says("1", "", "", off).empty());
+        for (const char *got : { "on", "other" }) CHECK(says("0", got, "320", off) == "Counts from the game's next start." && !off);
+        CHECK(says("1", "off", "192", off) == "Counts from the game's next start." && !off);
+        CHECK(says("1", "small", "192", off).find("only 2 GB") != std::string::npos && off);
+        CHECK(says("1", "unavailable", "0", off).find("did not find") != std::string::npos && off);
+    }
     for (const char *vr : { "0", "1" })
         for (const char *traced : { "0", "1" })
             for (const std::string &page : pages()) {
@@ -808,6 +828,15 @@ int main() {
         CHECK(read(ini) == "dred = 1\nnative.smooth_text = 0\n");
         press("##xiris_page", "Remove##dred");
         CHECK(read(ini) == "native.smooth_text = 0\n" && !std::filesystem::exists(root / L"xiris.ini.tmp"));
+        // Expanded Texture Memory is kept there too: off writes its line, on takes it out, and the other lines stay.
+        renderer["texture_memory"] = "1", renderer["state_texture_memory"] = "on", renderer["state_texture_memory_mb"] = "320";
+        command("display"), frame(), frame(), frame();
+        press("##xiris_page", "Expanded Texture Memory");
+        CHECK(read(ini) == "native.smooth_text = 0\nnative.texture_memory = 0\n");
+        press("##xiris_page", "Expanded Texture Memory");
+        CHECK(read(ini) == "native.smooth_text = 0\n");
+        for (const char *key : { "texture_memory", "state_texture_memory", "state_texture_memory_mb" }) renderer.erase(key);
+        command("diagnostics"), frame(), frame(), frame();
         if (FILE *f = _wfopen(ini.c_str(), L"wb")) { fwrite("\xff\xfe;\0", 1, 4, f); fclose(f); }
         const std::string wide_text = read(ini);
         press("##xiris_page", "Paste a Setting##xiris_start"), press("##Popup", "Save##xiris_start");
@@ -1017,6 +1046,11 @@ int main() {
 
     // Multiple value scenarios so state lines, failure notices, diagnostic view keys and notes are all exercised.
     const std::vector<Values> scenarios = {
+        { { "ready", "1" }, { "texture_memory", "1" }, { "state_texture_memory", "on" }, { "state_texture_memory_mb", "320" } },
+        { { "ready", "1" }, { "texture_memory", "1" }, { "state_texture_memory", "on" }, { "state_texture_memory_mb", "192" } },
+        { { "ready", "1" }, { "texture_memory", "0" }, { "state_texture_memory", "on" }, { "state_texture_memory_mb", "320" } },
+        { { "ready", "1" }, { "texture_memory", "1" }, { "state_texture_memory", "small" }, { "state_texture_memory_mb", "192" } },
+        { { "ready", "1" }, { "texture_memory", "1" }, { "state_texture_memory", "unavailable" }, { "state_texture_memory_mb", "0" } },
         { { "ready", "1" }, { "state_vr", "0" }, { "headset_ready", "1" }, { "state_upscaler", "dlss" },
           { "state_timing", "on" }, { "state_smooth", "51 of 51" }, { "state_world", "1600x900" }, { "state_window", "1600x900" },
           { "dlss", "2" }, { "state_dlss", "on" }, { "framegen", "1" }, { "state_framegen", "on" }, { "state_framegen_made", "1" }, { "state_framegen_vrr", "0" },
