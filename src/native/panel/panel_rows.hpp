@@ -81,6 +81,17 @@ std::string from_code(const std::string &code);
 std::unordered_map<std::string, std::string> look_from(std::unordered_map<std::string, std::string> theirs,
                                                        const std::unordered_map<std::string, std::string> &mine);
 std::string local_start(const std::string &key);   // such a setting's start value
+// The lines of xiris.ini the Diagnostics tab takes from the clipboard (Paste a Setting): what we ask for in a reply to a
+// report, and choices too rare for a row. Each with what it does, in a player's words. Never `backend` (the game's own
+// renderer has no panel to undo it in) nor `native.nvidia_dir` (a folder to load DLLs from).
+enum class Takes { Switch, Version, Names };   // 0 or 1; "auto" or a number such as 3.1; names separated by commas
+struct StartLine { const char *key, *says; Takes takes; };
+const std::vector<StartLine> &start_lines();
+// Those lines in a text (xiris.ini's, or one copied from a post), read as the renderer reads the file: the last of a key
+// counts. Anything else in the text, and a value the key does not take, is left out.
+std::vector<std::pair<std::string, std::string>> start_lines_in(const std::string &text);
+// xiris.ini's text with that key set to the value, or without it ("" as the value); every other line as it was.
+std::string with_start_line(const std::string &ini, const std::string &key, const std::string &value);
 // A release's tag ("v1.0.16") newer than this build's number ("1.0.15"): part by part, as numbers (1.0.10 after 1.0.9).
 bool newer(const std::string &tag, const std::string &mine);
 // The headset's own settings (the renderer's VR settings, kept in its vr-settings.ini): their name there and whether they

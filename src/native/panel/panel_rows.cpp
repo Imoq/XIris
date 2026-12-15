@@ -1163,6 +1163,63 @@ std::string from_code(const std::string &code) {
     }
     return out.rfind("format=", 0) == 0 ? out : std::string();
 }
+const std::vector<StartLine> &start_lines() {
+    static const std::vector<StartLine> list = {
+        { "dred", "When the graphics card stops, xiris.log says what it was doing. 1: on. 0: off.", Takes::Switch },
+        { "d3d12_debug", "Direct3D's own checks, written to xiris.log. Slow. 1: on. 0: off.", Takes::Switch },
+        { "native.fsr_framegen", "The version of AMD's frame generation that runs. auto: AMD picks.", Takes::Version },
+        { "native.leave_models", "Models left to the game's own drawing.", Takes::Names },
+        { "native.smooth_text", "The game's text and icons. 1: smoothed. 0: the game's own filter, with thinner, harder-edged letters.", Takes::Switch },
+        { "native.distortion_replay", "Spells' heat haze. 1: drawn the fast way. 0: the game's own way, to compare.", Takes::Switch },
+        { "native.helper_with_game", "The program that makes the lighting and upscaling. 1: starts with the game. 0: starts when it is first needed.", Takes::Switch },
+    };
+    return list;
+}
+namespace {
+std::string trimmed(const std::string &s) {
+    const size_t a = s.find_first_not_of(" \t\r\n");
+    return a == std::string::npos ? std::string() : s.substr(a, s.find_last_not_of(" \t\r\n") + 1 - a);
+}
+// A line as the renderer reads it (host.cpp's load_config): its key and value, both empty when it holds no setting.
+std::pair<std::string, std::string> start_line(const std::string &line) {
+    const std::string s = trimmed(line);
+    const size_t eq = s.find('=');
+    if (s.empty() || s[0] == ';' || s[0] == '#' || s[0] == '[' || eq == std::string::npos) return {};
+    const std::string v = s.substr(eq + 1);
+    return { trimmed(s.substr(0, eq)), trimmed(v.substr(0, v.find_first_of(";#"))) };
+}
+bool takes(const StartLine &l, const std::string &v) {
+    if (l.takes == Takes::Switch) return v == "0" || v == "1";
+    if (l.takes == Takes::Version) return v == "auto" || (!v.empty() && v.size() < 16 && v.find_first_not_of("0123456789.") == std::string::npos);
+    return !v.empty() && v.size() < 900;   // (the renderer reads lines of up to 1023 characters)
+}
+template <class F> void each_line(const std::string &text, F f) {   // (each with its line end)
+    for (size_t at = 0; at < text.size();) {
+        const size_t end = (std::min)(text.find('\n', at), text.size() - 1) + 1;
+        f(text.substr(at, end - at));
+        at = end;
+    }
+}
+}
+std::vector<std::pair<std::string, std::string>> start_lines_in(const std::string &text) {
+    std::vector<std::pair<std::string, std::string>> out;
+    each_line(text, [&](const std::string &line) {
+        const auto [key, v] = start_line(line);
+        for (const StartLine &l : start_lines()) {
+            if (key != l.key) continue;
+            out.erase(std::remove_if(out.begin(), out.end(), [&](const auto &o) { return o.first == l.key; }), out.end());
+            if (takes(l, v)) out.emplace_back(l.key, v);
+        }
+    });
+    return out;
+}
+std::string with_start_line(const std::string &ini, const std::string &key, const std::string &value) {
+    std::string out;
+    each_line(ini, [&](const std::string &line) { if (start_line(line).first != key) out += line; });
+    if (value.empty()) return out;
+    if (!out.empty() && out.back() != '\n') out += "\r\n";
+    return out + key + " = " + value + "\r\n";
+}
 std::string local_start(const std::string &key) { return key == "panel_size" ? "100" : key == "update_check" ? "1" : "0"; }
 bool newer(const std::string &tag, const std::string &mine) {
     int a[3]{}, b[3]{};

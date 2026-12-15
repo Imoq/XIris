@@ -6,6 +6,7 @@
 #include "panel/panel_rows.hpp"
 #include "look_settings.hpp"   // (DLSS 5's tops: the sliders stop where the renderer does)
 #include "imgui.h"
+#include "imgui_internal.h"   // (a button pressed by its name: ActivateItemByID)
 #include <windows.h>
 #include <algorithm>
 #include <cstdarg>
@@ -149,6 +150,23 @@ int main() {
             ++checks;
         }
         CHECK(seen >= 27);   // HDR's five, Flame-First Lamps, Water, DLSS 5 and its nineteen
+    }
+    // Paste a Setting: the lines of xiris.ini it takes, read as the renderer reads the file (the last of a key counts, a
+    // remark is not the value), and the file's other lines kept as they are.
+    {
+        using Lines = std::vector<std::pair<std::string, std::string>>;
+        CHECK(start_lines_in("Please add this:\r\n  dred = 1 \r\nthen play.") == (Lines{ { "dred", "1" } }));
+        CHECK(start_lines_in("native.fsr_framegen=3.1 ; older\nnative.leave_models = a b, c\nnative.smooth_text = 0") ==
+              (Lines{ { "native.fsr_framegen", "3.1" }, { "native.leave_models", "a b, c" }, { "native.smooth_text", "0" } }));
+        CHECK(start_lines_in("dred = 0\ndred = 1\n") == (Lines{ { "dred", "1" } }) && start_lines_in("dred = 1\ndred = maybe").empty());
+        for (const char *no : { "", "\n", "dred", "dred =", "; dred = 1", "#dred = 1", "[dred = 1", "dred = 2", "add dred = 1", "backend = native",
+                                "native.nvidia_dir = C:\\x", "native.fsr_framegen = new", "native.leave_models =", "native.bogus = 1" })
+            CHECK(start_lines_in(no).empty());
+        CHECK(start_lines_in("native.leave_models = " + std::string(2000, 'a')).empty());
+        const std::string ini = "; mine\r\ndred = 0\r\nnative.vsync = 1\n#dred = 1\ndred=0 ; off\nlast = 2";
+        CHECK(with_start_line(ini, "dred", "1") == "; mine\r\nnative.vsync = 1\n#dred = 1\nlast = 2\r\ndred = 1\r\n");
+        CHECK(with_start_line(ini, "dred", "") == "; mine\r\nnative.vsync = 1\n#dred = 1\nlast = 2");
+        CHECK(with_start_line("", "dred", "1") == "dred = 1\r\n" && with_start_line("", "dred", "").empty());
     }
     for (const char *vr : { "0", "1" })
         for (const char *traced : { "0", "1" })
@@ -764,6 +782,39 @@ int main() {
     CHECK(opened() == plain);
     command("hide");
     CHECK(frame() == nullptr);
+    // Paste a Setting pressed as a player does: nothing is saved before Save, what the file held stays, Remove takes the
+    // line out again, and a file that is no plain text is left alone.
+    {
+        static std::string clip;
+        const auto ini = root / L"xiris.ini";
+        const auto press = [](const char *where, const char *name) {
+            for (ImGuiWindow *w : ImGui::GetCurrentContext()->Windows)
+                if (w->WasActive && std::strstr(w->Name, where)) ImGui::ActivateItemByID(w->GetID(name));
+            frame(), frame(), frame();
+        };
+        CHECK(command("diagnostics") == 1);
+        frame(), frame();
+        ImGui::GetPlatformIO().Platform_GetClipboardTextFn = [](ImGuiContext *) { return clip.c_str(); };
+        clip = "nothing for XIris";
+        press("##xiris_page", "Paste a Setting##xiris_start"), press("##Popup", "Save##xiris_start");
+        CHECK(!std::filesystem::exists(ini));
+        press("##Popup", "Cancel##xiris_start");
+        clip = "`dred = 1`\nnative.smooth_text = 0\nbackend = native";
+        press("##xiris_page", "Paste a Setting##xiris_start");
+        CHECK(!std::filesystem::exists(ini));
+        press("##Popup", "Cancel##xiris_start");
+        CHECK(!std::filesystem::exists(ini));
+        press("##xiris_page", "Paste a Setting##xiris_start"), press("##Popup", "Save##xiris_start");
+        CHECK(read(ini) == "dred = 1\nnative.smooth_text = 0\n");
+        press("##xiris_page", "Remove##dred");
+        CHECK(read(ini) == "native.smooth_text = 0\n" && !std::filesystem::exists(root / L"xiris.ini.tmp"));
+        if (FILE *f = _wfopen(ini.c_str(), L"wb")) { fwrite("\xff\xfe;\0", 1, 4, f); fclose(f); }
+        const std::string wide_text = read(ini);
+        press("##xiris_page", "Paste a Setting##xiris_start"), press("##Popup", "Save##xiris_start");
+        CHECK(read(ini) == wide_text && wide_text.size() == 4);
+        std::filesystem::remove(ini);
+        command("hide"), frame();
+    }
     // Windower's add-on and other authors' (docs/PLUGINS.md) ask for the panel's hold on the mouse in a file beside the
     // game's command file: "1" while the panel has it, "0" while it does not; gone when the game closes.
     const auto mouse = root / L"xiris" / L"commands" / (L"look-command-" + std::to_wstring(GetCurrentProcessId()) + L".txt.mouse");
@@ -1009,6 +1060,7 @@ int main() {
             }
             ++checks;
         }
+        for (const StartLine &l : start_lines()) CHECK(std::string(tr(l.says)) != l.says);
         // Check all three helper_stopped() messages translate in zh-CN and ja.
         for (const char *why : { "", "missing", "other version" }) {
             bool r1 = false, r2 = false;
