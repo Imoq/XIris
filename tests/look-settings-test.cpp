@@ -1527,6 +1527,14 @@ int main() {
         }, [](const std::string &) {});
         CHECK(read.hdr == 1 && read.hdr_white == 300.f && read.hdr_peak == 800.f && read.hdr_sun == 2.5f && read.hdr_sky == 1.25f);
     }
+    {   // Other authors' add-ons find the command by its exported name and ask for the panel's mouse file (docs/PLUGINS.md):
+        // the panel gets the words and its answer comes back; 0 without a panel.
+        const auto call = reinterpret_cast<int(__cdecl *)(const char *)>(GetProcAddress(GetModuleHandleW(nullptr), "xi12_look_command"));
+        CHECK(call && call("panel mouse-file") == 0);
+        look_settings_panel([](const char *words) { return std::strcmp(words, "mouse-file") ? 0 : 1; });
+        CHECK(call("panel mouse-file") == 1);
+        look_settings_panel(nullptr);
+    }
     {   // The headset's own settings through the look's command file (the Windower panel): refused until XIris VR's settings
         // are configured, then passed on, and reported in the values under the panels' keys.
         char values[8192];

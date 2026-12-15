@@ -1,4 +1,9 @@
-# For plugin authors: outlines around characters
+# For plugin authors
+
+- [Outlines around characters](#outlines-around-characters)
+- [Clicks on the settings panel](#clicks-on-the-settings-panel)
+
+## Outlines around characters
 
 XIris draws characters itself, so a plugin that outlines characters by hooking the game's own drawing finds nothing to
 hook. Instead it can hand XIris a list each frame, and XIris draws the outlines.
@@ -34,3 +39,22 @@ An Ashita add-on can call it too, through LuaJIT's `ffi` (`ffi.load('d3d8')` ret
 
 The interface comes from benjaminrclayton's [pull request #137](https://github.com/KraturLabs/XIris/pull/137), written
 for HeadsUp.
+
+## Clicks on the settings panel
+
+XIris draws its settings panel itself, so Ashita's ImGui does not know when the mouse is over it
+(`io.WantCaptureMouse` stays false). An add-on that acts on clicks in the world, or keeps them from the game, can ask
+XIris instead. This works with XIris 1.0.9 and later, whether or not XIris's own add-on is loaded, and stays as it is
+here: other add-ons use it.
+
+1. `d3d8.dll` exports `int __cdecl xi12_look_command(const char *line)`. Find it with `GetProcAddress`; without XIris it
+   is not there.
+2. Call it with `"panel mouse-file"`. 0 means there is no panel (XIris 1.0.8 and before, or the game is still starting):
+   ask again later.
+3. From the next frame XIris keeps a file, `look-command-<process id>.txt.mouse`, holding one character: `1` while the
+   panel has the mouse, `0` while it does not. It is in `xiris\commands\` beside `d3d8.dll` (up to 1.0.14: beside
+   `d3d8.dll` itself). The environment variable `XIRIS_DIR` holds that folder, with its last backslash.
+4. While it says `1`, leave presses and the wheel alone: neither act on them nor block them. The release of a press the
+   panel had is the panel's too, wherever the mouse is by then.
+
+XIris removes the file when the game closes its graphics device. If it is gone, ask again.

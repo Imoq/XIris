@@ -889,6 +889,7 @@ std::string look_values(const LookOptions &o);       // the choices as key=value
 void look_settings_panel(int (*handler)(const char *words));
 }
 
+// Other authors' add-ons call this one by name (docs/PLUGINS.md): the name and "panel mouse-file" stay.
 extern "C" __declspec(dllexport) int __cdecl xi12_look_command(const char *line);
 // The choices and what took effect, as "key=value" lines (format 1), for the add-on's options window. Returns the full
 // length; `out` gets as much as fits.
