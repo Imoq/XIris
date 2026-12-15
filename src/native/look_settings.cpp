@@ -471,8 +471,7 @@ std::string look_describe(const LookOptions &o) {
     if (o.gear_shine) s += ", gear shine as on the PS2";
     if (o.sky_living) s += ", the living sky (a trial: colour " + std::to_string(int(o.sky_colour * 100 + 0.5f)) + " %, glow " +
                           std::to_string(int(o.sky_glow * 100 + 0.5f)) + " %, sunlight " + std::to_string(int(o.sky_sunlight * 100 + 0.5f)) +
-                          " %, tint " + std::to_string(int(o.sky_tint * 100 + 0.5f)) +
-                          (o.sky_tint_all ? " % on all light)" : " %)");
+                          " %, tint " + std::to_string(int(o.sky_tint * 100 + 0.5f)) + " %)";
     if (o.mist > 0.f) {
         char mist[48];
         snprintf(mist, sizeof mist, ", ground mist %.0f %%", 100 * o.mist);

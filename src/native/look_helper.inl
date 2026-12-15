@@ -282,9 +282,9 @@ float sun_fade_=1.f,sun_ray_[3]{},sun_ray_view_[3]{};
 float night_ambient_=1.f,night_moon_=1.f; int night_clock_=-1;
 float sun_tint_[3]{1.f,1.f,1.f};   // the living sky's colour on our sun's or moon's light (look_sun_frame), with night_moon_
 float sky_tint_[3]{1.f,1.f,1.f};   // ... and on the sky's own light, the ambient (look_sky_tint), with night_ambient_: 1
-float sky_seen_[3]{};   // the game's sky as a level floor takes it (sky_level_colour): this zone's last, through a frame
+float sky_seen_[3]{};   // the game's sky as a level floor takes it (sky_level_colour): this zone's last, through a frame without the dome
 bool sky_seen_ok_=false;
-bool moon_lit_=false;   // our light this frame the moon's   // without the dome
+bool moon_lit_=false;   // our light this frame the moon's
 uint64_t sky_tint_epoch_=UINT64_MAX;
 // The game's sky this frame as a level floor takes it (look_sky_level); false without a dome this frame.
 bool sky_level_colour(float out[3]) const {
@@ -299,8 +299,9 @@ bool sky_level_colour(float out[3]) const {
 }
 // The living sky (Sky Tint): the light Sky Tint's share of the way toward the colour of the game's sky (sky_level_colour),
 // its brightness kept (look_sky_tint_factors): the sky's own light (the ambient: shade, the open sky's light, bounce
-// light's sky), with the zone's ambient as the yardstick, and our moon's light (with Sky Tint on Sunlight, the sun's
-// too) on top of Sunlight Color, the light as it stands the yardstick. With our own light, outdoors (none of a cave's).
+// light's sky), with the zone's ambient as the yardstick, and our moon's light on top of Sunlight Color, the light as it
+// stands the yardstick; never the sun's (a blue noon on sunlit ground changed the game's mood too much). With our own
+// light, outdoors (none of a cave's).
 // The sky's own light alone barely shows: our sun or moon outshines it (Abyssea's white moon twenty times over).
 void look_sky_tint(const ZoneLight &light,uint64_t epoch,bool own,bool moon) {
     sky_tint_[0]=sky_tint_[1]=sky_tint_[2]=1.f;
@@ -310,7 +311,7 @@ void look_sky_tint(const ZoneLight &light,uint64_t epoch,bool own,bool moon) {
     if (k<=0.f || !sky_seen_ok_) return;
     const float game[3]{float((light.ambient>>16)&255)/255.f,float((light.ambient>>8)&255)/255.f,float(light.ambient&255)/255.f};
     look_sky_tint_factors(sky_seen_,game,k,sky_tint_);
-    if (moon || look_used_.sky_tint_all) {
+    if (moon) {
         float now[3],f[3];
         for (int i=0;i<3;++i) now[i]=sun_light_diffuse_[i]*sun_tint_[i];
         look_sky_tint_factors(sky_seen_,now,k,f);

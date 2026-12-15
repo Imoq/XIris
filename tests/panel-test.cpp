@@ -440,7 +440,7 @@ int main() {
         // XIris's graphics off (the sky is the game's own draws).
         CHECK(has("experimental", v, "sky_living") && command("sky_living", "1") == "sky living on" && remembered("sky_living") &&
               find(rows("experimental", v), "sky_living").any_card);
-        for (const char *dial : { "sky_colour", "sky_glow", "sky_sunlight", "sky_tint", "sky_tint_all" })
+        for (const char *dial : { "sky_colour", "sky_glow", "sky_sunlight", "sky_tint" })
         {
             Values on = v;
             on["sky_living"] = "1";
@@ -451,7 +451,7 @@ int main() {
         }
         CHECK(command("sky_colour", "1.5") == "sky colour 1.500" && command("sky_glow", "0") == "sky glow 0.000" &&
               command("sky_sunlight", "2") == "sky sunlight 2.000" &&
-              command("sky_tint", "0.5") == "sky tint 0.500" && command("sky_tint_all", "1") == "sky suntint on");
+              command("sky_tint", "0.5") == "sky tint 0.500");
         CHECK(has("light", v, "bounce_lamp_strength") && find(rows("light", v), "bounce_lamp_strength").indent == 0);
         // Effect Lighting: its switch and the button to its window on the Light tab; each group's strength, whose effects
         // light, its range and most lights in the window, greyed with the switch off.
