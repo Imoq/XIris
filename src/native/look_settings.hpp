@@ -20,6 +20,9 @@ struct LookOptions {
     // 16x anisotropic filtering of the world's solid textures (our scenery, and the world draws that write depth): ground
     // and walls seen at a slant stay sharp. The sky, effects and the interface keep the game's filter.
     uint32_t aniso = 0;
+    // The game's text, icons and title art shrunk smoothly (screen_art.hpp; outside the master switch as vsync): 0 the
+    // game's own filter, thinner and harder-edged.
+    uint32_t smooth_text = 1;
     // Contrast-adaptive sharpening of the finished world (after DLSS), before the names and the interface go on: 0 off,
     // to 1. A pixel is pushed away from its neighbours by less where they are already near black or white.
     float sharpen = 0.f;
@@ -486,6 +489,7 @@ inline constexpr LookSetting kLookSettings[] = {
     look_switch("detail", "detail", "native.full_detail", &LookOptions::detail).whole(),
     look_switch("aniso", "aniso", "native.aniso", &LookOptions::aniso),
     look_number("sharpen", "sharpen", "native.sharpen", &LookOptions::sharpen, 0, 1),
+    look_switch("smooth_text", "aniso text", "native.smooth_text", &LookOptions::smooth_text).whole(),   // (no row: Diagnostics' Paste a Setting)
     look_switch("sun_horizon", "sun horizon", "native.rt_sun_horizon", &LookOptions::sun_horizon),
     look_number("sun_horizon_height", "sun fadeheight", "native.rt_sun_horizon_height", &LookOptions::sun_horizon_height, 2, 30),
     look_number("sun_tilt", "sun tilt", "native.rt_sun_tilt", &LookOptions::sun_tilt, -45, 45),   // (the slider: 0 to 45)

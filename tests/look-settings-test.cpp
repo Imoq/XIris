@@ -1164,6 +1164,16 @@ int main() {
         CHECK(look_apply_command(p, "detail on") && p.detail == 1 && look_apply_command(p, "detail toggle") && p.detail == 0);
         for (auto bad : {"detail high", "detail on 2"}) { LookOptions before = p; CHECK(!look_apply_command(p, bad) && p == before); }
         { LookOptions d = p; d.detail = 1; CHECK(look_same_picture(p, d) && !(p == d) && look_describe(d).find("full detail") != std::string::npos); }
+        // Text and icons smoothed at first; off, the game's filter, whatever the world's 16x filtering and the master say.
+        CHECK(p.smooth_text == 1 && look_start().smooth_text == 1);
+        CHECK(look_apply_command(p, "aniso text off") && p.smooth_text == 0 && look_effective(p).smooth_text == 0 && look_values(p).find("\nsmooth_text=0\n") != std::string::npos);
+        CHECK(look_apply_command(p, "aniso on") && p.smooth_text == 0 && look_apply_command(p, "aniso text on") && p.smooth_text == 1);
+        {   // (its line in xiris.ini, as the panel's Paste a Setting writes it: 0 or 1)
+            LookOptions d = look_start();
+            unsigned said = 0;
+            look_read_ini(d, [](const char *key) { return std::string(std::strcmp(key, "native.smooth_text") ? "" : "0"); }, [&](const std::string &) { ++said; });
+            CHECK(d.smooth_text == 0 && !said);
+        }
         p.vsync = 1, p.game_shadows = 1, p.detail = 1, p.look = 0;
         const LookOptions e = look_effective(p);
         CHECK(e.vsync == 1 && e.game_shadows == 1 && e.detail == 1);

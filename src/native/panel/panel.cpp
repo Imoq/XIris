@@ -3,7 +3,8 @@
 // their own starts from the look in settings.txt beside it); everything else is the renderer's own start values. Copy
 // From takes another character's look (look_from: not their DLSS, frame rate or other settings of this PC's own). Reset
 // to Defaults puts every setting back to the start values (the renderer's "defaults"), a right-click one setting, or
-// the settings under a row (default_<key> in the values). The headset's own settings are the renderer's (vr-settings.ini).
+// the settings under a row (default_<key> in the values). The Diagnostics tab also keeps lines of xiris.ini, pasted from
+// a reply to a report (start_lines_in). The headset's own settings are the renderer's (vr-settings.ini).
 #include "panel.hpp"
 #include "panel_i18n.hpp"
 #include "panel_rows.hpp"
@@ -33,6 +34,7 @@ std::vector<std::string> queue;   // commands, run at the next frame (on the ren
 
 HWND window = nullptr;
 std::wstring folder;   // ...\xiris\settings\ (with its backslash)
+std::wstring ini;      // xiris.ini beside d3d8.dll (Paste a Setting)
 std::string layout;    // panel-layout.ini there (ImGui's window places), UTF-8
 ImGuiContext *context = nullptr;
 bool panel_made = false;   // this context's panel window made (panel_window)
@@ -769,7 +771,7 @@ void draw(const std::vector<Row> &list) { for (const Row &r : list) row(r); }
 // edge; never from the panel's own width, or the panel could not narrow again (another tab, a smaller Panel Size).
 float footer_right = 0, footer_seen = 0;   // where the footer's lines end, from the panel's left: the frame before, this one
 void footer_end() { footer_seen = (std::max)(footer_seen, ImGui::GetItemRectMax().x - ImGui::GetWindowPos().x); }
-void page(const std::vector<Row> &list) {
+void page(const std::vector<Row> &list, void (*first)() = nullptr) {
     const ImGuiStyle &s = ImGui::GetStyle();
     const ImVec2 at = ImGui::GetCursorScreenPos();
     const float over = at.y - ImGui::GetWindowPos().y;
@@ -777,8 +779,92 @@ void page(const std::vector<Row> &list) {
     const float most = (std::max)(160 * scale_now, ImGui::GetIO().DisplaySize.y * 0.85f - over - under);
     const float wide = (std::max)(ImGui::GetCurrentWindow()->DC.CursorMaxPos.x, ImGui::GetWindowPos().x + footer_right) - at.x;
     ImGui::SetNextWindowSizeConstraints(ImVec2((std::max)(0.f, wide), 0), ImVec2(FLT_MAX, (std::max)(0.f, most)));
-    if (ImGui::BeginChild("##xiris_page", ImVec2(0, 0), ImGuiChildFlags_AutoResizeX | ImGuiChildFlags_AutoResizeY)) draw(list);
+    if (ImGui::BeginChild("##xiris_page", ImVec2(0, 0), ImGuiChildFlags_AutoResizeX | ImGuiChildFlags_AutoResizeY)) {
+        if (first) first();
+        draw(list);
+    }
     ImGui::EndChild();
+}
+
+// xiris.ini whole; false when it is there but cannot be read, or is no plain text (Notepad's UTF-16): then it is left alone.
+bool read_ini(std::string &body) {
+    body.clear();
+    FILE *f = _wfopen(ini.c_str(), L"rb");
+    if (!f) return GetFileAttributesW(ini.c_str()) == INVALID_FILE_ATTRIBUTES && GetLastError() == ERROR_FILE_NOT_FOUND;
+    char b[4096];
+    for (size_t n; (n = fread(b, 1, sizeof b, f)) > 0;) body.append(b, n);
+    const bool whole = !ferror(f);
+    fclose(f);
+    return whole && body.find('\0') == std::string::npos;
+}
+using Lines = std::vector<std::pair<std::string, std::string>>;
+bool change_ini(const Lines &lines) {   // each key to its value, "" to take its line out
+    std::string body;
+    if (!read_ini(body)) return false;
+    for (const auto &[key, v] : lines) body = with_start_line(body, key, v);
+    const std::wstring aside = ini + L".tmp";   // (then put in place, as write_saved)
+    FILE *f = _wfopen(aside.c_str(), L"wb");
+    if (!f) return false;
+    const bool wrote = fwrite(body.data(), 1, body.size(), f) == body.size();
+    if (fclose(f) == 0 && wrote && MoveFileExW(aside.c_str(), ini.c_str(), MOVEFILE_REPLACE_EXISTING)) return true;
+    DeleteFileW(aside.c_str());
+    return false;
+}
+// Over the Diagnostics tab's rows: the lines of xiris.ini a reply to a report asked for, pasted here rather than typed
+// into the file. Through the clipboard, as a settings code: shown before anything is saved. The renderer reads the file
+// only as the game starts.
+void start_settings() {
+    static Lines kept, pasted;
+    static ULONGLONG kept_at = 0;
+    static bool changed = false, failed = false;
+    const auto change = [](const Lines &lines) {
+        failed = !change_ini(lines), kept_at = 0;
+        if (!failed) changed = true;
+    };
+    if (const ULONGLONG now = GetTickCount64(); !kept_at || now - kept_at >= 2000) {   // (edited by hand meanwhile too)
+        std::string body;
+        kept = read_ini(body) ? start_lines_in(body) : Lines();
+        kept_at = now;
+    }
+    const auto says = [](const std::string &key) {
+        const auto &all = start_lines();
+        return tr(std::find_if(all.begin(), all.end(), [&](const StartLine &l) { return key == l.key; })->says);
+    };
+    ImGui::Spacing();
+    ImGui::SeparatorText(tr("Settings for Problem Solving"));
+    dim_line(tr("A setting from a reply to your report: copy its line, then press the button. It is kept in xiris.ini for every character, and counts from the game's next start."));
+    if (ImGui::Button((std::string(tr("Paste a Setting")) + "##xiris_start").c_str())) {
+        const char *clip = ImGui::GetClipboardText();
+        std::string s = clip ? clip : "";
+        s.erase(std::remove(s.begin(), s.end(), '`'), s.end());   // (a post's marks round a line of code)
+        pasted = start_lines_in(s);
+        ImGui::OpenPopup("##xiris_start");
+    }
+    if (ImGui::BeginPopup("##xiris_start")) {
+        ImGui::PushTextWrapPos(ImGui::GetFontSize() * 30);
+        if (pasted.empty()) ImGui::TextUnformatted(tr("No XIris setting on the clipboard. Copy the whole line from the reply first."));
+        for (const auto &[key, v] : pasted) {
+            ImGui::TextUnformatted((key + " = " + v).c_str());
+            ImGui::TextDisabled("%s", says(key));
+        }
+        ImGui::PopTextWrapPos();
+        if (!pasted.empty()) {
+            if (ImGui::Button((std::string(tr("Save")) + "##xiris_start").c_str())) { change(pasted); ImGui::CloseCurrentPopup(); }
+            ImGui::SameLine();
+        }
+        if (ImGui::Button((std::string(tr("Cancel")) + "##xiris_start").c_str())) ImGui::CloseCurrentPopup();
+        ImGui::EndPopup();
+    }
+    for (const auto &[key, v] : Lines(kept)) {   // (a copy: Remove reads the file again)
+        if (ImGui::SmallButton((std::string(tr("Remove")) + "##" + key).c_str())) change({ { key, "" } });
+        ImGui::SameLine();
+        ImGui::PushTextWrapPos(0.f);
+        ImGui::TextUnformatted((key + " = " + v).c_str());
+        ImGui::PopTextWrapPos();
+        dim_line(says(key));
+    }
+    if (failed) dim_line(tr("xiris.ini could not be changed."));
+    else if (changed) dim_line(tr("Saved. Close the game and start it again for the change to count."));
 }
 
 void copy_row(ULONGLONG now) {
@@ -917,7 +1003,7 @@ void panel_window(ULONGLONG now) {
                         }
                         ImGui::EndTabBar();
                     } else if (!lit) {
-                        page(rows(all[i].word, values));
+                        page(rows(all[i].word, values), all[i].word == "checks" ? start_settings : nullptr);
                     }
                     ImGui::EndTabItem();
                 }
@@ -996,6 +1082,7 @@ void notice_window(const std::string &notice) {
 void init(HWND w, const std::wstring &dll_folder) {
     window = w;
     folder = dll_folder + L"\\xiris\\settings\\";
+    ini = dll_folder + L"\\xiris.ini";
     CreateDirectoryW((dll_folder + L"\\xiris").c_str(), nullptr);
     CreateDirectoryW(folder.c_str(), nullptr);
     CreateDirectoryW((folder + L"characters").c_str(), nullptr);

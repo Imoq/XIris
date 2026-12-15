@@ -4979,7 +4979,7 @@ namespace xi12::native
 			look_world_draw(*decl);   // the camera shift and texture sharpness of a world draw
 			{   // the game's 2D art (screen_art.hpp): a screen draw's stages that read an ordinary texture, not one of its pictures
 				uint8_t art = 0;
-				if (decl->rhw)
+				if (decl->rhw && look_.smooth_text)
 					for (UINT s = 0; s < 4; ++s)
 						if (const Image *t = image_of(tex_[s]); t && !t->rt) art |= uint8_t(1u << s);
 				if (art != art_bound_) { art_bound_ = art; dirty_ |= DIRTY_SAMPLERS; }
