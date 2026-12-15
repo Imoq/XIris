@@ -1111,8 +1111,10 @@ namespace xi12::native
 		if (producer)
 			producer->publish_copy();
 		if (frame_times) frame_times->submitted(frame, stats_readback_waits, stats_readback_us, stats_submits);
-		const HRESULT hr = swap ? swap->Present(sync_interval, (sync_interval == 0 && tearing) ? DXGI_PRESENT_ALLOW_TEARING : 0)
-		                        : DXGI_ERROR_DEVICE_REMOVED;   // (none: swap_onto could not make one)
+		// Not on a lost device either: an overlay hooked into Present would still send it work each frame, and the driver
+		// keeps that (about 450 KB a frame, issue 294).
+		const HRESULT hr = swap && !lost_ ? swap->Present(sync_interval, (sync_interval == 0 && tearing) ? DXGI_PRESENT_ALLOW_TEARING : 0)
+		                                  : DXGI_ERROR_DEVICE_REMOVED;   // (no swap chain: swap_onto could not make one)
 		static int failures = 0;
 		if (FAILED(hr) && failures++ < 10)
 			log("native: Present failed 0x%08X", hr);
