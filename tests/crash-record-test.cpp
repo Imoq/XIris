@@ -1,6 +1,7 @@
 // The crash record, offline: the line's fault and its place as file+offset, and of the stack's words only the ones that
 // follow a call (a data word and a code address with no call before it are left out); then a real crash in a copy of
-// this program (run with --crash), whose handler must write the line before the process ends.
+// this program (run with --crash), whose handler must write the line before the process ends; and its own code compared
+// with its file: the same at first, then with bytes written over it as an overlay's hook would.
 #include "crash_record.hpp"
 #include "game_fpu.hpp"
 #include <intrin.h>
@@ -19,6 +20,19 @@ static int failed = 0;
 #define CHECK(c) do { if (!(c)) { std::printf("FAILED line %d: %s\n", __LINE__, #c); ++failed; } } while (0)
 
 __declspec(noinline) static uintptr_t return_here() { return uintptr_t(_ReturnAddress()); }
+__declspec(noinline) static int hooked_here(int a) { volatile int b = a; return b * 3 + 1; }   // (its code is written over)
+// Where its code really starts (a debug link may put a jump to it in between).
+static uint8_t *code_of(int (*f)(int)) {
+    auto *p = reinterpret_cast<uint8_t *>(f);
+    return *p == 0xE9 ? p + 5 + *reinterpret_cast<int32_t *>(p + 1) : p;
+}
+static void write_over(uint8_t *at, const void *bytes, size_t n) {
+    DWORD old;
+    VirtualProtect(at, n, PAGE_EXECUTE_READWRITE, &old);
+    std::memcpy(at, bytes, n);
+    VirtualProtect(at, n, old, &old);
+    FlushInstructionCache(GetCurrentProcess(), at, n);
+}
 static DWORD WINAPI crash_here(void *) { volatile int *nowhere = nullptr; return *nowhere; }
 
 // A copy of this program run with --crash (on the thread that installed the record) or --crash-thread (on another).
@@ -66,6 +80,12 @@ int main(int argc, char **argv) {
             WaitForSingleObject(other, INFINITE);
         }
         return int(crash_here(nullptr));
+    }
+    if (argc > 1 && !std::strcmp(argv[1], "--crash-changed")) {   // a breakpoint written into this program's code, as in issue 283
+        SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX);
+        xi12::native::crash_record::install();
+        write_over(code_of(&hooked_here), "\xCC", 1);
+        return hooked_here(argc);
     }
     const uintptr_t back = return_here();   // a real return address in this program, right after a call
     const uintptr_t base = uintptr_t(GetModuleHandleW(nullptr));
@@ -116,6 +136,39 @@ int main(int argc, char **argv) {
     CHECK(output.find("(a thread that started in crash-record-tests.exe+0x") != std::string::npos);
     CHECK(output.find("access violation (c0000005) reading 00000000 in crash-record-tests.exe+0x") != std::string::npos);
     CHECK(unsigned(code) == 0xC0000005u);
+
+    CHECK(output.find("native: XIris's own code is as its file has it") != std::string::npos);
+
+    // This program's code against its file: the same wherever Windows loaded it, then a jump written over it, then put back.
+    using xi12::native::crash_record::describe_code;
+    describe_code(line, sizeof line);
+    std::printf("own code: %s\n", line);
+    CHECK(!std::strcmp(line, "as its file has it"));
+    uint8_t *const hooked = code_of(&hooked_here), was[5];
+    std::memcpy(was, hooked, 5);
+    uint8_t jump[5] = {0xE9};
+    const int32_t far_off = int32_t(uintptr_t(&Sleep) - (uintptr_t(hooked) + 5));   // (a place in another file)
+    std::memcpy(jump + 1, &far_off, 4);
+    write_over(hooked, jump, 5);
+    describe_code(line, sizeof line);
+    write_over(hooked, was, 5);
+    std::printf("own code: %s\n", line);
+    char change[96];
+    std::snprintf(change, sizeof change, "in 1 place: crash-record-tests.exe+0x%llx now e9 ", static_cast<unsigned long long>(uintptr_t(hooked) - base));
+    CHECK(std::strstr(line, "CHANGED in memory") && std::strstr(line, change) && std::strstr(line, ", in the file "));
+    CHECK(sizeof(void *) == 8 || std::strstr(line, "(goes to KERNEL32.DLL+0x"));   // (a jump of 32 bits reaches it only in a 32-bit program)
+    describe_code(line, sizeof line);
+    CHECK(!std::strcmp(line, "as its file has it"));
+    describe_code(cut, sizeof cut);   // a short buffer is cut, never overrun
+    CHECK(std::strlen(cut) < sizeof cut);
+    // A crash on a breakpoint someone wrote into the code: named as such, and the files loaded, by name only.
+    output = crash_copy("--crash-changed", code);
+    CHECK(output.find("breakpoint (80000003) in crash-record-tests.exe+0x") != std::string::npos);
+    CHECK(output.find("native: XIris's own code is CHANGED in memory since it was loaded, in 1 place: crash-record-tests.exe+0x") != std::string::npos);
+    const size_t outside = output.find("from outside Windows' folder:"), inside = output.find("from Windows' folder:");
+    CHECK(outside != std::string::npos && output.find(" crash-record-tests.exe", outside) < output.find('\n', outside));
+    CHECK(inside != std::string::npos && output.find(" ntdll.dll", inside) < output.find('\n', inside));
+    CHECK(outside != std::string::npos && output.find('\\', outside) == std::string::npos);
 
     // The freeze line (KraturLabs/XIris#237): the place, then the one call among the copied words.
     xi12::native::crash_record::describe_stop(back, stack, 4, line, sizeof line);

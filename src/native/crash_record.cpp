@@ -4,9 +4,12 @@
 // walk: 32-bit code without frame pointers cannot be walked without symbols, so words left in unused stack space by
 // earlier calls show up too; the line says so. No dump file: a dump holds the game's memory, the player's login among
 // it, and reports are often posted on public pages. The freeze record (watch_frames, below) writes the same kind of line
-// for a game that stops showing frames without crashing.
+// for a game that stops showing frames without crashing. The lines after it help tell another program's part in a crash
+// (KraturLabs/XIris#283: a breakpoint where this file has none): whether XIris's own code still reads as its file has it,
+// and the names of the files loaded in the game.
 #include "crash_record.hpp"
 #include "game_fpu.hpp"
+#include <psapi.h>
 #include <algorithm>
 #include <cstdarg>
 #include <cstdio>
@@ -73,6 +76,110 @@ const char *name_of(DWORD code) {
     default: return "exception";
     }
 }
+
+// XIris's own code in memory against its file on disk: an overlay or another hook that wrote over it shows here. The
+// file's code is laid out in memory of its own and moved to where Windows loaded XIris (its relocations), so whatever
+// still differs was changed after loading. No heap and no loader call but the file's name: the crash may have damaged
+// the one or hold the other.
+bool apply_relocations(uint8_t *image, size_t size, const IMAGE_DATA_DIRECTORY &dir, uintptr_t delta) {
+    if (dir.VirtualAddress > size || dir.Size > size - dir.VirtualAddress) return false;
+    for (size_t at = dir.VirtualAddress, end = at + dir.Size; at + sizeof(IMAGE_BASE_RELOCATION) <= end;) {
+        const auto *block = reinterpret_cast<const IMAGE_BASE_RELOCATION *>(image + at);
+        if (block->SizeOfBlock < sizeof *block || block->SizeOfBlock > end - at) return false;
+        const auto *entry = reinterpret_cast<const WORD *>(block + 1);
+        for (size_t n = (block->SizeOfBlock - sizeof *block) / sizeof(WORD); n--; ++entry) {
+            const size_t place = size_t(block->VirtualAddress) + (*entry & 0xFFF);
+            if (place + sizeof(uint64_t) > size) return false;
+            if (*entry >> 12 == IMAGE_REL_BASED_HIGHLOW) *reinterpret_cast<uint32_t UNALIGNED *>(image + place) += uint32_t(delta);
+            else if (*entry >> 12 == IMAGE_REL_BASED_DIR64) *reinterpret_cast<uint64_t UNALIGNED *>(image + place) += delta;
+        }
+        at += block->SizeOfBlock;
+    }
+    return true;
+}
+// False when the file does not fit what is loaded (replaced since) or is not whole.
+bool lay_out(const uint8_t *file, size_t file_size, uintptr_t module, uint8_t *image, size_t size) {
+    const auto *dos = reinterpret_cast<const IMAGE_DOS_HEADER *>(file);
+    if (file_size < sizeof *dos || dos->e_lfanew < 0 || size_t(dos->e_lfanew) + sizeof(IMAGE_NT_HEADERS) > file_size) return false;
+    const auto *nt = reinterpret_cast<const IMAGE_NT_HEADERS *>(file + dos->e_lfanew);
+    const auto *loaded = reinterpret_cast<const IMAGE_NT_HEADERS *>(module + reinterpret_cast<const IMAGE_DOS_HEADER *>(module)->e_lfanew);
+    if (nt->Signature != IMAGE_NT_SIGNATURE || nt->FileHeader.TimeDateStamp != loaded->FileHeader.TimeDateStamp ||
+        nt->OptionalHeader.SizeOfImage != size) return false;
+    const auto *s = IMAGE_FIRST_SECTION(nt);
+    if (reinterpret_cast<const uint8_t *>(s + nt->FileHeader.NumberOfSections) > file + file_size) return false;
+    for (unsigned n = nt->FileHeader.NumberOfSections; n--; ++s) {
+        const size_t bytes = (std::min)(s->SizeOfRawData, s->Misc.VirtualSize);
+        if (size_t(s->PointerToRawData) + bytes > file_size || size_t(s->VirtualAddress) + bytes > size) return false;
+        memcpy(image + s->VirtualAddress, file + s->PointerToRawData, bytes);
+    }
+    return apply_relocations(image, size, nt->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_BASERELOC], module - nt->OptionalHeader.ImageBase);
+}
+void compare_code(uintptr_t module, const uint8_t *image, char *out, size_t size) {
+    const auto *nt = reinterpret_cast<const IMAGE_NT_HEADERS *>(module + reinterpret_cast<const IMAGE_DOS_HEADER *>(module)->e_lfanew);
+    const auto *live = reinterpret_cast<const uint8_t *>(module);
+    const auto *s = IMAGE_FIRST_SECTION(nt);
+    constexpr size_t apart = 8;   // (changed bytes nearer than this are one change: a jump can share a byte with what it replaced)
+    size_t used = 0;
+    unsigned places = 0;
+    char where[MAX_PATH + 32];
+    out[0] = 0;
+    for (unsigned n = nt->FileHeader.NumberOfSections; n--; ++s) {
+        if (!(s->Characteristics & IMAGE_SCN_MEM_EXECUTE)) continue;
+        const size_t end = size_t(s->VirtualAddress) + (std::min)(s->SizeOfRawData, s->Misc.VirtualSize);
+        for (size_t at = s->VirtualAddress; at < end; ++at) {
+            if (live[at] == image[at]) continue;
+            size_t last = at;
+            for (size_t i = at + 1; i < end && i <= last + apart; ++i)
+                if (live[i] != image[i]) last = i;
+            if (++places <= 8) {
+                place(where, sizeof where, module + at);
+                append(out, size, used, "%s %s now", places > 1 ? ";" : "", where);
+                const size_t shown = (std::min)(last + 1, at + 16);
+                for (size_t i = at; i < shown; ++i) append(out, size, used, " %02x", live[i]);
+                append(out, size, used, ", in the file");
+                for (size_t i = at; i < shown; ++i) append(out, size, used, " %02x", image[i]);
+                if ((live[at] == 0xE9 || live[at] == 0xE8) && at + 5 <= end) {   // a jump or call put there: to whom
+                    place(where, sizeof where, module + at + 5 + intptr_t(*reinterpret_cast<const int32_t UNALIGNED *>(live + at + 1)));
+                    append(out, size, used, " (goes to %s)", where);
+                }
+            }
+            at = last;
+        }
+    }
+    char text[96];
+    if (!places) snprintf(text, sizeof text, "as its file has it");
+    else snprintf(text, sizeof text, "CHANGED in memory since it was loaded, in %u place%s:", places, places > 1 ? "s" : "");
+    // (the count goes in front of the places found)
+    const size_t head = strlen(text);
+    if (head + 1 >= size) return;
+    const size_t tail = (std::min)(used, size - 1 - head);
+    memmove(out + head, out, tail);
+    memcpy(out, text, head);
+    out[head + tail] = 0;
+}
+
+// The names of the files loaded in the game, those outside Windows' own folder or those in it (overlays and drivers live
+// in both). Names only: a path can hold the player's name, and reports are public.
+void loaded_files(bool windows, char *out, size_t size) {
+    static HMODULE modules[1024];
+    wchar_t path[MAX_PATH], folder[MAX_PATH];
+    size_t used = 0;
+    out[0] = 0;
+    DWORD bytes = 0;
+    const UINT length = GetWindowsDirectoryW(folder, MAX_PATH);
+    if (!length || length >= MAX_PATH || !K32EnumProcessModules(GetCurrentProcess(), modules, sizeof modules, &bytes)) {
+        snprintf(out, size, " could not be listed");
+        return;
+    }
+    const size_t count = (std::min)(size_t(bytes) / sizeof(HMODULE), _countof(modules));
+    for (size_t i = 0; i < count; ++i) {
+        if (!GetModuleFileNameW(modules[i], path, MAX_PATH)) continue;
+        if ((!_wcsnicmp(path, folder, length) && path[length] == L'\\') != windows) continue;
+        const wchar_t *name = wcsrchr(path, L'\\');
+        append(out, size, used, "%s %ls", used ? "," : "", name ? name + 1 : path);
+    }
+}
+
 LONG WINAPI filter(EXCEPTION_POINTERS *e) {
     if (e && e->ExceptionRecord && e->ContextRecord && !InterlockedExchange(&entered, 1)) {
         static char line[2048];   // (static: after a stack overflow little stack is left)
@@ -96,6 +203,14 @@ LONG WINAPI filter(EXCEPTION_POINTERS *e) {
         } else
             strcpy_s(thread, "a thread of unknown start");
         log_unless_busy("native: CRASH on thread %lu (%s): %s", GetCurrentThreadId(), thread, line);
+        // (each after the line before it is written: a second fault in here must not cost the first line)
+        static char more[8192];
+        describe_code(more, sizeof more);
+        log_unless_busy("native: XIris's own code is %s", more);
+        loaded_files(false, more, sizeof more);
+        log_unless_busy("native: files loaded in the game from outside Windows' folder:%s", more);
+        loaded_files(true, more, sizeof more);
+        log_unless_busy("native: files loaded in the game from Windows' folder:%s", more);
     }
     return previous ? previous(e) : EXCEPTION_CONTINUE_SEARCH;   // the game's own crash handling goes on as before
 }
@@ -226,6 +341,33 @@ void describe(const EXCEPTION_RECORD &r, uintptr_t stack, uintptr_t stack_end, c
             reinterpret_cast<void *>(r.ExceptionInformation[1]));
     append(out, size, used, " in %s; return addresses on its stack (a scan: some may be left over from earlier calls), nearest first:", where);
     scan(out, size, used, stack, stack_end);
+}
+
+void describe_code(char *out, size_t size) {
+    if (!size) return;
+    snprintf(out, size, "not compared: its file could not be read, or is not the one loaded");
+    HMODULE self = nullptr;
+    wchar_t path[MAX_PATH];
+    if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+            reinterpret_cast<LPCWSTR>(&filter), &self) || !GetModuleFileNameW(self, path, MAX_PATH)) return;
+    const uintptr_t module = uintptr_t(self);
+    const size_t bytes = reinterpret_cast<const IMAGE_NT_HEADERS *>(module + reinterpret_cast<const IMAGE_DOS_HEADER *>(module)->e_lfanew)->OptionalHeader.SizeOfImage;
+    const HANDLE file = CreateFileW(path, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, 0, nullptr);
+    LARGE_INTEGER length{};
+    if (file != INVALID_HANDLE_VALUE) GetFileSizeEx(file, &length);
+    const HANDLE mapping = length.QuadPart ? CreateFileMappingW(file, nullptr, PAGE_READONLY, 0, 0, nullptr) : nullptr;
+    const void *view = mapping ? MapViewOfFile(mapping, FILE_MAP_READ, 0, 0, 0) : nullptr;
+    void *image = view ? VirtualAlloc(nullptr, bytes, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE) : nullptr;   // (a few MB, only now)
+    if (image) {
+        __try {
+            if (lay_out(static_cast<const uint8_t *>(view), size_t(length.QuadPart), module, static_cast<uint8_t *>(image), bytes))
+                compare_code(module, static_cast<const uint8_t *>(image), out, size);
+        } __except (EXCEPTION_EXECUTE_HANDLER) { snprintf(out, size, "not compared: a fault while reading it"); }
+        VirtualFree(image, 0, MEM_RELEASE);
+    }
+    if (view) UnmapViewOfFile(view);
+    if (mapping) CloseHandle(mapping);
+    if (file != INVALID_HANDLE_VALUE) CloseHandle(file);
 }
 
 void describe_stop(uintptr_t at, const uintptr_t *words, size_t count, char *out, size_t size) {
