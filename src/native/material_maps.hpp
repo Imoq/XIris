@@ -40,6 +40,8 @@ struct MaterialIndex {
 // Surface Roughness dial), and take the pack's normals alone. False for that line; true without one, or with any other
 // value: the pack's roughness wins, as before.
 bool material_pack_roughness(const std::vector<uint8_t> &ini);
+void start_material_labels();
+bool publish_material_labels();   // true once, when existing scenery needs its finishes
 // Built-in scenery finish, resolved once when the texture is identified. Zero uses the renderer's surface guess.
 struct MaterialLabel { uint8_t kind = 0, roughness = 0; };
 MaterialLabel material_label(uint64_t identity, const char (&model)[17]);
