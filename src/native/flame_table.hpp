@@ -93,6 +93,12 @@ inline const LampKindRow *lamp_kind_of(const char *holder, float side) {
     }
     return nullptr;
 }
+// Whether a lamp whose pictures the game has not drawn in this zone is lit at its flame all the same: one the game has run,
+// as its kind's drawn copies; one with a holder's kind, by a light's schedule (`scheduled`), one the server switches only
+// once run. Never a spare at the zone's middle.
+inline bool undrawn_lamp_lights(bool spare, bool ran, bool switched, bool kind_drawn, bool scheduled) {
+    return !spare && ((kind_drawn && ran && !switched) || (scheduled && (ran || !switched)));
+}
 inline void lamp_of_kind(const LampKindRow &r, float &reach, float &power) {
     reach = kLampKinds[r.kind].reach * kTierReach[r.tier];
     power = kLampKinds[r.kind].power * kTierPower[r.tier];

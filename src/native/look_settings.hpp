@@ -160,7 +160,8 @@ struct LookOptions {
     // Flame-first lamps, a trial beside the rules above (with lamps as our own lights): every flame and lamp of the whole
     // game's list (flame_table.hpp) gives a light from its own picture once the game has drawn it in this zone: at the
     // flame's place, its colour and its share of full strength as the game draws it, its reach and power by its drawn
-    // size (lamp_of_size). A light the game hangs within 4 units of it gives way to it. One not drawn yet stays as above.
+    // size (lamp_of_size). A light the game hangs within 4 units of it gives way to it. One not drawn yet stays as above,
+    // unless the model that holds it names its kind (lamp_kinds.inl): that one is lit from the start, by its schedule.
     uint32_t lamps_flames = 0;
     // The game's water, a trial (with our own light): where the game marks water (the zone's water map, water_map.hpp:
     // what characters wade and splash by), the colours the game paints under the water's level stay whatever Baked

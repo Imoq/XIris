@@ -384,6 +384,10 @@ int main(int argc,char **argv) {
             lamp_of_kind(mid,reach,power); CHECK(reach==12.f && power==10.f);
             lamp_of_kind(big,r2,p2); CHECK(r2>reach && p2>power);
             lamp_of_kind(little,r2,p2); CHECK(r2<reach && p2<power);
+            // A lamp not drawn yet: lit by its schedule whether the game has run it or not; one the server switches only once run.
+            CHECK(undrawn_lamp_lights(false,false,false,false,true) && undrawn_lamp_lights(false,true,true,false,true));
+            CHECK(!undrawn_lamp_lights(false,false,true,true,true) && !undrawn_lamp_lights(true,true,false,true,true));
+            CHECK(undrawn_lamp_lights(false,true,false,true,false) && !undrawn_lamp_lights(false,false,false,true,false));
         }
         // A draw moved by a world offset: in the effect pass (identity view, the world matrix placing it in the camera's
         // space) the offset turns with the camera; in a pass whose view is the camera, it is the offset itself.
