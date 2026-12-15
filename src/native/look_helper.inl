@@ -2578,6 +2578,14 @@ void helper_slot_fill(look::Slot &slot,UINT w,UINT h,const float (&jitter)[2],bo
     }
     slot.halos=look_used_.halos; slot.between=0; slot.nr=0;   // halos round lamps and torches (frame generation: the flat hand-off's own)
     slot.hdr_sun=look_used_.hdr_sun; slot.hdr_sky=look_used_.hdr_sky;   // an HDR world's dials (the helper reads them only in one)
+    // What the water mirrors with Water (Trial): the sun where the game has it, in the colour of its glow (as the living sky
+    // turns it, where that is on), and the haze over what is mirrored.
+    if (float toward[3]; look_used_.water && environment_.sun_toward(toward)) {
+        memcpy(slot.water_sun,toward,sizeof toward);
+        const float peak=sky_glow_colour(sun_glow_,sun_glow_frame_,slot.water_glow);
+        if (look_used_.sky_living && sky_frame_.frame==r_.frame) for (int i=0;i<3;++i) slot.water_glow[i]=sky_frame_.glow[i]*peak;
+    }
+    if (look_used_.water && scenery_) memcpy(slot.water_fog,scenery_->color.widest_fog(),sizeof slot.water_fog);
     // Water's mirror for path tracing, and ray tracing's (look_rt_mirrors): the nearest sixteen pieces of the water's surface
     // in reach of the main view.
     slot.water=0.f; slot.water_count=0;
@@ -2776,7 +2784,8 @@ void effects_mask_pass() {
 }
 // Path tracing's sky round the eye (version 51, the generation's "sky"): each sky draw the game makes into the world
 // picture (fixed-function, no depth writes and no fog, a view without the eye's place, every point it draws over 300 units
-// out: the dome, its clouds, the sun and moon and their glow; the sky census, December 9, 2026) drawn again, after the
+// out, or over 140 for a mesh of a hundred corners, as no effect's is: the dome, its clouds and stars, the sun and moon and
+// their glow; the sky censuses, December 9 and 13, 2026) drawn again, after the
 // game's own, into the six faces round the eye, so a mirror ray meets the sky as the game drew it whichever way it goes
 // (look_bounce.hlsl's truth_sky_shown). Before, it met the picture's own sky pixel where the picture had one and an
 // estimate elsewhere, and the two did not match: blocks and streaks in the water at night. The faces are cleared at the
@@ -2803,10 +2812,16 @@ template<class Draw> bool sky_cube_draws(Draw draw,const uint8_t *v,UINT stride,
     using namespace DirectX;
     const XMMATRIX seen=XMLoadFloat4x4(reinterpret_cast<const XMFLOAT4X4 *>(&view));
     const XMMATRIX to_eye=XMMatrixMultiply(XMLoadFloat4x4(reinterpret_cast<const XMFLOAT4X4 *>(&xf_[10])),seen);
+    const float least=count>=100 ? 140.f : 300.f;
+    float nearest=FLT_MAX;
     for (UINT i=0;i<count;i+=(std::max)(1u,count/16)) {
         XMFLOAT3 p; upload_read(v+SIZE_T(i)*stride,&p,12);   // (most are a dynamic buffer's: upload memory)
-        if (XMVectorGetX(XMVector3LengthSq(XMVector3TransformCoord(XMLoadFloat3(&p),to_eye)))<300.f*300.f) return false;
+        nearest=(std::min)(nearest,XMVectorGetX(XMVector3LengthSq(XMVector3TransformCoord(XMLoadFloat3(&p),to_eye))));
+        if (nearest<least*least) return false;
     }
+    // The moon: one textured card that adds its light, about 900 units out. Water shows a tenth to a half of what it
+    // mirrors, which left the moon a smudge there, so in the faces it is seven times as bright, its colour and its phase kept.
+    const bool moon=count<=6 && nearest>800.f*800.f && tex_[0] && (vs_&D3DFVF_TEXCOUNT_MASK) && rs_[D3DRS_ALPHABLENDENABLE] && rs_[D3DRS_DESTBLEND]==D3DBLEND_ONE;
     // The camera's turn: a dome strip's view is it; the clouds and the sun and moon draw with no view (their world holds the
     // turn), so the frame's dome's, or the camera's own.
     const bool turns=!(view._11==1 && view._22==1 && view._33==1 && view._12==0 && view._13==0 && view._21==0 && view._23==0 && view._31==0 && view._32==0);
@@ -2849,7 +2864,7 @@ template<class Draw> bool sky_cube_draws(Draw draw,const uint8_t *v,UINT stride,
         XMStoreFloat4x4(reinterpret_cast<XMFLOAT4X4 *>(&xf_[0]),XMMatrixMultiply(back,XMMatrixLookToLH(XMVectorZero(),XMLoadFloat3(&ahead[f]),XMLoadFloat3(&up[f]))));
         independent_view_target_=&sky_faces_[f];
         invalidate_owned_state();
-        draw();
+        for (int n=0;n<(moon ? 7 : 1);++n) draw();
     }
     independent_view_target_=nullptr; xf_[0]=old_view; xf_[1]=old_projection; vp_=old_vp;
     rs_[D3DRS_ZENABLE]=old_z; rs_[D3DRS_CULLMODE]=old_cull;
@@ -3484,7 +3499,10 @@ std::string look_values_state(const LookOptions &want) const {
         "state_zone_notice="+(scenery_ && scenery_->registry.empty_zone_since && GetTickCount64()-scenery_->registry.empty_zone_since>=5000 ?
             "The game could not load this zone, most likely for want of memory: only characters are drawn until the game is "
             "restarted. xiris.log and XIris's README say more." : "")+"\n"+
-        "state_memory_notice="+memory_notice_+"\n";
+        "state_memory_notice="+memory_notice_+"\n"+
+        // (Expanded Texture Memory: whether it runs, why not, and the size the game has)
+        "texture_memory="+(!strcmp(texture_memory::state(),"on") || !strcmp(texture_memory::state(),"other") ? "1" : "0")+"\n"+
+        "state_texture_memory="+texture_memory::state()+"\nstate_texture_memory_mb="+std::to_string(texture_memory::megabytes())+"\n";
 }
 // what the smooth sun and moon is doing, for the options window: on; on but passing the game's value through
 // (over the last 64 frames: a custom clock or the zone's fixed time); switching at the next game minute; off; or why

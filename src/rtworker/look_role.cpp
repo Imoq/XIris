@@ -252,6 +252,7 @@ struct BounceJob {
     float water_set[4];
     float cave[4];                      // x: how much of the zone's light is a cave's fixed one (Slot::cave), 0 to 1; y, z: an HDR
                                         // world's dials, the sun's share and the open sky (hdr_dial; 1: as drawn)
+    float water_sun[4], water_glow[4], water_fog[4];   // what the water mirrors (Slot's; water_sun a unit long)
 };
 // look_lamps.hlsli's lamp_job: this job's lamps and torches and a grid of world columns over their reach, each column
 // listing the lamps that can touch it, so a pixel of the picture or a meter's spot looks at those alone; one block a ring
@@ -299,7 +300,7 @@ constexpr uint32_t kSunTable = 0, kLampTable = 12, kAoTable = 24, kRayTables = 3
 // and each pixel's own colour as layered (t10), then the game's sky round the eye (t11, a cube), then the sun pass's hard
 // shadow (t12: its soft edges' `shade`, read by ray tracing's reflections for the glint).
 constexpr uint32_t kTraceTable = kRayTables, kTraceViews = 11, kGenerationViews = kTraceTable + kTraceViews;
-static_assert(sizeof(BounceJob) == 1104 && sizeof(BounceJob) <= kBounceSecond && kBounceSecond + sizeof(BounceJob) <= kBounceThird &&
+static_assert(sizeof(BounceJob) == 1152 && sizeof(BounceJob) <= kBounceSecond && kBounceSecond + sizeof(BounceJob) <= kBounceThird &&
               kBounceThird + sizeof(BounceJob) <= kBounceBlock && kBounceBlock % 256 == 0 && kBounceSecond % 256 == 0 &&
               kBounceThird % 256 == 0, "look_bounce.hlsl's job (VR: a second at kBounceSecond, a third at kBounceThird)");
 constexpr uint32_t kBounceRays = 128;   // look_bounce.hlsl's RAYS
@@ -2659,6 +2660,11 @@ bool Helper::bounce_pass(ID3D12GraphicsCommandList2 *list, const Slot &slot, uns
     j.tune[0] = 0.5f;   // (a meter moves half way toward its new light each time it is re-lit)
     j.tune[1] = slot.bounce_fill > 0.f ? (slot.bounce_fill < 3.f ? slot.bounce_fill : 3.f) : 0.f;   // the game's light made ours
     j.tune[2] = slot.bounce_fill_edge > 0.005f ? (slot.bounce_fill_edge < 1.f ? slot.bounce_fill_edge : 1.f) : 0.005f;
+    if (const float *w = slot.water_sun; w[0] * w[0] + w[1] * w[1] + w[2] * w[2] > 1e-12f)
+        for (unsigned k = 0; k < 3; ++k)
+            j.water_sun[k] = w[k] / sqrtf(w[0] * w[0] + w[1] * w[1] + w[2] * w[2]), j.water_glow[k] = unit(slot.water_glow[k]);
+    if (slot.water_fog[1] > slot.water_fog[0] && slot.water_fog[2] > 0.f)
+        std::memcpy(j.water_fog, slot.water_fog, sizeof j.water_fog);
     j.cave[0] = unit(slot.cave);   // (a cave's light: every spot closed in by that share)
     j.cave[1] = j.cave[2] = 1.f;   // (an HDR world's dials: path tracing's job sets them)
     // Lamps and torches: this job's lamp block (fill_lamps), at the meters' own dial (0: none).
@@ -3396,7 +3402,7 @@ HRESULT Helper::open_generation(const Generation &g, Opened &out, unsigned view)
                                          UINT16(g.views == 2 ? 2 : 1))))
         out.paint.Reset();
     if (SUCCEEDED(hr) && g.sun && (FAILED(open_shared(L"sky", g.number, IID_PPV_ARGS(&out.sky))) ||
-                                   !fits(out.sky.Get(), g.colour_format, sky_face, sky_face, false, 6)))
+                                   !fits(out.sky.Get(), sky_format, sky_face, sky_face, false, 6)))
         out.sky.Reset();
     if (SUCCEEDED(hr) && g.sun) {   // (both views open the same four, the plain names: version 29)
         const UINT16 slices = UINT16(g.views == 2 ? 2 : 1);
@@ -3629,7 +3635,7 @@ HRESULT Helper::open_generation(const Generation &g, Opened &out, unsigned view)
             dev_->CreateShaderResourceView(out.paint.Get(), &pv, h);
             h.ptr += srv_size_;
             D3D12_SHADER_RESOURCE_VIEW_DESC cube{};   // (a null view without it: traced_job.x's bit 10 says)
-            cube.Format = DXGI_FORMAT(g.colour_format);
+            cube.Format = sky_format;
             cube.ViewDimension = D3D12_SRV_DIMENSION_TEXTURECUBE;
             cube.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
             cube.TextureCube.MipLevels = 1;

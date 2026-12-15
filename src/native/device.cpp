@@ -65,6 +65,7 @@
 #include <wrl/client.h>
 #include "../scene/actor_appearance.hpp"
 #include "xi.hpp"
+#include "texture_memory.hpp"
 #include "file_layout.hpp"
 #include <cmath>
 #include <cstring>
@@ -2831,12 +2832,12 @@ namespace xi12::native
 			r_.buffer_stats(arena_blocks, arena_reserved, arena_used);
 			// The 32-bit game's address space (2 GB, or 4 GB when its program is large-address-aware): what is left for zone data.
 			MEMORYSTATUSEX vm{}; vm.dwLength = sizeof vm; GlobalMemoryStatusEx(&vm);
-			log("native: frame %llu: memory %llu MB private, %llu MB video; %lld textures/surfaces, %lld buffers, %zu shaders, %zu state blocks; buffer memory %.1f of %llu MB in %u blocks, %llu renamed; address space %llu of %llu MB free",
+			log("native: frame %llu: memory %llu MB private, %llu MB video; %lld textures/surfaces, %lld buffers, %zu shaders, %zu state blocks; buffer memory %.1f of %llu MB in %u blocks, %llu renamed; address space %llu of %llu MB free; the game's textures and models have %u MB",
 				static_cast<unsigned long long>(r_.frame), static_cast<unsigned long long>(pm.PrivateUsage >> 20),
 				static_cast<unsigned long long>(r_.gpu_bytes() >> 20), static_cast<long long>(r_.live_images),
 				static_cast<long long>(r_.live_buffers), shaders_.size(), blocks_.size(), arena_used / 1048576.0,
 				static_cast<unsigned long long>(arena_reserved >> 20), arena_blocks, static_cast<unsigned long long>(r_.stats_buffer_renames),
-				vm.ullAvailVirtual >> 20, vm.ullTotalVirtual >> 20);
+				vm.ullAvailVirtual >> 20, vm.ullTotalVirtual >> 20, texture_memory::megabytes());
 		}
 
         // native.m1_scenery and native.m1_actor_all both on (support switches): our bodies, and every hook they need.
@@ -4980,7 +4981,7 @@ namespace xi12::native
 			look_world_draw(*decl);   // the camera shift and texture sharpness of a world draw
 			{   // the game's 2D art (screen_art.hpp): a screen draw's stages that read an ordinary texture, not one of its pictures
 				uint8_t art = 0;
-				if (decl->rhw)
+				if (decl->rhw && look_.smooth_text)
 					for (UINT s = 0; s < 4; ++s)
 						if (const Image *t = image_of(tex_[s]); t && !t->rt) art |= uint8_t(1u << s);
 				if (art != art_bound_) { art_bound_ = art; dirty_ |= DIRTY_SAMPLERS; }
@@ -6270,7 +6271,7 @@ namespace xi12::native
 		void sun_glow_note(UINT prims)
 		{
 			moon_card_note(prims);
-			if (!look_used_.sky_living || prims < 64 || (vs_ & 0x80000000) || (vs_ & D3DFVF_POSITION_MASK) != D3DFVF_XYZ ||
+			if (!(look_used_.sky_living || look_used_.water) || prims < 64 || (vs_ & 0x80000000) || (vs_ & D3DFVF_POSITION_MASK) != D3DFVF_XYZ ||
 				!rs_[D3DRS_ALPHABLENDENABLE] || rs_[D3DRS_DESTBLEND] != D3DBLEND_ONE || rs_[D3DRS_ZWRITEENABLE] ||
 				rs_[D3DRS_FOGENABLE] || (tss_[0][D3DTSS_COLORARG1] & 0xF) == D3DTA_TEXTURE ||
 				(tss_[0][D3DTSS_COLORARG2] & 0xF) == D3DTA_TEXTURE ||

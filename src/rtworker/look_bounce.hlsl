@@ -33,6 +33,10 @@
 // instance has mask 2, the frame's own pose mask 1, a still shape both): a meter keeps what its rays met for sixteen
 // turns, and must not keep the pose its turn happened to fall on.
 #define METER_RAYS 2
+// What water mirrors with Water (Trial): the pieces the view shows from here (look_scene.cpp's mask 4). The scene holds
+// every piece that casts, also those the game leaves out of the view from this place: a coast that stood nowhere in the
+// view lay upside down along Valkurm's sea.
+#define WATER_RAYS 4
 RaytracingAccelerationStructure scene : register(t0);
 Texture2D<float4> bounce_light : register(t1);   // the meters' light as it was before this job
 Texture2D<float2> bounce_reach : register(t2);   // and how far they see
@@ -97,6 +101,9 @@ cbuffer job : register(b0) {
                              // to 1: every spot counts that much closed in for the game's light made ours (tune.y);
                              // path tracing: an HDR world's dials (1: as the game draws it), y the sun's or moon's share
                              // on a lit surface, z the open sky
+    float4 water_sun;        // what the water mirrors (Water (Trial)): toward the sun as the game has it (world, unit),
+    float4 water_glow;       // the colour of the game's glow round it (black: none this frame), and the fog over what is
+    float4 water_fog;        // mirrored: where it starts, ends and is whole (z 0: none), its colour (bits, 0x00RRGGBB)
 };
 #define LOOK_VIEW
 #include "look_common.hlsli"   // (view_w, point_at, card_shown, unoct, hash, effects; PICTURE_RAYS: the pose the picture shows)
@@ -780,6 +787,24 @@ float3 truth_sky_shown(float3 way) {
     if (!(traced_job.x & 1024)) return truth_sky(way);
     return view_sky.SampleLevel(bounce_linear, normalize(float3(way.x, min(way.y, -0.02), way.z)), 0).rgb;   // (+y is down)
 }
+// The sky the water mirrors toward the eye (`toward`): as the sky shows it, over the waves' slopes (the mean of eight), so
+// the sun, the moon and the clouds lie soft and drawn out on the water, never a ball. What stands before the sky is
+// mirrored by its own ray, as sharp as ever. The sun is ours: the sky round the eye holds only the game's wide, faint glow
+// (its bright sun is a flare laid on the screen). It stands where the game's light does, in the colour and strength the
+// game gives its glow for the hour and the weather, and falls off from its middle, which stays under white at the share
+// water shows (water_share): burnt out, it was a white disc, which the sky's sun is not.
+float3 water_sky(float3 toward, inout uint rng) {
+    const float slopes = 0.022;
+    const float turn = 6.2831853 * truth_random(rng), part = truth_random(rng);
+    float3 sum = 0;
+    for (uint i = 0; i < 8; ++i) {   // (a Gaussian's slopes, an eighth of them each, a golden turn apart)
+        const float r = slopes * sqrt(-2 * log(max(1 - (i + part) / 8, 0.02))), a = turn + 2.3999632 * i;
+        const float3 way = reflect(-toward, normalize(float3(r * cos(a), -1, r * sin(a))));
+        const float near = saturate(dot(way, water_sun.xyz));
+        sum += truth_sky_shown(way) + water_glow.rgb * (7 * pow(near, 700) + 3.5 * pow(near, 120) + 0.9 * pow(near, 22));
+    }
+    return sum / 8;
+}
 // The game's own water where it is not our scenery: a sheet the game draws with depth over our scenery or over nothing
 // of ours (Valkurm's open sea over its sea floor; the moving water on Bastok Markets' canals, over their water plane).
 // Told by what the picture's depth holds: nearer than our scenery there, under the eye, and level (the same height
@@ -854,12 +879,20 @@ bool truth_shown(float3 at, out int2 px, bool figure) {
 // textures, its gear, the glows on it), and a piece of scenery takes what the game's effects laid over it there (a
 // lantern's flare, a spell's light). Out of the picture, or hidden from the eye: as above.
 // `unlit`: only how far it goes is wanted (its light would not be used): 0, and no light sought at what it meets.
+// `water`: the water's mirror with Water (Trial): it meets what the view shows (WATER_RAYS), passes the sides our raster
+// does not draw, which the view shows what is behind of (they lay on the sea as black land), and what it meets is under
+// the game's fog for the whole way from the eye.
 // The least light at a spot whose meters read `met` and `sky`: held steady where no open sky is seen (Slot::traced_steady).
 float3 least_at(float4 met, float sky) {
     return least.rgb * (steady.w > 0 ? lerp(1, steady.rgb, bounce_closed(met, sky, steady.w)) : 1);
 }
-float3 truth_seen(float3 from, float3 way, inout uint rng, out float far, float spread, float lead, bool unlit = false) {
-    const Spot s = nearest(from, way, 4000, PICTURE_RAYS, spread, lead);
+float3 truth_seen(float3 from, float3 way, inout uint rng, out float far, float spread, float lead, bool unlit = false, bool water = false) {
+    Spot s = nearest(from, way, 4000, water ? WATER_RAYS : PICTURE_RAYS, spread, lead);
+    for (uint i = 0; water && i < 4 && s.met && s.back && s.sight == s.t; ++i) {   // (a cut-out's `back` is of what is behind it)
+        const float past = s.t * 1.0005 + 0.01;
+        s = nearest(from + way * past, way, 4000, WATER_RAYS, spread, lead + past);
+        s.t += past, s.sight += past;
+    }
     far = s.met ? s.t : 65504.0;
     float body;
     float3 tint;
@@ -875,8 +908,8 @@ float3 truth_seen(float3 from, float3 way, inout uint rng, out float far, float 
     }
     if (unlit) return 0;
     if (!s.met)   // (the game's water, a trial; a mirror's sky as bright as the sky itself, at an HDR world's dial)
-        return ((traced_job.x & 512) ? truth_sky_shown(way) : truth_sky(way)) * cave.z;
-    if (s.back) return 0;
+        return ((traced_job.x & 512) ? min(truth_sky_shown(way), 1) : truth_sky(way)) * cave.z;   // (1: the moon is brighter there, for water)
+    if (s.back && !(water && s.sight != s.t)) return 0;
     const float3 at = from + way * s.t;
     const float off = 0.02 + 0.002 * s.t;
     float sky;
@@ -884,6 +917,14 @@ float3 truth_seen(float3 from, float3 way, inout uint rng, out float far, float 
     float3 c = s.colour * (truth_direct(at, s.facing, s.facing, off, false, 0, false, rng) +
                            max(least.w * sun_colour.w * met.rgb, least_at(met, sky)));
     if ((true_job.w & 3) == 3 && truth_shown(at, shown, false)) c += max(view_colour[shown].rgb - view_before[shown].rgb, 0);
+    if (water && water_fog.z > 0) {   // (as our scenery's own, scenery_renderer.cpp: to 80 % at the end, on to whole)
+        const float d = lead + s.t;
+        float keep = saturate((water_fog.y - d) / (water_fog.y - water_fog.x));
+        if (water_fog.z > water_fog.y && keep < 0.2)
+            keep = 0.2 * saturate((water_fog.z - d) / (water_fog.z - water_fog.y + 0.2 * (water_fog.y - water_fog.x)));
+        const uint f = asuint(water_fog.w);
+        c = lerp(float3((f >> 16) & 255, (f >> 8) & 255, f & 255) / 255, c, keep);
+    }
     return c;
 }
 // The sun's or moon's glint in a mirror (surface shine): the light a mirror of roughness `rough` sends toward `v` from
@@ -958,7 +999,9 @@ float3 water_seen(float3 at, float3 toward, inout uint rng, out float far, bool 
     float3 r = reflect(-toward, up);
     r = normalize(lerp(r, truth_cosine(r, rng), rough * rough));
     if (dot(r, up) <= 0) r = reflect(r, up);
-    return truth_seen(at + up * 0.03, r, rng, far, 2 * size.w / projection.y, length(inverse_view[3].xyz - at), unlit);
+    const bool trial = (traced_job.x & 512) != 0;
+    const float3 seen = truth_seen(at + up * 0.03, r, rng, far, 2 * size.w / projection.y, length(inverse_view[3].xyz - at), unlit, trial);
+    return trial && !unlit && far > 65000 ? water_sky(toward, rng) * cave.z : seen;
 }
 // What pixel `px` shows, as path tracing (truth_pixel) and ray tracing's water mirror (`mirrors`) take it. `kind` 0: not
 // a surface of ours that wrote its own colour (the sky, the game's own draws, a fading character): the game's picture

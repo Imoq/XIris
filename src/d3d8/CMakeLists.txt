@@ -15,6 +15,8 @@ set(D3D8TO9_SOURCE
   ../front/host.cpp
   ../front/game.hpp
   ../front/game.cpp
+  ../front/texture_memory.hpp
+  ../front/texture_memory.cpp
   ../native/native.hpp
   ../native/pipeline.hpp
   ../native/formats.cpp
@@ -205,6 +207,9 @@ if(XI12_SCENE_DEBUG)
   #: the search of the game's code by byte patterns gives the old search's answer, offline.
   add_executable(matcher-tests ../../tests/matcher-test.cpp ../front/game.cpp)
   target_include_directories(matcher-tests PRIVATE ../front)
+  #: the game's memory routine found and its numbers changed (Expanded Texture Memory), offline.
+  add_executable(texture-memory-tests ../../tests/texture-memory-test.cpp ../front/game.cpp)
+  target_include_directories(texture-memory-tests PRIVATE ../front)
   #: which of a character draw's lights are its copies of the sun (the angle, the share, lamps), offline.
   add_executable(sun-bodies-tests ../../tests/sun-bodies-test.cpp)
   target_include_directories(sun-bodies-tests PRIVATE ../native)
