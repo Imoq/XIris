@@ -10,7 +10,7 @@ struct Image;
 // draws as it always did; only its wait is removed. Its 16 x 16 result picture is copied on the graphics card at each
 // test and read back once that frame is done; an asker tested in the previous frame is answered with its latest such
 // result (at most 3 frames old) instead of waiting for this frame's. A new asker, an asker not tested in the previous
-// frame and every test in a frame where the camera jumped wait as the game does. Because the game's own drawing makes
+// frame and every test in a frame where the camera jumped (a cut, never a turn) wait as the game does. Because the game's own drawing makes
 // the result, the answer is the game's at any picture size and on any graphics card; it is only one to three frames old.
 // Mode 1 answers; mode 2 (audit) always waits, keeps the game's answer and logs how the earlier result compares.
 bool install_screen_visibility(Device *device, unsigned mode, bool every_frame);
