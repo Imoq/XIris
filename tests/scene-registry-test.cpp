@@ -384,6 +384,9 @@ int main(int argc,char **argv) {
             lamp_of_kind(mid,reach,power); CHECK(reach==12.f && power==10.f);
             lamp_of_kind(big,r2,p2); CHECK(r2>reach && p2>power);
             lamp_of_kind(little,r2,p2); CHECK(r2<reach && p2<power);
+            // (a light turned down by its power: off at none, whatever its schedule says; one first read by day is not full)
+            CHECK(lamp_level_share(0.f,8.f,8.f)==0.f && lamp_level_share(0.f,0.f,0.f)==0.f && lamp_level_share(4.f,4.f,8.f)==1.f);
+            CHECK(lamp_level_share(2.f,8.f,8.f)==0.25f && lamp_level_share(0.16f,0.16f,8.f)==0.02f);
             // A lamp not drawn yet: lit by its schedule whether the game has run it or not; one the server switches only once run.
             CHECK(undrawn_lamp_lights(false,false,false,false,true) && undrawn_lamp_lights(false,true,true,false,true));
             CHECK(!undrawn_lamp_lights(false,false,true,true,true) && !undrawn_lamp_lights(true,true,false,true,true));

@@ -93,6 +93,12 @@ inline const LampKindRow *lamp_kind_of(const char *holder, float side) {
     }
     return nullptr;
 }
+// A light's share of its full strength by its power times its colour now (`level`): of the strongest read of it (`most`), or
+// where that is under a quarter of what the whole game gives its kind (`usual`; the zone entered by day), of that.
+inline float lamp_level_share(float level, float most, float usual) {
+    const float full = most < 0.25f * usual ? usual : most;
+    return full > 0 ? (std::min)((std::max)(level / full, 0.f), 1.f) : 0.f;
+}
 // Whether a lamp whose pictures the game has not drawn in this zone is lit at its flame all the same: one the game has run,
 // as its kind's drawn copies; one with a holder's kind, by a light's schedule (`scheduled`), one the server switches only
 // once run. Never a spare at the zone's middle.
