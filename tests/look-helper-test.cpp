@@ -3935,30 +3935,33 @@ void whole_look_test(Gpu &gpu) {
         const std::vector<xi12::rt::Placement> open(placements.begin() + 4, placements.begin() + 5);   // the post alone: all sky
         check(sent, "water: the board's shapes sent");
         fixed(0, shift);
-        upload(w, shift, 1.f);
-        LookRaster r;
-        for (unsigned e = 0; e < 2 && wet; ++e) {
-            const LookLink::Textures &x = e ? *w.right : w;
-            look_raster(e, shift[e], 1.f, r);
-            std::vector<uint32_t> paint(size_t(kLookW) * kLookH, 0xFF000000u);
-            for (uint32_t y = 0; y < kLookH; ++y) {
-                const float dy = (1 - 2 * (float(y) - shift[e][1]) / kLookH) / kLookP22, far_off = 3 / dy;
-                for (uint32_t c = 0; c < kLookW && dy > 0.3f; ++c) {
-                    const size_t i = size_t(y) * kLookW + c;
-                    r.colour[i] = 0xFF604020u;
-                    r.depth[i] = r.sun_depth[i] = -p33 + p43 / far_off;
-                    std::memcpy(&r.surface[2 * i], &far_off, 4);
-                    r.surface[2 * i + 1] = r.lamps[2 * i + 1] = oct16(0, -1, 0);
-                    r.lamps[2 * i] = 0xFF302010u, paint[i] = 0x01302010u;   // (1 255th: the water's own surface, the mirror whole)
+        const auto hang_water = [&](const LookLink::Textures &t, uint32_t shown) {   // (the eyes' pictures, the water's in colour `shown`)
+            upload(t, shift, 1.f);
+            LookRaster r;
+            for (unsigned e = 0; e < 2; ++e) {
+                const LookLink::Textures &x = e ? *t.right : t;
+                look_raster(e, shift[e], 1.f, r);
+                std::vector<uint32_t> paint(size_t(kLookW) * kLookH, 0xFF000000u);
+                for (uint32_t y = 0; y < kLookH; ++y) {
+                    const float dy = (1 - 2 * (float(y) - shift[e][1]) / kLookH) / kLookP22, far_off = 3 / dy;
+                    for (uint32_t c = 0; c < kLookW && dy > 0.3f; ++c) {
+                        const size_t i = size_t(y) * kLookW + c;
+                        r.colour[i] = shown;
+                        r.depth[i] = r.sun_depth[i] = -p33 + p43 / far_off;
+                        std::memcpy(&r.surface[2 * i], &far_off, 4);
+                        r.surface[2 * i + 1] = r.lamps[2 * i + 1] = oct16(0, -1, 0);
+                        r.lamps[2 * i] = 0xFF302010u, paint[i] = 0x01302010u;   // (1 255th: the water's own surface, the mirror whole)
+                    }
                 }
+                upload_pixels(gpu, x.colour.Get(), DXGI_FORMAT_B8G8R8A8_UNORM, kLookW, kLookH, r.colour.data());
+                upload_pixels(gpu, x.depth.Get(), DXGI_FORMAT_R32_FLOAT, kLookW, kLookH, r.depth.data());
+                upload_pixels(gpu, x.sun_depth.Get(), DXGI_FORMAT_R32_FLOAT, kLookW, kLookH, r.sun_depth.data(), 4, e);
+                upload_pixels(gpu, x.sun_surface.Get(), DXGI_FORMAT_R32G32_UINT, kLookW, kLookH, r.surface.data(), 8, e);
+                upload_pixels(gpu, x.sun_lamps.Get(), DXGI_FORMAT_R32G32_UINT, kLookW, kLookH, r.lamps.data(), 8, e);
+                upload_pixels(gpu, x.paint.Get(), DXGI_FORMAT_R8G8B8A8_UNORM, kLookW, kLookH, paint.data(), 4, e);
             }
-            upload_pixels(gpu, x.colour.Get(), DXGI_FORMAT_B8G8R8A8_UNORM, kLookW, kLookH, r.colour.data());
-            upload_pixels(gpu, x.depth.Get(), DXGI_FORMAT_R32_FLOAT, kLookW, kLookH, r.depth.data());
-            upload_pixels(gpu, x.sun_depth.Get(), DXGI_FORMAT_R32_FLOAT, kLookW, kLookH, r.sun_depth.data(), 4, e);
-            upload_pixels(gpu, x.sun_surface.Get(), DXGI_FORMAT_R32G32_UINT, kLookW, kLookH, r.surface.data(), 8, e);
-            upload_pixels(gpu, x.sun_lamps.Get(), DXGI_FORMAT_R32G32_UINT, kLookW, kLookH, r.lamps.data(), 8, e);
-            upload_pixels(gpu, x.paint.Get(), DXGI_FORMAT_R8G8B8A8_UNORM, kLookW, kLookH, paint.data(), 4, e);
-        }
+        };
+        if (wet) hang_water(w, 0xFF604020u);
         // The mean colour of a patch of the water, in a frame of the scene. `tune`: the slot's own.
         const auto middle_of = [&](uint64_t frame, auto tune, double (&mean)[3]) {
             LookOn plain = all;
@@ -4009,6 +4012,40 @@ void whole_look_test(Gpu &gpu) {
             check(fog[1] > bare[1] + 3 && fog[0] < bare[0] && fog[2] < bare[2], "water: the game's fog lies over what is mirrored");
             check(off(sun, dark_sky) > 20 && off(aside, dark_sky) < 2, "water: the sun lies where its mirror image is");
         }
+        // Path tracing lays the game's moving water back over its own light: a grey sheet over a black bed, against none. The
+        // mirror lies on the sheet, so its share comes off what the sheet adds too (it stayed whole, and the sea was
+        // brighter over a dark bed than over a bright one). Through our own grain remover and FSR, and with --nvidia Ray
+        // Reconstruction.
+        const auto sheet = [&](const char *name, uint32_t before) {
+            LookLink::Textures t;
+            const bool made = generation(look::SrDlaa, t, before) && t.before && t.right->before && t.paint;
+            check(made, (std::string(name) + ": two eyes' pictures for path tracing acknowledged").c_str());
+            if (!made) return;
+            const std::vector<uint32_t> black(size_t(kLookW) * kLookH, 0xFF000000u);
+            LookOn plain = all;
+            plain.lamps = plain.ao = plain.shafts = plain.bodies = plain.soft = false;
+            double adds[2] = {};   // what the sheet adds to the patch without the mirror, then under it
+            bool ran = true;
+            for (unsigned k = 0; k < 4; ++k) {
+                hang_water(t, k & 1 ? 0xFF808080u : 0xFF000000u);
+                for (unsigned e = 0; e < 2; ++e)
+                    upload_pixels(gpu, (e ? *t.right : t).before.Get(), DXGI_FORMAT_B8G8R8A8_UNORM, kLookW, kLookH, black.data());
+                for (unsigned f = 0; f < 24; ++f) {
+                    look::Slot s = slot_of(plain, 8, shift, t.generation, 1, f == 0);
+                    s.traced = 1, s.traced_flags = look::TracedBefore | look::TracedWaterDepth, s.water = float(k / 2);
+                    s.traced_set[look::TracedBounce] = 1, s.traced_set[look::TracedBounces] = 1;
+                    ran = job(t, s) && ran;
+                }
+                for (uint32_t y = 66; y < 81 && ran; ++y)
+                    for (uint32_t x = 280; x < 360; ++x)
+                        for (unsigned c = 0; c < 3; ++c) adds[k / 2] += (k & 1 ? 1 : -1) * double(out[0][(size_t(y) * kLookW + x) * 4 + c]) / 3600.0;
+            }
+            printf("%s: the sheet adds %.1f, %.1f under the water's mirror\n", name, adds[0], adds[1]);
+            check(ran && adds[0] > 100 && adds[1] < 0.95 * adds[0] && adds[1] > 0.75 * adds[0],
+                  (std::string(name) + ": the mirror's share comes off what the sheet adds").c_str());
+        };
+        if (done && fsr_beside_helper()) sheet("water, path tracing + fsr", 1 | 2 | look::GenerationFsr);
+        if (done && !g_nvidia_dir.empty()) sheet("water, path tracing", 1 | 2);
     }
     const auto halton = [](uint32_t i, uint32_t b) { float f = 1, r = 0; for (; i; i /= b) { f /= float(b); r += f * float(i % b); } return r; };
     const auto halton_shift = [&](unsigned j, float (&s)[2][2]) {

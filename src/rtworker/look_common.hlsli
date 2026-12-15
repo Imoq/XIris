@@ -36,6 +36,14 @@ float3 effects(float3 light, Texture2D<float4> colour, Texture2D<float4> before,
     const float3 v = colour[px].rgb, b = before[px].rgb;
     return light * lerp(1, min(v, b) / max(b, 1e-4), step(1.0 / 255, b)) + max(v - b, 0);   // (untouched: the same to the bit)
 }
+// ... and over water, whose mirror lies on what they draw (the sea's sheet), not under it: `light` holds the mirror's light
+// (rgb) by its share (a). The share comes off the water as the effects leave it, off what they add to a dark bed as off
+// what they take from a bright one: off the bed alone, the same sheet was greener over the dark bed than over the bright
+// one beside it, a straight line across Valkurm's sea at dusk. (The share is a half at most: water_share.)
+float3 effects_under(float3 light, float4 mirror, Texture2D<float4> colour, Texture2D<float4> before, uint2 px) {
+    const float3 seen = mirror.a * mirror.rgb;
+    return effects(max(light - seen, 0) / (1 - mirror.a), colour, before, px) * (1 - mirror.a) + seen;
+}
 #ifdef LOOK_VIEW
 // The picture's rays meet a swaying plant as it stands this frame (look_scene.cpp: its instance with mask 1; its
 // first pose, kept for the light meters, has mask 2; a still shape has both).
