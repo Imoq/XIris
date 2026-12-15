@@ -854,7 +854,7 @@ void row(const Row &r, const std::vector<Row> &page_rows, int where = -1) {
     }
     const Shown &s = pages_shown;
     const float number = s.number + style.ItemInnerSpacing.x;
-    const float column = (std::min)((std::max)(s.list, number + 130 * scale_now), wide * 0.55f), taken = r.kind == Kind::Toggle ? high * 2 : column + style.ItemSpacing.x;
+    const float column = (std::min)((std::max)({ s.list, number + 130 * scale_now, (std::min)(wide * 0.38f, 480 * scale_now) }), wide * 0.55f), taken = r.kind == Kind::Toggle ? high * 2 : column + style.ItemSpacing.x;
     const bool hot = ImGui::IsWindowHovered(ImGuiHoveredFlags_AllowWhenBlockedByActiveItem) && ImGui::IsMouseHoveringRect(at, ImVec2(at.x + wide, at.y + high));
     if (hot) {
         ImGui::GetWindowDrawList()->AddRectFilled(ImVec2(at.x - 4 * scale_now, at.y), ImVec2(at.x + wide, at.y + high), ImGui::GetColorU32(ImGuiCol_Text, 0.05f), style.FrameRounding);
