@@ -44,6 +44,7 @@ set(D3D8TO9_SOURCE
   ../native/look_settings.cpp
   ../native/panel/panel.cpp
   ../native/panel/panel_i18n.cpp
+  ../native/panel/panel_keys.cpp
   ../native/panel/panel_rows.cpp
   ../native/panel/update_check.cpp
   ../../third_party/imgui/imgui.cpp
@@ -180,7 +181,7 @@ if(XI12_SCENE_DEBUG)
   target_include_directories(vr-settings-tests PRIVATE ../native ../native/vr)
   target_compile_definitions(vr-settings-tests PRIVATE _CRT_SECURE_NO_WARNINGS)
   #: the settings panel: its tabs and rows, and what it saves, sends at login and brings over, on a stand-in renderer, offline.
-  add_executable(panel-tests ../../tests/panel-test.cpp ../native/panel/panel.cpp ../native/panel/panel_i18n.cpp ../native/panel/panel_rows.cpp ../../third_party/imgui/imgui.cpp
+  add_executable(panel-tests ../../tests/panel-test.cpp ../native/panel/panel.cpp ../native/panel/panel_i18n.cpp ../native/panel/panel_keys.cpp ../native/panel/panel_rows.cpp ../../third_party/imgui/imgui.cpp
     ../../third_party/imgui/imgui_draw.cpp ../../third_party/imgui/imgui_tables.cpp ../../third_party/imgui/imgui_widgets.cpp)
   target_include_directories(panel-tests PRIVATE source ../front ../native ../../third_party/imgui)
   target_compile_definitions(panel-tests PRIVATE _CRT_SECURE_NO_WARNINGS

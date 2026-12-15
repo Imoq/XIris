@@ -4,8 +4,8 @@ addon.version = '1.0';
 addon.desc    = 'Graphics settings for XIris: /xiris opens the panel';
 -- The settings panel is XIris's own: the renderer draws it, the same under Ashita and Windower (src/native/panel). This
 -- add-on only passes /xiris on and says which character is logged in, so each keeps their own settings (beside d3d8.dll,
--- xiris\settings\characters\<name>.txt). /xiris opens and closes the panel; /xiris <tab> opens it on a tab ("sun", "pt",
--- "vr"...); /xiris effects opens it with the Effect Lighting window; /xiris fps shows the FPS counter; /xiris off and on switch XIris's graphics (cel, pt and preset too:
+-- xiris\settings\characters\<name>.txt). /xiris opens and closes the panel; /xiris <page> opens it on a page ("light", "lamps",
+-- "vr"...); /xiris find <words> opens it on the settings those words find; /xiris fps shows the FPS counter; /xiris off and on switch XIris's graphics (cel, pt and preset too:
 -- docs/SETTINGS.md). The settings this add-on's own panel saved before (config\addons\xiris)
 -- come over once. /xirisvr <setting> <number>, recenter, restart and save are the headset's, as the retired XIris VR
 -- add-on's were (a setting saved at once).
@@ -56,7 +56,7 @@ end
 
 ashita.events.register('command', 'xiris_command', function(e)
     local text = e.command:lower() .. ' ';
-    -- The retired XIris VR add-on's commands: its settings are the VR tab's now.
+    -- The retired XIris VR add-on's commands: its settings are the VR page's now.
     local vrline = text:match('^/xirisvr%s+(.-)%s*$');
     if vrline then
         e.blocked = true;

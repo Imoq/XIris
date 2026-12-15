@@ -1171,7 +1171,7 @@ int main() {
         CHECK(p.smooth_text == 1 && look_start().smooth_text == 1);
         CHECK(look_apply_command(p, "aniso text off") && p.smooth_text == 0 && look_effective(p).smooth_text == 0 && look_values(p).find("\nsmooth_text=0\n") != std::string::npos);
         CHECK(look_apply_command(p, "aniso on") && p.smooth_text == 0 && look_apply_command(p, "aniso text on") && p.smooth_text == 1);
-        {   // (its line in xiris.ini, as the panel's Paste a Setting writes it: 0 or 1)
+        {   // (its line in xiris.ini, as the panel's Diagnostics page writes it: 0 or 1)
             LookOptions d = look_start();
             unsigned said = 0;
             look_read_ini(d, [](const char *key) { return std::string(std::strcmp(key, "native.smooth_text") ? "" : "0"); }, [&](const std::string &) { ++said; });
@@ -1592,7 +1592,7 @@ int main() {
         vr_settings_init(file);
         CHECK(xi12_look_command("headset ui_dist 2") && !xi12_look_command("headset ui_dist 9") && xi12_look_values(values, sizeof values) &&
               std::strstr(values, "\nheadset_ready=1\nheadset_ui_dist=2\n") && std::strstr(values, "\nheadset_menu_width=3440\n"));
-        // Every line the settings panel can build (panel/panel_rows.cpp): each row of every tab, flat and in the headset, at
+        // Every line the settings panel can build (panel/panel_rows.cpp): each row of every page, flat and in the headset, at
         // its ends, its middle and each of its choices, and every button pressed. The renderer takes each one, by the
         // panel's own way in (xi12_look_command), and its values then show the row what it was set to.
         using namespace xi12::panel;
@@ -1607,18 +1607,15 @@ int main() {
                 return;
             }
             if (local(key) || key == "panel_lang" || key == "texture_memory") return;   // (the panel's language and the game's memory: PC-wide)
-            if (key == "effect_window") return;   // (Effect Lighting's button: opens its window, sends nothing)
             if (const auto *actions = headset_actions(key)) { for (const auto &a : *actions) bare("headset " + a); return; }
             lines.push_back({key, value, headset(key) ? "headset " + headset_line(key, value) : command(key, value)});
         };
         const auto number = [](double n) { char s[32]; snprintf(s, sizeof s, "%.6g", n); return std::string(s); };   // (panel.cpp's text())
-        std::vector<std::string> pages = {"top"};   // (over the tabs, each tab, and the lighting tab's own)
-        for (const Tab &t : tabs()) if (t.word != "lighting") pages.push_back(t.word);
-        for (const Tab &t : subtabs()) pages.push_back(t.word);
-        pages.push_back("effect_lights");   // (Effect Lighting's own window)
+        std::vector<std::string> words = {"top"};   // (the line over the pages, and each page)
+        for (const Tab &t : pages()) words.push_back(t.word);
         for (const char *vr : {"0", "1"})
             for (const std::string lit : {"rays", "traced", "maps"})
-            for (const std::string &page : pages) {
+            for (const std::string &page : words) {
                 // (a failed upscaler and every diagnostic on: the buttons only there then, each doing all it can; the
                 // lighting on, with rays, with path tracing and with shadow maps (Enhanced Sun & Moon Lighting off, for
                 // Shadow Strength): each lighting's own rows)

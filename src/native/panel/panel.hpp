@@ -1,13 +1,13 @@
 #pragma once
 // The settings panel, drawn by the renderer itself over the game: the same panel under Ashita, under Windower and with
-// neither. Its tabs and rows are panel_rows.cpp's; it changes settings through the renderer's own commands
+// neither. Its pages and rows are panel_rows.cpp's; it changes settings through the renderer's own commands
 // (xi12_look_command) and reads them back from its values (xi12_look_values), as the add-ons did. The add-ons only pass
 // "/xiris" on ("panel ..." commands) and say which character is logged in, so each keeps their own settings.
 //
 // Drawing: ImGui, through the device's own Direct3D 8 calls at the start of Present (device.cpp draw_panel), so it lands
 // where Ashita's and Windower's own overlays do, the headset's menu panel included. Input: the game window's mouse
 // messages as FFXI's own message loop takes them (its import of PeekMessageA), where those for the panel are kept from
-// the game.
+// the game; what is typed in it, off the game's own keyboard (panel_keys.hpp).
 #include <windows.h>
 #include <string>
 
@@ -21,7 +21,8 @@ void shutdown();
 // none shows (nothing is drawn or read then).
 ImDrawData *frame(unsigned width, unsigned height);
 // "panel ..." (xi12_look_command, without "panel"): 1 when understood. Done at the next frame, whatever thread asks.
-//   ""  open or close         "hide"  close          "<tab word>"  open on a tab ("sun", "pt", "vr", ...)
+//   ""  open or close         "hide"  close          "<page word>"  open on a page ("light", "lamps", "vr", ...)
+//   "find <words>"  open on the settings they find
 //   "on", "off" (or "graphics on|off"), "cel on|off", "pt on|off", "preset off|low|medium|high|ultra": that setting, kept
 //   "fps"  the FPS counter    "character <name>"     the character logged in (their saved settings)
 //   "mouse-file"  keep the file that says whether the panel has the mouse (docs/PLUGINS.md: other add-ons use it)
