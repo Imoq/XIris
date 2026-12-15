@@ -944,9 +944,10 @@ uint32_t __fastcall test(void *self, void *, const float *rect, uint32_t z, uint
         c.frame = frame;
         c.usable = answer == 0;
         c.made = 0;
-        // Off the screen says nothing about a wall in front: a door coming into view is shown until its own result is back
-        // (it is drawn depth-tested). A character is not: its name would show over low cover its body is behind.
-        c.texels = kind == Door ? all_visible : all_hidden;
+        // Off the screen says nothing about a wall in front: a character or door coming into view is shown until its own
+        // result is back. Both are drawn depth-tested, so a wall still hides them; a name can show over low cover its
+        // character is behind for those frames, which is better than a character missing.
+        c.texels = kind == Character || kind == Door ? all_visible : all_hidden;
     } else if (ctx.served && !ctx.have_now) {
         ++ks.served;
         if (usable) ++ks.age[(std::min)(age, max_age)];
