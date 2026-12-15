@@ -1109,7 +1109,7 @@ bool SceneryRenderer::render(const SceneRegistry &scene,const SceneryTarget &tar
         }}
         fog_colour_=environment.fog_color;
         // Path tracing's fog: this piece's fog colour among the frame's first three (0: fog off, or a fourth colour).
-        if(fog_frame_!=r_->frame) { fog_frame_=r_->frame; fog_count_=0; }
+        if(fog_frame_!=r_->frame) { fog_frame_=r_->frame; fog_count_=0; memset(widest_fog_,0,sizeof widest_fog_); }
         unsigned fog_index=0;
         if(fog_enabled_) {
             const DWORD rgb=environment.fog_color&0xFFFFFF;
@@ -1122,6 +1122,10 @@ bool SceneryRenderer::render(const SceneRegistry &scene,const SceneryTarget &tar
             const float k=scene.far_distance/fog_end; fog_start*=k; fog_end*=k;
         }
         c.fog_params={fog_start,fog_end,fog_enabled_?(std::max)(fog_end,scene.far_distance):0.f,o.normalize_normals?1.f:0.f};
+        if(c.fog_params.z>widest_fog_[2]) {
+            widest_fog_[0]=c.fog_params.x; widest_fog_[1]=c.fog_params.y; widest_fog_[2]=c.fog_params.z;
+            const DWORD rgb=environment.fog_color&0xFFFFFF; memcpy(&widest_fog_[3],&rgb,4);
+        }
         const bool eye=target.view_id==1 || target.view_id==2 || independent_view_;
         const auto &lights=eye?o.eye_local_lights:o.local_lights;
         // (The game's own light off, or made ours: none of its lights. And lamps and torches as our own lights: none of
