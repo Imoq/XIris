@@ -34,6 +34,34 @@ bool matrix_faults(uintptr_t fn,uintptr_t processor,float *out,const float *in,c
  }
  __except(transpose_filter(GetExceptionInformation())) {return true;}
 }
+// The game's calls of its tick function, answered as game_time.cpp's tick_stub answers them.
+__declspec(naked) void answer_tick() {
+ __asm {
+  push esi
+  push dword ptr [esp+4]
+  call smooth_tick
+  add esp,8
+  ret
+ }
+}
+void __fastcall shove_over(uintptr_t) {}
+// The game's own knockback slide (or its push for a set time) run to its end on a made-up body, `s` 60ths a frame.
+struct Shoved { float place=0;unsigned frames=0,still=0;float most=0; };
+template<class Frame> Shoved shoved(uintptr_t routine,bool timed,Frame frame) {
+ alignas(16) static uint8_t body[0x800];static uintptr_t methods[0x100];memset(body,0,sizeof body);
+ methods[0x164/4]=uintptr_t(&shove_over);
+ const auto put=[&](size_t at,auto v){memcpy(body+at,&v,sizeof v);};
+ put(0,uintptr_t(methods));
+ if(timed) {put(0x101,uint8_t(1));put(0x118,20.f);put(0x120,.1f);}
+ else {put(0x102,uint8_t(1));put(0x130,.1667f);put(0x140,.1f);put(0x144,35.f);put(0x148,35.f);}
+ Shoved r;float place[4]{};
+ while(body[timed?0x101:0x102] && r.frames<2000) {
+  const float was=place[0];frame();
+  reinterpret_cast<void(__thiscall *)(uintptr_t,float *)>(routine)(uintptr_t(body),place);
+  const float moved=place[0]-was;++r.frames;r.still+=moved==0;r.most=moved>r.most?moved:r.most;
+ }
+ r.place=place[0];return r;
+}
 int main(int argc,char **argv) {
  unsigned checks=0;
  CHECK(argc==2 || argc==3);
@@ -126,7 +154,7 @@ int main(int argc,char **argv) {
   CHECK(tick_function(text,clock.tick[0]+33)==clock.tick[0] && !tick_function(text,clock.tick[0]+34));
   entry[0]=0x90;CHECK(VirtualProtect(reinterpret_cast<void *>(clock.tick[0]+33),1,was,&was));
   // The game's calls into them: every one a `call` into one of the two (218 in the two builds checked, the game's only way in)
-  const auto calls=tick_calls(text,clock.tick);printf("tick calls: %zu\n",calls.size());
+  auto calls=tick_calls(text,clock.tick);printf("tick calls: %zu\n",calls.size());
   CHECK(calls.size()>=200);
   for(const auto c:calls)CHECK(text.branch(c)==clock.tick[0] || text.branch(c)==clock.tick[1]);
   // Smooth motion: every routine this client has found, each site and each tick reader checked (nothing written)
@@ -145,13 +173,24 @@ int main(int argc,char **argv) {
   CHECK(in_data(waits.watchdog) && in_data(waits.camera_grace) && in_data(waits.caret_slot) && text.contains(waits.caret_timer));
   for(int i=0;i<4;++i)CHECK(in_data(waits.cursors[i].slot) && waits.cursors[i].vtable && (i==0 || waits.cursors[i].vtable!=waits.cursors[i-1].vtable));
   GameWaitSites none{};discover_game_waits(text,0,none,waits_missing);CHECK(!none.shutdown && game_waits_found(none)==7);
+  // The knockback's two routines, run as the game has them (its tick from a made-up app object), then with smooth motion in:
+  // at 30 and 60 frames a second the same to the bit, at others the same way gone, every frame a part of it and none still.
+  DWORD ran;CHECK(VirtualProtect(reinterpret_cast<void *>(text.start),text.size,PAGE_EXECUTE_READWRITE,&ran));
+  static uint8_t app[0x100];const auto app_was=*reinterpret_cast<uintptr_t *>(clock.app_slot);*reinterpret_cast<uintptr_t *>(clock.app_slot)=uintptr_t(app);
+  const uintptr_t shoves[2]={text.find("83 EC 10 53 56 57 8B F1 E8 ?? ?? ?? ?? D9 86 44 01 00 00 8B 86 44 01 00 00"),text.find("51 56 57 8B F9 E8 ?? ?? ?? ?? D9 87 18 01 00 00 D8 E1")};
+  CHECK(shoves[0] && shoves[1]);
+  Shoved own_way[2][3];   // (by routine and 60ths a frame)
+  for(int timed=0;timed<2;++timed)for(int step=1;step<3;++step)
+   own_way[timed][step]=shoved(shoves[timed],timed,[&]{*reinterpret_cast<float *>(app+0x28)=float(step);});
+  CHECK(smooth_install(text,clock.app_slot,clock.tick,present,left)==present);
+  calls=tick_calls(text,clock.tick);   // (fewer: some now go to XIris's stubs)
+  const uintptr_t answer=uintptr_t(&answer_tick);
   // XIris's change itself, on this copy: the game's calls sent to a jump in the padding after each tick function. The
   // functions' own 33 bytes stay as the game has them (Nameplate and TrueFPS find them by those bytes; XIris once wrote over
   // them), each call leads to the jump after the function it called, and the searches still take both as the tick function.
   // A second time finds no call left to move and changes nothing.
   uint8_t own[2][33];for(int i=0;i<2;++i)memcpy(own[i],reinterpret_cast<const void *>(clock.tick[i]),33);
   std::vector<uintptr_t> called;for(const auto c:calls)called.push_back(text.branch(c));
-  const uintptr_t answer=0x70000000u;   // (never run here)
   CHECK(tick_calls_move(text,clock.tick,answer)==calls.size());
   for(int i=0;i<2;++i) {
    const auto *pad=reinterpret_cast<const uint8_t *>(clock.tick[i]+33);uint32_t to;memcpy(&to,pad+1,4);
@@ -162,6 +201,18 @@ int main(int argc,char **argv) {
   CHECK(tick_calls(text,clock.tick).empty());
   const std::vector<uint8_t> changed(reinterpret_cast<const uint8_t *>(text.start),reinterpret_cast<const uint8_t *>(text.start)+text.size);
   CHECK(!tick_calls_move(text,clock.tick,answer+0x100) && !memcmp(changed.data(),reinterpret_cast<const void *>(text.start),text.size));
+  for(int timed=0;timed<2;++timed)for(const double rate:{30.,50.,60.,90.,120.,144.,240.}) {
+   const double s=60/rate;double carry=0;
+   const auto r=shoved(shoves[timed],timed,[&]{const double before=carry,whole=std::floor(before+s+1e-9);carry=before+s-whole;smooth_frame(s,whole,before,s,true,-1);});
+   const auto &game=own_way[timed][rate==30?2:1];const float speed=timed?.1f:.1667f;
+   printf("%s at %.0f: %.4f in %u frames, %u still, most %.4f (the game's: %.4f in %u)\n",timed?"timed push":"knockback",rate,r.place,r.frames,r.still,r.most,game.place,game.frames);
+   if(rate==30 || rate==60)CHECK(r.place==game.place && r.frames==game.frames && r.still==game.still);
+   CHECK(std::abs(r.place-game.place)<=2.01f*speed && r.still<=1 && r.most<=speed*s*1.06);   // (still: the push's last frame; 1.06: the slowing's curve starts -ln(0.9)/0.1 as steep)
+  }
+  smooth_frame(1,1,0,1,false,-1);   // smooth motion off: the game's own again
+  for(int timed=0;timed<2;++timed)CHECK(shoved(shoves[timed],timed,[]{}).place==own_way[timed][1].place);
+  *reinterpret_cast<uintptr_t *>(clock.app_slot)=app_was;
+  CHECK(VirtualProtect(reinterpret_cast<void *>(text.start),text.size,ran,&ran));
  }
  EyeProcessor missing;
  CHECK(!discover_eye_processor(text,0,missing) && !missing.flare);
