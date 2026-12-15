@@ -1167,6 +1167,16 @@ int main() {
         CHECK(look_apply_command(p, "detail on") && p.detail == 1 && look_apply_command(p, "detail toggle") && p.detail == 0);
         for (auto bad : {"detail high", "detail on 2"}) { LookOptions before = p; CHECK(!look_apply_command(p, bad) && p == before); }
         { LookOptions d = p; d.detail = 1; CHECK(look_same_picture(p, d) && !(p == d) && look_describe(d).find("full detail") != std::string::npos); }
+        // Text and icons smoothed at first; off, the game's filter, whatever the world's 16x filtering and the master say.
+        CHECK(p.smooth_text == 1 && look_start().smooth_text == 1);
+        CHECK(look_apply_command(p, "aniso text off") && p.smooth_text == 0 && look_effective(p).smooth_text == 0 && look_values(p).find("\nsmooth_text=0\n") != std::string::npos);
+        CHECK(look_apply_command(p, "aniso on") && p.smooth_text == 0 && look_apply_command(p, "aniso text on") && p.smooth_text == 1);
+        {   // (its line in xiris.ini, as the panel's Paste a Setting writes it: 0 or 1)
+            LookOptions d = look_start();
+            unsigned said = 0;
+            look_read_ini(d, [](const char *key) { return std::string(std::strcmp(key, "native.smooth_text") ? "" : "0"); }, [&](const std::string &) { ++said; });
+            CHECK(d.smooth_text == 0 && !said);
+        }
         p.vsync = 1, p.game_shadows = 1, p.detail = 1, p.look = 0;
         const LookOptions e = look_effective(p);
         CHECK(e.vsync == 1 && e.game_shadows == 1 && e.detail == 1);
@@ -1596,7 +1606,7 @@ int main() {
                 for (const auto &[k, x] : lighting_keys(std::atoi(value.c_str()))) set(k, x);
                 return;
             }
-            if (local(key) || key == "panel_lang") return;   // (the panel's language: its own, PC-wide)
+            if (local(key) || key == "panel_lang" || key == "texture_memory") return;   // (the panel's language and the game's memory: PC-wide)
             if (key == "effect_window") return;   // (Effect Lighting's button: opens its window, sends nothing)
             if (const auto *actions = headset_actions(key)) { for (const auto &a : *actions) bare("headset " + a); return; }
             lines.push_back({key, value, headset(key) ? "headset " + headset_line(key, value) : command(key, value)});
@@ -1619,10 +1629,10 @@ int main() {
                                   {"sun_own", lit == "maps" ? "0" : "1"}};
                 for (const Row &r : rows(page, v)) {
                     // Every row's setting is saved, or it would be lost at the next start: all but the diagnostics (they
-                    // reset at every start), the headset's own and the language (each kept in its own file). The Lighting
+                    // reset at every start), the headset's own, the language and the game's memory (each kept in its own file). The Lighting
                     // choice is the switches it sets.
                     const bool kept = r.key.empty() || r.key == "lighting" || r.check || r.headset ||
-                                      r.key == "panel_lang" || remembered(r.key);
+                                      r.key == "panel_lang" || r.key == "texture_memory" || remembered(r.key);
                     if (!kept) std::printf("panel row %s is not saved: its key is not in order()\n", r.key.c_str());
                     CHECK(kept);
                     switch (r.kind) {

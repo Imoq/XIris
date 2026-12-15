@@ -36,7 +36,7 @@ if ($Tests) {
     Build-Project 'src\d3d8' 'renderer-tests' 'Win32' @('-DXI12_SCENE_DEBUG=ON') @('d3d8to9',
         'm1-scene-registry-tests', 'native-processor-tests', 'body-fade-tests', 'actor-outlines-tests', 'vr-camera-tests', 'look-settings-tests',
         'vr-settings-tests', 'look-helper-tests', 'rt-pack-tests', 'material-maps-tests', 'sun-casters-tests', 'map-axes-tests', 'sun-bodies-tests',
-        'native-frame-times-tests', 'celestial-time-tests', 'game-time-tests', 'local-player-tests', 'effect-lights-tests', 'effect-kinds-tests', 'crash-record-tests', 'log-trim-tests', 'game-fpu-tests', 'vr-host-read-tests', 'file-layout-tests', 'upload-read-tests', 'left-models-tests', 'driver-keys-tests', 'panel-tests', 'screen-art-tests', 'matcher-tests')
+        'native-frame-times-tests', 'celestial-time-tests', 'game-time-tests', 'local-player-tests', 'effect-lights-tests', 'effect-kinds-tests', 'crash-record-tests', 'log-trim-tests', 'game-fpu-tests', 'vr-host-read-tests', 'file-layout-tests', 'upload-read-tests', 'left-models-tests', 'driver-keys-tests', 'panel-tests', 'screen-art-tests', 'matcher-tests', 'texture-memory-tests')
     $out += "build\renderer-tests\$Config"
     Build-Project 'tests\sm1test' 'sm1test' 'Win32' @() @('sm1test')   # the shader translator's own test
 }

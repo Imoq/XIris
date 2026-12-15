@@ -403,11 +403,13 @@ HRESULT LookScene::build_tlas(const rt::FrameSlot &frame, uint64_t completed) {
         // it this frame, for the picture's rays (shadows, lamps, contact shading: mask 1), and in its first pose for
         // the light meters' rays (mask 2). A meter's rays are measured once in sixteen turns and kept, so a meter among
         // a bush's twigs kept whichever pose its turn fell on, and the ground beside that bush brightened and dimmed
-        // by 4 to 7 % in slow swells while everything stood still (Sauromugue). A still shape answers both.
+        // by 4 to 7 % in slow swells while everything stood still (Sauromugue). A still shape answers both. Mask 4: what
+        // water mirrors, the picture's pose of the pieces the view shows (Placement::flags bit 1).
         const bool sways = s->poses.size() > 1;
         if (next_.size() + (sways ? 2 : 1) > rt::max_placements)
             break;   // (the structures are made for max_placements)
-        d.InstanceMask = sways ? 1 : 0xFF;
+        const UINT unseen = p.flags & 2 ? 4 : 0;
+        d.InstanceMask = (sways ? 5 : 0xFF) & ~unseen;
         d.AccelerationStructure = s->poses[p.pose];
         // Which side of a triangle is its front, for bounce light (the sun's rays take either side): the side our raster
         // draws. The game's faces are wound counter-clockwise in their own space as seen from outside (first seen in

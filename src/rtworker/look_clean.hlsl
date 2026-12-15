@@ -25,7 +25,7 @@
 //   does, with its first step's), each frame laid that smoothing on the history again, and the light's detail of a few
 //   pixels went: tree shadows kept three fifths of it, and the picture a little way off looked out of focus.
 // `finish`: the matte light multiplied back by the pixel's colour, the mirror's light added by its share, the game's
-//   effects laid over it, into the picture the upscaler reads.
+//   effects laid over it (under the mirror on water), into the picture the upscaler reads.
 // `add`: ray tracing's reflections (look_role.cpp's mirror_clean), where only the mirror light is smoothed: its gather
 //   writes the surfaces too (job.step.w's bit 7), and its last smoothing step's result is added to the sun pass's picture
 //   by its share (look_bounce.hlsl's `mirrors` took that share off it).
@@ -34,7 +34,9 @@
 //   `finish`'s first smoothing picture.
 Texture2D<float4> under : register(t0);     // the traced picture before the game's effects
 Texture2D<float4> traced : register(t1);    // ... and after them
-Texture2D<float4> albedo : register(t2);    // half the diffuse colour (look_bounce.hlsl's `truth_pixel`)
+Texture2D<float4> albedo : register(t2);    // half the diffuse colour (look_bounce.hlsl's `truth_pixel`); a: water whose
+                                            // mirror lies over the game's effects a half, or 0 where that is
+                                            // the game's own picture (its sea); else 1
 Texture2D<float4> specular : register(t3);
 Texture2D<float4> normal : register(t4);    // the world normal (0: not ours); a: roughness
 Texture2D<float> depth : register(t5);      // the world depth as stored (near 0, far 1)
@@ -72,11 +74,12 @@ float3 reflects(uint2 px) { return max(2 * albedo[px].rgb + specular[px].rgb, 0.
 float3 matte(uint2 px) { return max(2 * albedo[px].rgb, 0.02); }
 bool ours(uint2 px) { const float3 n = normal[px].xyz; return dot(n, n) > 0.25; }
 // This frame's light at a pixel of ours, without the surface's own colour: the matte light, or (`lane` 1) what the mirror
-// saw; false where there is none (a pixel with no mirror has no mirror light).
+// saw; false where there is none (a pixel with no mirror has no mirror light; the game's own sea has no matte light, its
+// picture is clean: filtered with the light on our sea bed beside it, the edge between them was a dotted line).
 bool light_at(uint2 px, uint lane, out float3 light) {
     const float4 m = mirror[px];
     light = lane ? m.rgb : max(under[px].rgb - m.a * m.rgb, 0) / matte(px);
-    return !lane || m.a > 0;
+    return lane ? m.a > 0 : albedo[px].a > 0.25;
 }
 float inverse_w(float d) { return (d - job.depth_map.y) / job.depth_map.x; }
 #include "look_common.hlsli"   // (effects: the game's effects over a light that is not the game's)
@@ -105,6 +108,7 @@ void gather(uint3 id : SV_DispatchThreadID, uint3 group : SV_GroupID, uint3 in_g
         history[now][px] = 0;
         moments[now][px] = 0;
         if ((!lane && !mine) || (job.step.w & 64)) surface[frame][px] = 0;
+        else if (!lane) surface[frame][px] = float4(normalize(normal[px].xyz), inverse_w(depth[px]));   // (its mirror light's)
         return;
     }
     const float3 n = normalize(normal[px].xyz);
@@ -257,7 +261,9 @@ void finish(uint3 id : SV_DispatchThreadID) {
     const float4 m = mirror[px];
     float3 c = smoothed[(job.step.w >> 2) & 1][px].rgb;
     c = (job.step.w & 16) ? c * matte(px) + m.a * m.rgb : c * reflects(px);   // (as one light: AMD's Ray Regeneration's result)
-    if (job.step.w & 2) c = effects(c, view_colour, view_before, px);
+    if ((job.step.w & 16) && albedo[px].a < 0.25) c = lerp(view_colour[px].rgb, m.rgb, m.a);
+    else if (job.step.w & 2)
+        c = albedo[px].a < 0.75 ? effects_under(c, m, view_colour, view_before, px) : effects(c, view_colour, view_before, px);
     picture[px] = float4(max(c, 0), 1);
 }
 

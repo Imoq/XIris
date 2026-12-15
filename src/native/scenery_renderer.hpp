@@ -88,6 +88,9 @@ public:
     bool fog_range(float &end) const { end=fog_end_; return fog_seen_ok_; }
     // The game's fog colour of the last piece drawn (D3DCOLOR): the helper's true picture fogs toward it.
     DWORD fog_colour() const { return fog_colour_; }
+    // The farthest-reaching fog of this frame's pieces: where it starts, ends and is whole, and its colour's bits (all 0:
+    // none), for what water mirrors.
+    const float *widest_fog() const { return widest_fog_; }
     // ... and the first three fog colours this frame's pieces drew with (0x00RRGGBB; unused: 0): a piece's own is told
     // to the helper by its place among them (the lamp surface, fog_marked), since each area has its own.
     void fog_table(uint32_t out[3]) const { for(unsigned i=0;i<3;++i) out[i]=i<fog_count_ ? fog_table_[i] : 0; }
@@ -231,6 +234,7 @@ private:
     void map_release(MapTexture &t);
     void note_water(const DirectX::XMFLOAT4X4 &world,const ScenerySurface &surface);
     DWORD fog_colour_=0;                                    // the last piece's fog colour (fog_colour)
+    float widest_fog_[4]{};                                 // (widest_fog; with the frame's fog colours)
     DWORD fog_table_[3]{}; unsigned fog_count_=0; uint64_t fog_frame_=UINT64_MAX;   // the frame's fog colours (fog_table)
     float sun_darkness_=0;                                  // ... with the tuning tab's shadow darkness
     float sun_fade_=1,sun_ray_[3]{}; bool sun_ray_set_=false;   // ... its colour's fade and its direction (sun_shape)

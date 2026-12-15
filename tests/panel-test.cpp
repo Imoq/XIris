@@ -6,6 +6,7 @@
 #include "panel/panel_rows.hpp"
 #include "look_settings.hpp"   // (DLSS 5's tops: the sliders stop where the renderer does)
 #include "imgui.h"
+#include "imgui_internal.h"   // (a button pressed by its name: ActivateItemByID)
 #include <windows.h>
 #include <algorithm>
 #include <cstdarg>
@@ -149,6 +150,43 @@ int main() {
             ++checks;
         }
         CHECK(seen >= 27);   // HDR's five, Flame-First Lamps, Water, DLSS 5 and its nineteen
+    }
+    // Paste a Setting: the lines of xiris.ini it takes, read as the renderer reads the file (the last of a key counts, a
+    // remark is not the value), and the file's other lines kept as they are.
+    {
+        using Lines = std::vector<std::pair<std::string, std::string>>;
+        CHECK(start_lines_in("Please add this:\r\n  dred = 1 \r\nthen play.") == (Lines{ { "dred", "1" } }));
+        CHECK(start_lines_in("native.fsr_framegen=3.1 ; older\nnative.leave_models = a b, c\nnative.smooth_text = 0") ==
+              (Lines{ { "native.fsr_framegen", "3.1" }, { "native.leave_models", "a b, c" }, { "native.smooth_text", "0" } }));
+        CHECK(start_lines_in("dred = 0\ndred = 1\n") == (Lines{ { "dred", "1" } }) && start_lines_in("dred = 1\ndred = maybe").empty());
+        for (const char *no : { "", "\n", "dred", "dred =", "; dred = 1", "#dred = 1", "[dred = 1", "dred = 2", "add dred = 1", "backend = native",
+                                "native.nvidia_dir = C:\\x", "native.fsr_framegen = new", "native.leave_models =", "native.bogus = 1" })
+            CHECK(start_lines_in(no).empty());
+        CHECK(start_lines_in("native.leave_models = " + std::string(2000, 'a')).empty());
+        const std::string ini = "; mine\r\ndred = 0\r\nnative.vsync = 1\n#dred = 1\ndred=0 ; off\nlast = 2";
+        CHECK(with_start_line(ini, "dred", "1") == "; mine\r\nnative.vsync = 1\n#dred = 1\nlast = 2\r\ndred = 1\r\n");
+        CHECK(with_start_line(ini, "dred", "") == "; mine\r\nnative.vsync = 1\n#dred = 1\nlast = 2");
+        CHECK(with_start_line("", "dred", "1") == "dred = 1\r\n" && with_start_line("", "dred", "").empty());
+    }
+    // Expanded Texture Memory: the line under it says what came of it at this start, and the switch is greyed where it cannot.
+    {
+        const auto says = [](const char *wanted, const char *got, const char *mb, bool &off) {
+            std::string line;
+            const auto list = rows("display", { { "texture_memory", wanted }, { "state_texture_memory", got }, { "state_texture_memory_mb", mb } });
+            for (size_t i = 0; i < list.size(); ++i)
+                if (list[i].key == "texture_memory") off = list[i].off, line = i + 1 < list.size() && list[i + 1].kind == Kind::State ? list[i + 1].label : "";
+            return line;
+        };
+        bool off = true;
+        CHECK(says("1", "on", "320", off) == "The game has 320 MB of texture memory now." && !off);
+        CHECK(says("1", "on", "192", off) == "There was no room for more at this start: the game has 192 MB." && !off);
+        CHECK(says("0", "off", "192", off) == "The game has 192 MB of texture memory now." && !off);
+        CHECK(says("1", "other", "320", off) == "The game has 320 MB of texture memory now." && !off);
+        CHECK(says("1", "on", "0", off).empty() && says("1", "", "", off).empty());
+        for (const char *got : { "on", "other" }) CHECK(says("0", got, "320", off) == "Counts from the game's next start." && !off);
+        CHECK(says("1", "off", "192", off) == "Counts from the game's next start." && !off);
+        CHECK(says("1", "small", "192", off).find("only 2 GB") != std::string::npos && off);
+        CHECK(says("1", "unavailable", "0", off).find("did not find") != std::string::npos && off);
     }
     for (const char *vr : { "0", "1" })
         for (const char *traced : { "0", "1" })
@@ -764,6 +802,48 @@ int main() {
     CHECK(opened() == plain);
     command("hide");
     CHECK(frame() == nullptr);
+    // Paste a Setting pressed as a player does: nothing is saved before Save, what the file held stays, Remove takes the
+    // line out again, and a file that is no plain text is left alone.
+    {
+        static std::string clip;
+        const auto ini = root / L"xiris.ini";
+        const auto press = [](const char *where, const char *name) {
+            for (ImGuiWindow *w : ImGui::GetCurrentContext()->Windows)
+                if (w->WasActive && std::strstr(w->Name, where)) ImGui::ActivateItemByID(w->GetID(name));
+            frame(), frame(), frame();
+        };
+        CHECK(command("diagnostics") == 1);
+        frame(), frame();
+        ImGui::GetPlatformIO().Platform_GetClipboardTextFn = [](ImGuiContext *) { return clip.c_str(); };
+        clip = "nothing for XIris";
+        press("##xiris_page", "Paste a Setting##xiris_start"), press("##Popup", "Save##xiris_start");
+        CHECK(!std::filesystem::exists(ini));
+        press("##Popup", "Cancel##xiris_start");
+        clip = "`dred = 1`\nnative.smooth_text = 0\nbackend = native";
+        press("##xiris_page", "Paste a Setting##xiris_start");
+        CHECK(!std::filesystem::exists(ini));
+        press("##Popup", "Cancel##xiris_start");
+        CHECK(!std::filesystem::exists(ini));
+        press("##xiris_page", "Paste a Setting##xiris_start"), press("##Popup", "Save##xiris_start");
+        CHECK(read(ini) == "dred = 1\nnative.smooth_text = 0\n");
+        press("##xiris_page", "Remove##dred");
+        CHECK(read(ini) == "native.smooth_text = 0\n" && !std::filesystem::exists(root / L"xiris.ini.tmp"));
+        // Expanded Texture Memory is kept there too: off writes its line, on takes it out, and the other lines stay.
+        renderer["texture_memory"] = "1", renderer["state_texture_memory"] = "on", renderer["state_texture_memory_mb"] = "320";
+        command("display"), frame(), frame(), frame();
+        press("##xiris_page", "Expanded Texture Memory");
+        CHECK(read(ini) == "native.smooth_text = 0\nnative.texture_memory = 0\n");
+        press("##xiris_page", "Expanded Texture Memory");
+        CHECK(read(ini) == "native.smooth_text = 0\n");
+        for (const char *key : { "texture_memory", "state_texture_memory", "state_texture_memory_mb" }) renderer.erase(key);
+        command("diagnostics"), frame(), frame(), frame();
+        if (FILE *f = _wfopen(ini.c_str(), L"wb")) { fwrite("\xff\xfe;\0", 1, 4, f); fclose(f); }
+        const std::string wide_text = read(ini);
+        press("##xiris_page", "Paste a Setting##xiris_start"), press("##Popup", "Save##xiris_start");
+        CHECK(read(ini) == wide_text && wide_text.size() == 4);
+        std::filesystem::remove(ini);
+        command("hide"), frame();
+    }
     // Windower's add-on and other authors' (docs/PLUGINS.md) ask for the panel's hold on the mouse in a file beside the
     // game's command file: "1" while the panel has it, "0" while it does not; gone when the game closes.
     const auto mouse = root / L"xiris" / L"commands" / (L"look-command-" + std::to_wstring(GetCurrentProcessId()) + L".txt.mouse");
@@ -966,6 +1046,11 @@ int main() {
 
     // Multiple value scenarios so state lines, failure notices, diagnostic view keys and notes are all exercised.
     const std::vector<Values> scenarios = {
+        { { "ready", "1" }, { "texture_memory", "1" }, { "state_texture_memory", "on" }, { "state_texture_memory_mb", "320" } },
+        { { "ready", "1" }, { "texture_memory", "1" }, { "state_texture_memory", "on" }, { "state_texture_memory_mb", "192" } },
+        { { "ready", "1" }, { "texture_memory", "0" }, { "state_texture_memory", "on" }, { "state_texture_memory_mb", "320" } },
+        { { "ready", "1" }, { "texture_memory", "1" }, { "state_texture_memory", "small" }, { "state_texture_memory_mb", "192" } },
+        { { "ready", "1" }, { "texture_memory", "1" }, { "state_texture_memory", "unavailable" }, { "state_texture_memory_mb", "0" } },
         { { "ready", "1" }, { "state_vr", "0" }, { "headset_ready", "1" }, { "state_upscaler", "dlss" },
           { "state_timing", "on" }, { "state_smooth", "51 of 51" }, { "state_world", "1600x900" }, { "state_window", "1600x900" },
           { "dlss", "2" }, { "state_dlss", "on" }, { "framegen", "1" }, { "state_framegen", "on" }, { "state_framegen_made", "1" }, { "state_framegen_vrr", "0" },
@@ -1009,6 +1094,7 @@ int main() {
             }
             ++checks;
         }
+        for (const StartLine &l : start_lines()) CHECK(std::string(tr(l.says)) != l.says);
         // Check all three helper_stopped() messages translate in zh-CN and ja.
         for (const char *why : { "", "missing", "other version" }) {
             bool r1 = false, r2 = false;

@@ -6,11 +6,15 @@
 namespace xi12::native::crash_record {
 // Always on, once per process: when the game is about to crash (an exception nothing handled), one line in xiris.log
 // names the fault, where it happened and on which thread (the one that installed it is taken for the game's; any other is
-// named by where it started). Nothing of it runs before that.
+// named by where it started). The lines after it say whether XIris's own code was changed in memory, and name the files
+// loaded in the game. Nothing of it runs before that.
 void install();
 // The line's text: the fault, its place as file+offset, and the return addresses a scan finds from `stack` up to
 // `stack_end` (nearest first). Offline-testable; the crash handler passes the crashing thread's stack.
 void describe(const EXCEPTION_RECORD &record, uintptr_t stack, uintptr_t stack_end, char *out, size_t size);
+// "as its file has it", or each place where this program's code in memory differs from its file: the bytes there now, the
+// file's, and where a jump put there goes. Offline-testable.
+void describe_code(char *out, size_t size);
 
 // The freeze record (KraturLabs/XIris#237: a game that stops answering ends xiris.log without a word, as a crash did
 // before the crash record). After install(), a watcher thread looks once a second at when the game last showed a frame
