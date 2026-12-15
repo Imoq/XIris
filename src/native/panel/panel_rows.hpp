@@ -85,7 +85,7 @@ std::string from_code(const std::string &code);
 std::unordered_map<std::string, std::string> look_from(std::unordered_map<std::string, std::string> theirs,
                                                        const std::unordered_map<std::string, std::string> &mine);
 std::string local_start(const std::string &key);   // such a setting's start value
-// The lines of xiris.ini the Diagnostics tab takes from the clipboard (Paste a Setting): what we ask for in a reply to a
+// The lines of xiris.ini the Diagnostics page takes, typed or pasted: what we ask for in a reply to a
 // report, and choices too rare for a row. Each with what it does, in a player's words. Never `backend` (the game's own
 // renderer has no panel to undo it in) nor `native.nvidia_dir` (a folder to load DLLs from).
 enum class Takes { Switch, Version, Names };   // 0 or 1; "auto" or a number such as 3.1; names separated by commas

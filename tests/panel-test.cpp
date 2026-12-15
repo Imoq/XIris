@@ -168,7 +168,7 @@ int main() {
         }
         CHECK(seen >= 27);   // HDR's five, Flame-First Lamps, Water, DLSS 5 and its nineteen
     }
-    // Paste a Setting: the lines of xiris.ini it takes, read as the renderer reads the file (the last of a key counts, a
+    // The Diagnostics page's box: the lines of xiris.ini it takes, read as the renderer reads the file (the last of a key counts, a
     // remark is not the value), and the file's other lines kept as they are.
     {
         using Lines = std::vector<std::pair<std::string, std::string>>;
@@ -840,29 +840,26 @@ int main() {
     CHECK(opened() == plain);
     command("hide");
     CHECK(frame() == nullptr);
-    // Paste a Setting pressed as a player does: nothing is saved before Save, what the file held stays, Remove takes the
+    // A setting pasted into the Diagnostics page's box as a player does: nothing is saved before Save, what the file held stays, Remove takes the
     // line out again, and a file that is no plain text is left alone.
     {
         static std::string clip;
         const auto ini = root / L"xiris.ini";
         const auto press = [](const char *where, const char *name) {
             for (ImGuiWindow *w : ImGui::GetCurrentContext()->Windows)
-                if (w->WasActive && std::strstr(w->Name, where)) ImGui::ActivateItemByID(w->GetID(name));
+                if (w->WasActive && std::strstr(w->Name, where) && !std::strstr(w->Name, "##xiris_start")) ImGui::ActivateItemByID(w->GetID(name));
             frame(), frame(), frame();
         };
         CHECK(command("diagnostics") == 1);
         frame(), frame();
         ImGui::GetPlatformIO().Platform_GetClipboardTextFn = [](ImGuiContext *) { return clip.c_str(); };
         clip = "nothing for XIris";
-        press("##xiris_page", "Paste a Setting##xiris_start"), press("##Popup", "Save##xiris_start");
+        press("##xiris_page", "Paste##xiris_start"), press("##xiris_page", "Save##xiris_start");
         CHECK(!std::filesystem::exists(ini));
-        press("##Popup", "Cancel##xiris_start");
         clip = "`dred = 1`\nnative.smooth_text = 0\nbackend = native";
-        press("##xiris_page", "Paste a Setting##xiris_start");
+        press("##xiris_page", "Paste##xiris_start");
         CHECK(!std::filesystem::exists(ini));
-        press("##Popup", "Cancel##xiris_start");
-        CHECK(!std::filesystem::exists(ini));
-        press("##xiris_page", "Paste a Setting##xiris_start"), press("##Popup", "Save##xiris_start");
+        press("##xiris_page", "Paste##xiris_start"), press("##xiris_page", "Save##xiris_start");
         CHECK(read(ini) == "dred = 1\nnative.smooth_text = 0\n");
         press("##xiris_page", "Remove##dred");
         CHECK(read(ini) == "native.smooth_text = 0\n" && !std::filesystem::exists(root / L"xiris.ini.tmp"));
@@ -877,7 +874,7 @@ int main() {
         command("diagnostics"), frame(), frame(), frame();
         if (FILE *f = _wfopen(ini.c_str(), L"wb")) { fwrite("\xff\xfe;\0", 1, 4, f); fclose(f); }
         const std::string wide_text = read(ini);
-        press("##xiris_page", "Paste a Setting##xiris_start"), press("##Popup", "Save##xiris_start");
+        press("##xiris_page", "Paste##xiris_start"), press("##xiris_page", "Save##xiris_start");
         CHECK(read(ini) == wide_text && wide_text.size() == 4);
         std::filesystem::remove(ini);
         command("hide"), frame();

@@ -29,9 +29,9 @@ Replace %s's settings with this code?=%s の設定をこのコードに置き換
 Apply=適用
 Cancel=キャンセル
 Settings for Problem Solving=問題解決用の設定
-A setting from a reply to your report: copy its line, then press the button. It is kept in xiris.ini for every character, and counts from the game's next start.=報告への返信に書かれた設定：その行をコピーしてからボタンを押してください。xiris.ini に保存され、全キャラクターに適用されます。次回のゲーム起動から有効です。
-Paste a Setting=設定を貼り付け
-No XIris setting on the clipboard. Copy the whole line from the reply first.=クリップボードに XIris の設定がありません。先に返信の行全体をコピーしてください。
+Type a setting, or paste one from a reply to your report. It is kept in xiris.ini for every character, and counts from the game's next start.=報告への返信に書かれた設定を貼り付けるか、自分で入力してください。xiris.ini に保存され、全キャラクターに適用されます。次回のゲーム起動時から有効です。
+One setting a line: its name, an equals sign and its value. Ctrl+V pastes, and so does the Paste button.=1 行に 1 つ、「名前 = 値」の形で入力します。Ctrl+V または「貼り付け」ボタンで貼り付けできます。
+The settings it takes (click one to write its name):=使用できる設定（「名前 = 値」の形。クリックすると名前が入力されます）：
 Save=保存
 Remove=削除
 xiris.ini could not be changed.=xiris.ini を変更できませんでした。

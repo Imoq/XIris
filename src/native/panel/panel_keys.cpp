@@ -71,6 +71,8 @@ ImGuiKey named(unsigned scan) {
     case DIK_DELETE: return ImGuiKey_Delete;
     case DIK_LEFT: return ImGuiKey_LeftArrow;
     case DIK_RIGHT: return ImGuiKey_RightArrow;
+    case DIK_UP: return ImGuiKey_UpArrow;
+    case DIK_DOWN: return ImGuiKey_DownArrow;
     case DIK_HOME: return ImGuiKey_Home;
     case DIK_END: return ImGuiKey_End;
     case DIK_RETURN: case DIK_NUMPADENTER: return ImGuiKey_Enter;

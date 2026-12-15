@@ -88,7 +88,7 @@ greyed with Lighting Off, and keeps its level under it.
 | Cel Shading | Off at start: inked outlines with their strength, width, detail lines and distance, and flat shading with its number of tones |
 | DLSS 5 | A trial, off at first. Where its file from NVIDIA is missing, the page says so; on another maker's card there is no such page |
 | Preferences | Panel Size (100%: as big as Windows' display scaling makes other programs), Language (PC-wide in `xiris\settings\language.txt`, kept across characters and Reset All Settings; Auto follows Windows' display language; ships with English, Simplified Chinese and Japanese in `xiris\lang\`, with optional user overrides in `xiris\settings\lang\<code>.txt` and `/xiris lang auto\|en\|zh\|ja`), Check for Updates, Cutscene Speed; Share, Import, Copy From and Reset All Settings |
-| Diagnostics | Every diagnostic view (the light's parts, GI's probes, where no sky is seen, the shadow check, motion and depth, generated frames), light sources, material map coverage, and switches for comparing. Each turns on what it needs while it shows and puts it back after; they reset at every start. Over them, **Paste a Setting** keeps a line of `xiris.ini` for you (see [The settings file](#the-settings-file)) |
+| Diagnostics | Every diagnostic view (the light's parts, GI's probes, where no sky is seen, the shadow check, motion and depth, generated frames), light sources, material map coverage, and switches for comparing. Each turns on what it needs while it shows and puts it back after; they reset at every start. Over them, a box takes lines of `xiris.ini`, typed or pasted (see [The settings file](#the-settings-file)) |
 | VR | In the headset only: VR DLSS, lens edge optimization, Spacewarp, VR render scale, the menu panel, names and the camera |
 
 With XIris Graphics on, the lighting chosen determines which settings can run. Ray Tracing and Path Tracing always run
@@ -154,8 +154,8 @@ XIris needs no settings file. For problem solving, a text file `xiris.ini` besid
 | `native.distortion_replay` | `1` (default), `0` | Spells' heat haze (Fire IV, Comet, songs) drawn in runs, and a particle's call skipped where it repeats the one before. `0`: the game's draws one by one, to compare. Off in the headset. |
 | `native.leave_models` | model names, separated by commas | Models XIris leaves to the game's own drawing. When the graphics card is lost, `xiris.log` prints this line with the models XIris took over just before. |
 
-You can also copy a line here and press **Paste a Setting** at the top of the panel's Diagnostics page: it shows what
+You can also type or paste a line into the box at the top of the panel's Diagnostics page (Ctrl+V, or its **Paste** button): it shows what
 the line does, and Save writes it to the file (made if it is not there; its other lines stay). The lines kept that way are
-listed under the button, each with a Remove button. They count for every character, from the game's next start. The button
-takes `dred`, `d3d12_debug`, `native.fsr_framegen`, `native.leave_models`, `native.smooth_text`,
+listed under it, each with a Remove button. They count for every character, from the game's next start. Click into
+the box to see what it takes: `dred`, `d3d12_debug`, `native.fsr_framegen`, `native.leave_models`, `native.smooth_text`,
 `native.distortion_replay` and `native.helper_with_game`; the others are typed into the file.

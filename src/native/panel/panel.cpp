@@ -36,7 +36,7 @@ std::vector<std::string> queue;   // commands, run at the next frame (on the ren
 
 HWND window = nullptr;
 std::wstring folder;   // ...\xiris\settings\ (with its backslash)
-std::wstring ini;      // xiris.ini beside d3d8.dll (Paste a Setting)
+std::wstring ini;      // xiris.ini beside d3d8.dll (start_settings)
 std::string layout;    // panel-layout.ini there (ImGui's window places), UTF-8
 ImGuiContext *context = nullptr;
 ImFont *font_en = nullptr, *font_zh = nullptr, *font_ja = nullptr;
@@ -726,6 +726,32 @@ void text_cut(const std::string &t, float from, float to, float y, ImGuiCol colo
     ImGui::RenderTextEllipsis(ImGui::GetWindowDrawList(), ImVec2(from, y), ImVec2(to, y + ImGui::GetTextLineHeight()), to, t.c_str(), nullptr, nullptr);
     ImGui::PopStyleColor();
 }
+// A row's name. A trial's "(Trial)" is an amber tag after it, so nobody takes it for a finished setting.
+constexpr ImU32 AMBER = IM_COL32(0xFF, 0xC4, 0x5C, 0xFF);
+size_t trial_at(const Row &r) {   // where the label's bracket begins (the full-width one in Japanese and Chinese); npos: no trial
+    static const std::string end = "(Trial)";
+    if (r.name.size() < end.size() || r.name.compare(r.name.size() - end.size(), end.size(), end)) return std::string::npos;
+    const size_t round = r.label.rfind('('), wide = r.label.rfind("\xEF\xBC\x88");
+    return round == std::string::npos ? wide : wide == std::string::npos ? round : (std::max)(round, wide);
+}
+float name_cut(const Row &r, float from, float to, float y, ImGuiCol colour = ImGuiCol_Text) {   // returns where it ends
+    const size_t at = trial_at(r);
+    std::string name = r.label.substr(0, at), tag;
+    if (at != std::string::npos) {
+        const size_t open = r.label[at] == '(' ? 1 : 3;
+        tag = r.label.substr(at + open, r.label.size() - at - 2 * open);
+        while (!name.empty() && name.back() == ' ') name.pop_back();
+    }
+    const float pad = 6 * scale_now, tag_wide = tag.empty() ? 0 : ImGui::CalcTextSize(tag.c_str()).x + 2 * pad, room = to - (tag.empty() ? 0 : tag_wide + pad);
+    text_cut(name, from, room, y, colour);
+    const float end = (std::min)(from + ImGui::CalcTextSize(name.c_str()).x, room);
+    if (tag.empty()) return end;
+    const float top = y + ImGui::GetStyle().FramePadding.y;
+    ImDrawList *d = ImGui::GetWindowDrawList();
+    d->AddRectFilled(ImVec2(end + pad, top - scale_now), ImVec2(end + pad + tag_wide, top + ImGui::GetTextLineHeight() + scale_now), ImGui::GetColorU32(AMBER), 4 * scale_now);
+    d->AddText(ImVec2(end + 2 * pad, top), ImGui::GetColorU32(IM_COL32(0x20, 0x18, 0x06, 0xFF)), tag.c_str());
+    return end + pad + tag_wide;
+}
 // The cursor put at a place and left there (ImGui wants an item after it, or the window would not grow to it).
 void go_to(const ImVec2 &at) {
     ImGui::SetCursorScreenPos(at);
@@ -830,7 +856,7 @@ void row(const Row &r, const std::vector<Row> &page_rows, int where = -1) {
     if (title) {
         const std::string changes = put_back(page_rows, r.resets);
         const float to = edge - (r.head ? high * 1.6f + style.ItemSpacing.x : 0);
-        text_cut(r.label, at.x, changes.empty() ? to : to - reset_width(tr("Reset Group")), at.y, ImGuiCol_PlotLines);
+        name_cut(r, at.x, changes.empty() ? to : to - reset_width(tr("Reset Group")), at.y, ImGuiCol_PlotLines);
         if (r.head) {
             ImGui::SetNextItemAllowOverlap();
             if (ImGui::InvisibleButton(r.label.c_str(), ImVec2(edge - at.x, high))) set(r.key, current != 0 ? "0" : "1");
@@ -862,7 +888,7 @@ void row(const Row &r, const std::vector<Row> &page_rows, int where = -1) {
         if (ImGui::IsMouseClicked(ImGuiMouseButton_Right) && r.reset) to_default(r.key);
     }
     ImGui::BeginDisabled(r.off);
-    text_cut(r.label, at.x + in, edge - taken, at.y);
+    const float name_end = name_cut(r, at.x + in, edge - taken, at.y);
     if (r.kind == Kind::Toggle) {   // (its whole line)
         ImGui::SetNextItemAllowOverlap();
         if (ImGui::InvisibleButton(r.label.c_str(), ImVec2(edge - at.x, high))) set(r.key, current != 0 ? "0" : "1");
@@ -875,7 +901,7 @@ void row(const Row &r, const std::vector<Row> &page_rows, int where = -1) {
     ImGui::EndDisabled();
     if (where >= 0) {
         const std::string &name = pages()[size_t(where)].title;
-        const float from = at.x + ImGui::CalcTextSize(r.label.c_str()).x + style.ItemSpacing.x, room = edge - taken - from;
+        const float from = name_end + style.ItemSpacing.x, room = edge - taken - from;
         if (room > 30 * scale_now) {
             ImGui::SetCursorScreenPos(ImVec2(from, at.y));
             if (ImGui::InvisibleButton(("##page_" + r.key).c_str(), ImVec2((std::min)(ImGui::CalcTextSize(name.c_str()).x, room), high))) page = where, query[0] = 0;
@@ -918,11 +944,11 @@ bool change_ini(const Lines &lines) {   // each key to its value, "" to take its
     DeleteFileW(aside.c_str());
     return false;
 }
-// Over the Diagnostics page's rows: the lines of xiris.ini a reply to a report asked for, pasted here rather than typed
-// into the file. Through the clipboard, as a settings code: shown before anything is saved. The renderer reads the file
+// Over the Diagnostics page's rows: the lines of xiris.ini a reply to a report asks for, and any of them at will, typed
+// or pasted here rather than into the file. What they do is shown before anything is saved. The renderer reads the file
 // only as the game starts.
 void start_settings() {
-    static Lines kept, pasted;
+    static Lines kept;
     static ULONGLONG kept_at = 0;
     static bool changed = false, failed = false;
     const auto change = [](const Lines &lines) {
@@ -939,29 +965,39 @@ void start_settings() {
         return tr(std::find_if(all.begin(), all.end(), [&](const StartLine &l) { return key == l.key; })->says);
     };
     heading(tr("Settings for Problem Solving"));
-    dim_line(tr("A setting from a reply to your report: copy its line, then press the button. It is kept in xiris.ini for every character, and counts from the game's next start."));
-    if (ImGui::Button((std::string(tr("Paste a Setting")) + "##xiris_start").c_str())) {
+    dim_line(tr("Type a setting, or paste one from a reply to your report. It is kept in xiris.ini for every character, and counts from the game's next start."));
+    static char wanted[2048] = "";
+    static bool listed = false;   // the settings it takes, from the first click into the box until one is saved
+    const bool keys = follow_game_keyboard();
+    ImGui::InputTextMultiline("##xiris_start", wanted, sizeof wanted, ImVec2(-FLT_MIN, ImGui::GetTextLineHeight() * 3 + 2 * ImGui::GetStyle().FramePadding.y),
+                              keys ? 0 : ImGuiInputTextFlags_ReadOnly);
+    listed |= ImGui::IsItemActive();
+    tell_item(tr("Settings for Problem Solving"), tr("One setting a line: its name, an equals sign and its value. Ctrl+V pastes, and so does the Paste button."));
+    std::string text = wanted;
+    text.erase(std::remove(text.begin(), text.end(), '`'), text.end());   // (a post's marks round a line of code)
+    const Lines lines = start_lines_in(text);
+    ImGui::BeginDisabled(lines.empty());
+    const bool save = ImGui::Button((std::string(tr("Save")) + "##xiris_start").c_str());
+    ImGui::EndDisabled();
+    ImGui::SameLine();
+    if (ImGui::Button((std::string(tr("Paste")) + "##xiris_start").c_str())) {
         const char *clip = ImGui::GetClipboardText();
-        std::string s = clip ? clip : "";
-        s.erase(std::remove(s.begin(), s.end(), '`'), s.end());   // (a post's marks round a line of code)
-        pasted = start_lines_in(s);
-        ImGui::OpenPopup("##xiris_start");
+        snprintf(wanted, sizeof wanted, "%s", clip ? clip : "");
+        ImGui::ClearActiveID();   // (the box, if it has the keyboard, would put its own text back)
     }
-    if (ImGui::BeginPopup("##xiris_start")) {
-        ImGui::PushTextWrapPos(ImGui::GetFontSize() * 30);
-        if (pasted.empty()) ImGui::TextUnformatted(tr("No XIris setting on the clipboard. Copy the whole line from the reply first."));
-        for (const auto &[key, v] : pasted) {
-            ImGui::TextUnformatted((key + " = " + v).c_str());
-            ImGui::TextDisabled("%s", says(key));
-        }
-        ImGui::PopTextWrapPos();
-        if (!pasted.empty()) {
-            if (ImGui::Button((std::string(tr("Save")) + "##xiris_start").c_str())) { change(pasted); ImGui::CloseCurrentPopup(); }
+    for (const auto &[key, v] : lines) {
+        ImGui::TextUnformatted((key + " = " + v).c_str());
+        dim_line(says(key));
+    }
+    if (lines.empty() && (listed || text.find_first_not_of(" \t\r\n") != std::string::npos)) {
+        dim_line(tr("The settings it takes (click one to write its name):"));
+        for (const StartLine &l : start_lines()) {
+            if (ImGui::SmallButton(l.key)) snprintf(wanted, sizeof wanted, "%s = ", l.key), ImGui::ClearActiveID();
             ImGui::SameLine();
+            dim_line(tr(l.says));
         }
-        if (ImGui::Button((std::string(tr("Cancel")) + "##xiris_start").c_str())) ImGui::CloseCurrentPopup();
-        ImGui::EndPopup();
     }
+    if (save && !lines.empty()) change(lines), listed = failed, wanted[0] = failed ? wanted[0] : '\0';
     for (const auto &[key, v] : Lines(kept)) {   // (a copy: Remove reads the file again)
         if (ImGui::SmallButton((std::string(tr("Remove")) + "##" + key).c_str())) change({ { key, "" } });
         ImGui::SameLine();

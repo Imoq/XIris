@@ -29,9 +29,9 @@ Replace %s's settings with this code?=确定将 %s 的配置替换为此代码�
 Apply=应用
 Cancel=取消
 Settings for Problem Solving=问题排查设置
-A setting from a reply to your report: copy its line, then press the button. It is kept in xiris.ini for every character, and counts from the game's next start.=来自问题反馈回复中的设置：复制该行，然后点击按钮。设置保存在 xiris.ini 中，对所有角色有效，下次启动游戏时生效。
-Paste a Setting=粘贴设置
-No XIris setting on the clipboard. Copy the whole line from the reply first.=剪贴板中没有 XIris 设置。请先复制回复中的整行内容。
+Type a setting, or paste one from a reply to your report. It is kept in xiris.ini for every character, and counts from the game's next start.=可自行输入设置，或粘贴问题反馈回复中的设置。设置保存在 xiris.ini 中，对所有角色有效，下次启动游戏时生效。
+One setting a line: its name, an equals sign and its value. Ctrl+V pastes, and so does the Paste button.=每行一项，格式为“名称 = 值”。可按 Ctrl+V 或点击“粘贴”按钮粘贴。
+The settings it takes (click one to write its name):=可用的设置，格式为“名称 = 值”（点击即可填入名称）：
 Save=保存
 Remove=移除
 xiris.ini could not be changed.=无法修改 xiris.ini。

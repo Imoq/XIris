@@ -1171,7 +1171,7 @@ int main() {
         CHECK(p.smooth_text == 1 && look_start().smooth_text == 1);
         CHECK(look_apply_command(p, "aniso text off") && p.smooth_text == 0 && look_effective(p).smooth_text == 0 && look_values(p).find("\nsmooth_text=0\n") != std::string::npos);
         CHECK(look_apply_command(p, "aniso on") && p.smooth_text == 0 && look_apply_command(p, "aniso text on") && p.smooth_text == 1);
-        {   // (its line in xiris.ini, as the panel's Paste a Setting writes it: 0 or 1)
+        {   // (its line in xiris.ini, as the panel's Diagnostics page writes it: 0 or 1)
             LookOptions d = look_start();
             unsigned said = 0;
             look_read_ini(d, [](const char *key) { return std::string(std::strcmp(key, "native.smooth_text") ? "" : "0"); }, [&](const std::string &) { ++said; });
