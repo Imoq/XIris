@@ -105,6 +105,8 @@
 {"ohcbali_hi",0.00f,7,1},   // standing torch, 50 lamps, flame 0.58
 {"ohcgate_hi",0.00f,7,1},   // standing torch, 26 lamps, flame 0.87
 {"pvp_fst_f",0.00f,8,2},   // brazier, 116 lamps, flame 1.12
+{"r3ju11_ligjt1",0.00f,5,1},   // ceiling lamp, 1 lamps, glow 3.00
+{"r3ju11_ligjt2",0.00f,1,1},   // table lamp, 2 lamps, glow 1.20
 {"ramp02",0.00f,2,2},   // wall lamp, 112 lamps, glow 2.38
 {"ramp_a_m",0.00f,2,0},   // wall lamp, 125 lamps, glow 0.62
 {"ramp_c_m",0.00f,5,1},   // ceiling lamp, 72 lamps, glow 0.62
