@@ -46,7 +46,7 @@ HRESULT STDMETHODCALLTYPE read_data(IDirectInputDevice8A *d, DWORD size, LPDIDEV
     for (DWORD i = 0; i < *count; ++i) {
         const unsigned scan = list[i].dwOfs & 255;
         const bool down = (list[i].dwData & 0x80) != 0;
-        if (down && on) hidden[scan] = true;
+        if (down) hidden[scan] = on;   // (a new press each time: the release of the one before may have gone to another window)
         if (!hidden[scan]) { list[left++] = list[i]; continue; }
         hidden[scan] = down;
         std::lock_guard<std::mutex> lock(key_mutex);
@@ -139,12 +139,11 @@ void keys_in() {
     std::vector<Key> now;
     { std::lock_guard<std::mutex> lock(key_mutex); now.swap(typed); }
     ImGuiIO &io = ImGui::GetIO();
-    if (!typing.load() && now.empty()) {
-        if (shift) io.AddKeyEvent(ImGuiMod_Shift, shift = false);
-        if (ctrl) io.AddKeyEvent(ImGuiMod_Ctrl, ctrl = false);
-        held = 0;
-        return;
-    }
+    static bool was = false;
+    const bool on = typing.load();
+    if (was && !on) io.ClearInputKeys(), shift = ctrl = false, held = 0;   // (also when another window takes the keyboard: the releases go there)
+    was = on;
+    if (!on) return;
     for (const Key &k : now) {
         if (k.scan == DIK_LSHIFT || k.scan == DIK_RSHIFT) { io.AddKeyEvent(ImGuiMod_Shift, shift = k.down); continue; }
         if (k.scan == DIK_LCONTROL || k.scan == DIK_RCONTROL) { io.AddKeyEvent(ImGuiMod_Ctrl, ctrl = k.down); continue; }
@@ -167,7 +166,9 @@ bool keep_key_message(const MSG &msg) {
     const unsigned k = unsigned(msg.wParam) & 255;
     const bool on = typing.load();
     switch (msg.message) {
-    case WM_KEYDOWN: return hidden[k] = hidden[k] || on;
+    case WM_KEYDOWN:
+        if (!(msg.lParam & (1 << 30))) hidden[k] = on;   // (a new press, not a held key again)
+        return hidden[k];
     case WM_KEYUP: { const bool was = hidden[k]; hidden[k] = false; return was; }
     case WM_CHAR: case WM_DEADCHAR: return on;
     default: return false;   // (Alt and what is pressed with it: as ever)
