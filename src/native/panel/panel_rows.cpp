@@ -1071,7 +1071,7 @@ std::vector<std::vector<Row>> all_rows(const Values &v) {
                     if (!r.key.empty() && !own) continue;   // (always on here: its lines alone)
                     r.indent = head ? 0 : depth - (s.head != nullptr);
                     if (r.kind != Kind::State) settle(r, e->second.from, under.empty() || under.back().key.empty() ? nullptr : &under.back());
-                    if (head && !r.key.empty()) r.head = true, page[first] = r;
+                    if (head && !r.key.empty()) r.head = true, r.section = page[first].label, page[first] = r;
                     else page.push_back(r);
                     if (!r.key.empty()) under.push_back(std::move(r));
                 }
@@ -1124,7 +1124,7 @@ std::vector<Row> usable(const std::vector<Row> &page) {
         }
         if (any || said) {
             Row h = page[i];
-            if (h.head && h.off) { h.kind = Kind::Heading, h.head = false; h.key.clear(); }   // (why it cannot run is under it)
+            if (h.head && h.off) { h.kind = Kind::Heading, h.head = false, h.label = h.section, h.key.clear(); }   // (why it cannot run is under it)
             out.push_back(std::move(h));
             for (Row &r : in) if (any || !r.aside) out.push_back(std::move(r));
         }

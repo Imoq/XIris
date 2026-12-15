@@ -369,6 +369,10 @@ int main() {
             CHECK(section(traced, "Global Illumination").kind == Kind::Heading && !find(light(traced), "bounce_strength").key.empty());
             CHECK(find(light(v), "traced_bounces").key.empty() && find(every(v), "traced_bounces").needs == "Needs Path Tracing.");
             for (const Row &r : light(v)) CHECK(r.label != "Path Tracing" && !r.off);
+            Values maps = v;   // (no ray-traced lamps there: what is left of the section is under its plain name)
+            maps["sun_maps"] = "1";
+            const std::vector<Row> lamps = usable(rows("lamps", maps));
+            CHECK(!lamps.empty() && lamps[0].kind == Kind::Heading && lamps[0].label == "Lamps" && !find(lamps, "lamps_far").key.empty());
             Values off = v;
             off["sun"] = "0";
             CHECK(light(off).empty() && usable(rows("brightness", off)).empty() && usable(rows("vr", v)).empty() && !usable(rows("preferences", off)).empty());
