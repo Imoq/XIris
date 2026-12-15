@@ -159,6 +159,18 @@ int main(int argc, char **argv) {
     CHECK(sizeof(void *) == 8 || std::strstr(line, "(goes to KERNEL32.DLL+0x"));   // (a jump of 32 bits reaches it only in a 32-bit program)
     describe_code(line, sizeof line);
     CHECK(!std::strcmp(line, "as its file has it"));
+    // A call of its own sent elsewhere (the one to return_here, before `back`): only its distance changes, and the line
+    // still names where it goes now. Ashita or a plugin does so with the jump to Direct3DCreate8.
+    uint8_t *const call = reinterpret_cast<uint8_t *>(back) - 5;
+    std::memcpy(was, call, 5);
+    const int32_t sent_off = int32_t(uintptr_t(&Sleep) - back);
+    write_over(call + 1, &sent_off, 4);
+    describe_code(line, sizeof line);
+    write_over(call, was, 5);
+    std::printf("own code: %s\n", line);
+    std::snprintf(change, sizeof change, "in 1 place: crash-record-tests.exe+0x%llx now e8 ", static_cast<unsigned long long>(uintptr_t(call) - base));
+    CHECK(was[0] == 0xE8 && std::strstr(line, change) && std::strstr(line, ", in the file e8 "));
+    CHECK(sizeof(void *) == 8 || std::strstr(line, "(goes to KERNEL32.DLL+0x"));
     describe_code(cut, sizeof cut);   // a short buffer is cut, never overrun
     CHECK(std::strlen(cut) < sizeof cut);
     // A crash on a breakpoint someone wrote into the code: named as such, and the files loaded, by name only.

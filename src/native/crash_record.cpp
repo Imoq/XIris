@@ -129,7 +129,9 @@ void compare_code(uintptr_t module, const uint8_t *image, char *out, size_t size
         for (size_t at = s->VirtualAddress; at < end; ++at) {
             if (live[at] == image[at]) continue;
             size_t last = at;
-            for (size_t i = at + 1; i < end && i <= last + apart; ++i)
+            // (a jump or call of ours sent elsewhere: only its distance changed, so it is shown from its first byte)
+            if (at > s->VirtualAddress && (live[at - 1] == 0xE9 || live[at - 1] == 0xE8)) --at;
+            for (size_t i = last + 1; i < end && i <= last + apart; ++i)
                 if (live[i] != image[i]) last = i;
             if (++places <= 8) {
                 place(where, sizeof where, module + at);
@@ -138,7 +140,7 @@ void compare_code(uintptr_t module, const uint8_t *image, char *out, size_t size
                 for (size_t i = at; i < shown; ++i) append(out, size, used, " %02x", live[i]);
                 append(out, size, used, ", in the file");
                 for (size_t i = at; i < shown; ++i) append(out, size, used, " %02x", image[i]);
-                if ((live[at] == 0xE9 || live[at] == 0xE8) && at + 5 <= end) {   // a jump or call put there: to whom
+                if ((live[at] == 0xE9 || live[at] == 0xE8) && at + 5 <= end) {   // a jump or call: to whom
                     place(where, sizeof where, module + at + 5 + intptr_t(*reinterpret_cast<const int32_t UNALIGNED *>(live + at + 1)));
                     append(out, size, used, " (goes to %s)", where);
                 }
