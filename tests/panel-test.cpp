@@ -763,12 +763,18 @@ int main() {
     CHECK(opened() == plain);
     command("hide");
     CHECK(frame() == nullptr);
-    // Windower's add-on asks for the panel's hold on the mouse in a file beside the game's command file: "0" while the
-    // panel does not have it; gone when the game closes.
+    // Windower's add-on and other authors' (docs/PLUGINS.md) ask for the panel's hold on the mouse in a file beside the
+    // game's command file: "1" while the panel has it, "0" while it does not; gone when the game closes.
     const auto mouse = root / L"xiris" / L"commands" / (L"look-command-" + std::to_wstring(GetCurrentProcessId()) + L".txt.mouse");
     CHECK(!std::filesystem::exists(mouse) && command("mouse-file") == 1);
     frame();
     CHECK(read(mouse) == "0");
+    command(""), frame();
+    ImGui::SetNextFrameWantCaptureMouse(true);   // (as with the mouse over the panel: there is no window here)
+    CHECK(frame() != nullptr && read(mouse) == "1");
+    ImGui::SetNextFrameWantCaptureMouse(true);
+    command("hide");
+    CHECK(frame() == nullptr && read(mouse) == "0");
     // Panel Size: the panel's own (never sent), 100% at start, saved with the character's settings; with no window, the
     // panel's size is the interface's own times it.
     CHECK(local("panel_size") && local_start("panel_size") == "100" && local_start("show_fps") == "0" && command("panel_size", "150").empty());
