@@ -1,5 +1,5 @@
 #pragma once
-// The settings panel's tabs and rows: what is in each tab, what each row needs, and what it does under path tracing and in
+// The settings panel's pages and rows: what is on each page, what each row needs, and what it does under path tracing and in
 // VR. The panel (panel.cpp) draws them; the commands are the renderer's (look_settings.cpp). Labels use the usual names for
 // graphics settings; every label is drawn once (ImGui tells rows apart by it). Plain logic, no ImGui and no Windows, so the
 // offline test (tests/panel-test.cpp) runs it.
@@ -23,6 +23,7 @@ using Send = std::function<void(const std::string &line)>;                      
 struct Row {
     Kind kind = Kind::State;
     std::string key, label, help;
+    std::string name;          // the label in English: the search finds it in every language
     double lo = 0, hi = 0, scale = 1;   // Slider: the value times scale, lo to hi, shown through fmt
     std::string fmt;
     std::vector<Item> items;   // Choice, View
@@ -37,33 +38,36 @@ struct Row {
     std::string vr_note;       // a note in the headset
     bool headset = false;      // one of the headset's own settings (needs headset_ready)
     bool check = false;        // a diagnostic: sent, never saved
-    bool rays = false;         // needs ray tracing: greyed while shadow maps stand in for it (rows() marks whole tabs too)
-    bool any_card = false;     // works without ray tracing and our own light: never greyed for them by rows()
-    std::string note;          // the line under it, worked out by rows()
-    bool pair = false;         // a switch drawn beside the one before it
-    bool reset = false;        // changed from its default: the reset mark beside it (rows())
-    std::vector<std::string> resets;   // a row with settings under it: what its reset puts back (rows()); else only itself
+    bool rays = false;         // needs ray tracing: greyed while shadow maps stand in for it
+    bool any_card = false;     // works without ray tracing and our own light: never greyed for them by all_rows()
+    std::string note;          // the line under it, worked out by all_rows()
+    std::string needs;         // greyed: what it needs
+    bool head = false;         // its section's own switch, drawn as the heading
+    bool aside = false;        // a line that only goes with the settings under it
+    bool reset = false;        // changed from its default: the reset mark beside it
+    std::vector<std::string> resets;   // a heading: every setting of its section, for the section's reset
     std::function<void(const Set &, const Send &)> act;   // Button
 };
 
-struct Tab { std::string word, title; bool vr = false; };
-const std::vector<Tab> &tabs();      // the first, "lighting", is the chosen lighting mode's (shown unless it is Off)
-const std::vector<Tab> &subtabs();   // the lighting tab's own; "quality" only with path tracing
-// The tab a word opens (old words too: "upscaling", "pt"...), its index in tabs(), and in `sub` the lighting tab's own
-// (its index in subtabs(), else -1); -1 if none.
-int tab_of(const std::string &word, int *sub = nullptr);
-// The rows of a tab or a lighting tab's own from the values, each with `off`, `note`, `pair` and `reset` worked out; States
-// without text are left out. "top": what is over the tabs (XIris Graphics, Lighting, Quality).
-std::vector<Row> rows(const std::string &tab, const Values &v);
-// The lighting chosen (0 Off, 1 Shadow Maps, 2 Ray Tracing, 3 Path Tracing), from the sun's, shadow maps' and path
-// tracing's switches; the settings that choose one, in the order they are set; and its name.
+struct Tab { std::string word, title, name, group; };   // name: the title in English; group: on the first page of one
+const std::vector<Tab> &pages();          // the sidebar, in order
+int page_of(const std::string &word);     // -1: no page opens by that word
+// A page's rows under a heading or a section's own switch (`head`), everything on it: what cannot act now is `off`, with
+// what it needs. "top": the line over the pages (XIris Graphics, Lighting, Quality Preset).
+std::vector<Row> rows(const std::string &page, const Values &v);
+std::vector<std::vector<Row>> all_rows(const Values &v);   // every page's, in pages()' order
+std::vector<Row> usable(const std::vector<Row> &page);     // what the panel shows of them: nothing that cannot act now
+bool in_use(const std::vector<Row> &page);                 // any setting on it can act now
+// The settings every word of a search is in, those named so first: the label (in English too), section, page and help.
+struct Found { int page; Row row; };
+std::vector<Found> search(const std::string &words, const std::vector<std::vector<Row>> &all);
+// The lighting chosen at the top: 0 Off, 1 Shadow Maps, 2 Ray Tracing, 3 Path Tracing; and the switches that choice sets.
 int lighting(const Values &v);
 std::vector<std::pair<std::string, std::string>> lighting_keys(int mode);
-std::string lighting_name(int mode);
 bool changed(const Values &v, const std::string &key);   // a remembered setting away from its default (default_<key>)
-// The reset of a row with settings under it (its `resets`): each one changed, with its default (default_<key>), in the
-// panel's order. DLSS 5 Preset is not among them: it would move the dials under DLSS 5 again, and follows them back.
-std::vector<std::pair<std::string, std::string>> section_defaults(const Row &r, const Values &v);
+// What resetting these settings sets: each one changed, with its default (default_<key>). DLSS 5 Preset is not among them:
+// it would move the dials under DLSS 5 again, and follows them back.
+std::vector<std::pair<std::string, std::string>> defaults_of(const std::vector<std::string> &keys, const Values &v);
 
 // The renderer command that sets a setting to a value (as the renderer reports it: "1", "0.500"); empty for a key without one.
 std::string command(const std::string &key, const std::string &value);

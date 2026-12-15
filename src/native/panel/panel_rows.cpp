@@ -9,8 +9,8 @@
 #include <cstdarg>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 
-// The add-ons' xiris_rows.lua, row for row: every label, help text, note and state line is the same, byte for byte.
 namespace xi12::panel {
 namespace {
 const std::string *find(const Values &v, const std::string &key) {
@@ -130,7 +130,7 @@ struct R : Row {
 };
 R row(Kind kind, const std::string &key, const std::string &label, const std::string &help) {
     R r;
-    r.kind = kind, r.key = key, r.label = trs(label), r.help = trs(help);
+    r.kind = kind, r.key = key, r.name = label, r.label = trs(label), r.help = trs(help);
     return r;
 }
 R toggle(const char *key, const char *label, const std::string &help) { return row(Kind::Toggle, key, label, help); }
@@ -284,7 +284,7 @@ std::vector<Row> dlss(const C &c) {
     rows.push_back(row(Kind::Modes, "dlss", u.fsr ? "AMD FSR / Native AA" : "NVIDIA DLSS / DLAA",
         f(tr("%s smooths edges at the Render Scale resolution, with no upscaling. Quality, Balanced and Performance draw the world smaller and upscale it for more FPS. Menus and names stay sharp."), tr(u.dlaa))
         + (c.vr ? "" : std::string(" ") + tr("Path Tracing needs upscaling: while it is on there is no Off, and choosing it with upscaling off sets Quality.")))
-        .off(u.blocked).dlaa(u.dlaa).first(c.pt && !c.vr ? 1 : 0).vr_why("In VR: VR DLSS, on the VR tab"));
+        .off(u.blocked).dlaa(u.dlaa).first(c.pt && !c.vr ? 1 : 0).vr_why("In VR: VR DLSS, on the VR page"));
     if (c.pt && !c.vr) rows.push_back(state("DLSS or FSR is required for Path Tracing."));
     double mode;
     const std::string *drawn = c.get("state_dlss_mode");
@@ -308,9 +308,9 @@ std::vector<Row> dlss(const C &c) {
         "many frames reach the screen, made between the game's own (Max FPS counts the frames shown). Menus and names stay "
         "sharp. NVIDIA's needs an RTX 40 card or newer (3x and 4x: RTX 50), with NVIDIA Reflex on while it runs; AMD's "
         "FSR runs on any card, at 2x. Without G-Sync the frames shown follow the screen's refresh, so the game is held "
-        "at the refresh divided by 2, 3 or 4 (82.5 FPS at 2x on a 165 Hz screen), even with Max FPS at Unlimited.").off(c.is("state_framegen_available", "no")).vr_why("Not in VR: use Spacewarp (the VR tab)"));
+        "at the refresh divided by 2, 3 or 4 (82.5 FPS at 2x on a 165 Hz screen), even with Max FPS at Unlimited.").off(c.is("state_framegen_available", "no")).vr_why("Not in VR: use Spacewarp (the VR page)"));
     rows.push_back(choice("framegen_by", "Frame Generator", { { 0, "Automatic" }, { 1, "NVIDIA DLSS" }, { 2, "AMD FSR" } },"Who makes the frames. Automatic: NVIDIA's where it runs, else AMD's.")
-        .indent(1).vr_why("Not in VR: use Spacewarp (the VR tab)"));
+        .indent(1).vr_why("Not in VR: use Spacewarp (the VR page)"));
     if (!c.vr) {
         rows.push_back(state(c.is("state_framegen_available", "no") ? f(tr("Frame Generation is unavailable: %s."), c.str("state_framegen_why", "?").c_str()) : ""));
         const double most = c.num("state_framegen_most"), asked = c.num("framegen");
@@ -344,12 +344,12 @@ std::vector<Row> sun(const C &c) {
         state(s == "on" ? f(tr("Of them %s trees, plants and fences%s."), c.str("state_sun_cutouts", "?").c_str(),
             over > 0 ? f(tr(", %lld farther ones left out (the limit)"), (long long)over).c_str() : "") : ""),
         toggle("sun_own", "Enhanced Sun & Moon Lighting", "XIris lights the scenery from the sun or moon's real direction, "
-            "and shadows determine where that light reaches. Off: the game's sunlight with XIris shadows. Most lighting tabs "
-            "need it.").indent(1).off(!on),
+            "and shadows determine where that light reaches. Off: the game's sunlight with XIris shadows. Most other "
+            "lighting settings need it.").indent(1).off(!on),
         state(c.is("state_sun_own", "unavailable") ? "Unavailable (the game's sunlight meanwhile; xiris.log says why)." : ""),
         // (with our own light on, Shadow Darkness sets the shade: the renderer holds the strength at 100 %)
         slider("sun_strength", "Shadow Strength", 0, 100, PCT, 100, "How much of the game's sunlight a shadow takes away. "
-            "100%: all of it. With Enhanced Sun & Moon Lighting on, Shadow Darkness (Shadows tab) sets the shade.")
+            "100%: all of it. With Enhanced Sun & Moon Lighting on, Shadow Darkness (Brightness) sets the shade.")
             .indent(2).off(!on || c.on("sun_own")),
         choice("sun_rock", "Terrain Shading", { { 0, "Smooth" }, { 1, "Flat" } },
             "Low-poly rock and ground. Smooth keeps the game's rounded light where a face turns toward the light and fades "
@@ -398,7 +398,7 @@ std::string zone_line(const C &c) {
 
 std::vector<Row> bounce(const C &c) {
     const bool b = !c.on("sun_bounce");
-    const char *probes = "With path tracing: changes only the light after the last traced bounce (Light Bounces, Quality tab).";
+    const char *probes = "With path tracing: changes only the light after the last traced bounce (Light Bounces).";
     const std::string s = c.str("state_bounce", "off");
     return {
         toggle("sun_bounce", "Global Illumination (GI)", "Light bounces off what it lands on and lights what is around it: a "
@@ -416,7 +416,7 @@ std::vector<Row> bounce(const C &c) {
             "light the walls and floors the light probes see, so their light spreads into covered streets and corners (the "
             "nearest 32, or up to 512 with All Lamps in View). 100%: the game's own strength. 0%: none.").indent(1).off(b)
             .part("With path tracing: lamps are traced at Lamp Intensity; this changes only their light on trees and "
-                  "plants, after the last traced bounce (Light Bounces, Quality tab) and in reflections."),
+                  "plants, after the last traced bounce (Light Bounces) and in reflections."),
         state(c.on("sun_bounce") && c.num("bounce_lamp_strength") > 0 && s == "on"
             ? f(tr("%lld lamps near you light the probes."), (long long)c.num("state_bounce_lamps")) : ""),
         slider("min_light", "Minimum Brightness", 0, 300, PCT, 100, "If nights, caves or dungeons are too dark: no place gets "
@@ -488,9 +488,6 @@ std::vector<Row> lamps(const C &c) {
         // Effect Lighting: its switch here, the rest in its own window (the "effect_lights" layout; panel.cpp's effects_window).
         toggle("effect_light", "Effect Lighting", "Spells, abilities, weapon skills, monster moves, pets, items, crafting, "
             "glowing weapons and job emotes light what is around them, with shadows, while they show.").indent(1).off(off),
-        button("Customize Effect Lighting", "Each kind's strength, whose effects give light, how far it carries and how many "
-            "at once, in a window of its own.", [](const Set &set, const Send &) { set("effect_window", "1"); })
-            .indent(1).off(off || !c.on("effect_light")),
         slider("spell_light", "Spells", 0, 300, PCT, 100, "Spells, with the circle under the caster.").off(fx_off),
         slider("ability_light", "Job Abilities", 0, 300, PCT, 100, "Job abilities, Dancer's and Rune Fencer's included.")
             .off(fx_off),
@@ -541,8 +538,7 @@ std::vector<Row> traced(const C &c) {
         state(c.on("traced") && u.fsr && c.on("traced_regen") && c.is("state_regen", "unavailable")
             ? "AMD Ray Regeneration does not run here: XIris's grain filter instead." : ""),
         slider("traced_shine", "Reflection Strength", 0, 100, PCT, 100, "The scenery and characters reflect what is around "
-            "them. 0%: matte, as the game draws it. With Ray Tracing it needs Global Illumination and Ray-Traced Lamps "
-            "(Light tab).").indent(1).off(mirrors_off),
+            "them. 0%: matte, as the game draws it. With Ray Tracing it needs Global Illumination and Ray-Traced Lamps.").indent(1).off(mirrors_off),
         slider("traced_rough", "Surface Roughness", 5, 100, PCT, 100, "How blurred reflections are: 5% a mirror, 100% matte.")
             .indent(2).off(mirrors_off || !shine),
         toggle("traced_surfaces", "Reflections by Surface", "Each surface reflects by its material: stone, metal, ice and "
@@ -550,8 +546,8 @@ std::vector<Row> traced(const C &c) {
             "hardly; surfaces without a known material not at all. Metal, ice, ceramic and polished palace floors stay sharp at any Surface Roughness. "
             "Floors take the full strength, walls a quarter. Off: every surface alike.").indent(2).off(mirrors_off || !shine),
         slider("traced_water", "Water Reflections", 0, 100, PCT, 100, "Water reflects the sky, the shore and buildings, more "
-            "the flatter you look across it. Not on all water yet: Water (Trial), on the Experimental tab, reaches more of it. "
-            "With Ray Tracing it needs Global Illumination and Ray-Traced Lamps (Light tab).").indent(1).off(mirrors_off),
+            "the flatter you look across it. Not on all water yet: Water (Trial), below, reaches more of it. "
+            "With Ray Tracing it needs Global Illumination and Ray-Traced Lamps.").indent(1).off(mirrors_off),
         toggle("traced_screen", "Detailed Characters in Reflections", "Reflections show characters with their own textures "
             "and gear, and lantern flares and spell glows. Off: a character as a figure in one color.")
             .indent(2).off(mirrors_off || (!shine && c.num("traced_water") == 0)),
@@ -568,7 +564,7 @@ std::vector<Row> experimental(const C &c) {
         toggle("lamps_flames", "Flame-First Lamps (Trial)", "Not finished. Every fire, torch, candle and lamp gives light at "
             "its flame, where the game draws it, in the colour the game gives its kind, coming on and going off with the "
             "game's own lamps. A lamp the game lights keeps that light; a very strong one is held to the size of its "
-            "painted glow. Needs Ray-Traced Lamps (Light tab). Off: lamp light as before.").off(!c.on("lamps_own")).rays(),
+            "painted glow. Needs Ray-Traced Lamps. Off: lamp light as before.").off(!c.on("lamps_own")).rays(),
         toggle("water", "Water (Trial)", "Not finished. Wherever the game marks water (where characters wade and splash), the "
             "water the game paints on the ground under it stays at any Baked Shading, and with Ray Tracing or Path Tracing, "
             "Water Reflections lie on all of it, the open sea included, with the sky as the game draws it. Off: water as before.").rays(),
@@ -630,7 +626,7 @@ std::vector<Row> experimental(const C &c) {
         slider("dlss5_darken", "Max Darkening", 0, 100, PCT, 100, "How much darker DLSS 5 may make any spot. 100%: no limit. 0%: never darker than XIris's picture.").off(nr_mix_off).vr_why("Not in VR").any_card(),
         slider("dlss5_characters", "DLSS 5 on Characters", 0, 100, PCT, 100, "How much of its change characters take. 0%: characters as XIris draws them. Needs XIris's lighting on (any Lighting but Off).")
             .off(nr_mix_off || !c.on("sun")).vr_why("Not in VR").any_card(),
-        slider("dlss5_effects", "DLSS 5 on Spells and Effects", 0, 100, PCT, 100, "How much of its change the game's spells, glows and particles take. Needs Reduce Particle Ghosting (Upscaling tab).")
+        slider("dlss5_effects", "DLSS 5 on Spells and Effects", 0, 100, PCT, 100, "How much of its change the game's spells, glows and particles take. Needs Reduce Particle Ghosting (Image Quality).")
             .off(nr_mix_off || !c.on("dlss_effects")).vr_why("Not in VR").any_card(),
         slider("dlss5_sky", "DLSS 5 on the Sky", 0, 100, PCT, 100, "How much of its change the sky takes. Lower: a calmer sky.").off(nr_mix_off).vr_why("Not in VR").any_card(),
         toggle("dlss5_lights", "Keep Bright Lights", "Flames, glows and the bright cores of spells stay as XIris draws them.").off(nr_mix_off).vr_why("Not in VR").any_card(),
@@ -752,7 +748,7 @@ std::vector<Row> checks(const C &c) {
             "(your settings are kept), and puts it back when it is off."),
         state(on != "" ? f(tr("Turned on while it shows: %s."), on.c_str()) : ""),
         state(off != "" ? f(tr("Turned off while it shows: %s."), off.c_str()) : ""),
-        button("Turn All Diagnostics Off", "Every view, overlay and comparison on this tab back to "
+        button("Turn All Diagnostics Off", "Every view, overlay and comparison here back to "
             "normal, the held hour and the sped-up day too.", [to_off, to_on](const Set &set, const Send &send) {
             send("view off");   // (the Path Tracing View and AO Only with it: one view at a time)
             for (const char *k : to_off) set(k, "0");
@@ -809,7 +805,7 @@ std::vector<Row> vr(const C &c) {
     return {
         heading("Image Quality"),
         row(Kind::Modes, "vr_dlss", c.is("state_upscaler", "fsr") ? "VR FSR / Native AA" : "VR DLSS / DLAA",
-            "The headset's own upscaling mode (the Upscaling tab's upscaler), apart from the desktop one.").off(u.blocked).dlaa(u.dlaa),
+            "The headset's own upscaling mode (with the upscaler on the Image Quality page), apart from the desktop one.").off(u.blocked).dlaa(u.dlaa),
         slider("vr_edge", "Lens Edge Optimization", 0, 60, "%.0f degrees", 1, "Beyond this angle from the middle of each "
             "lens, where the lens blurs the picture anyway, shadows, lamp light and AO are worked out for one pixel in "
             "four, and Volumetric Lighting takes half its steps: faster. 0: every pixel in full."),
@@ -853,75 +849,67 @@ bool needs_rays(const Row &r, const std::string &from) {
     return r.rays || ((from == "bounce" || from == "lamps" || from == "traced") && !r.any_card);
 }
 
-// The tabs placed in sections: each section's settings by key, in order (">" before a key: under the one before it;
-// "@<maker>": that row maker's lines before its first setting). Every setting is shown.
-struct Section { const char *title; std::vector<const char *> keys; const char *note; };
-const std::unordered_map<std::string, std::vector<Section>> &layouts() {
-    static const std::unordered_map<std::string, std::vector<Section>> list = {
-        { "light", {
-            { "Sun & Moon", { "sun_own", ">sun_strength", "sun_tilt", "sun_horizon", ">sun_horizon_height", "sun_rock", ">rock_soft" }, nullptr },
-            { "Global Illumination", { "sun_bounce", "bounce_strength", "bounce_sky", "bounce_back", "bounce_colour", "bounce_lamp_strength" }, nullptr },
-            { "Lamps", { "lamps_own", "lamp_strength", "lamps_all", "lamp_reach", "lamp_size", "lamps_far", "lamps_body",
-                         "lamps_crystals", "lamps_windows", "lamps_plants", "halos" }, nullptr },
-            { "Effect Lighting", { "effect_light" }, nullptr } } },
-        { "effect_lights", {   // (Effect Lighting's own window: panel.cpp)
-            { "Strength of Each Kind", { "spell_light", "ability_light", "skill_light", "monster_light", "pet_light", "item_light",
-                                         "craft_light", "weapon_light", "emote_light" }, "0% turns that kind's light off." },
-            { "Whose Effects Give Light", { "effect_mine", "effect_players", "effect_others" },
+// The pages (the sidebar) and their sections: each section's settings by key, in order (">" before a key: under the one
+// before it; "@<maker>": that row maker's lines before its first setting). `head`: the switch the section is, on its
+// heading. Every setting is on one page.
+struct Section { const char *title, *head; std::vector<const char *> keys; const char *note = nullptr; };
+struct Page { const char *word, *title, *group; std::vector<Section> sections; };   // group: on the first page of one
+const std::vector<Page> &layout() {
+    static const std::vector<Page> list = {
+        { "display", "Display", "Picture", {
+            { "Frame Rate", nullptr, { "vsync", "fps_limit", ">fps_background", "show_fps" } },
+            { "HDR", "hdr", { "hdr_white", "hdr_peak", "hdr_sun", "hdr_sky" } } } },
+        { "image", "Image Quality", nullptr, {
+            { "Resolution & Upscaling", nullptr, { "@dlss", "upscaler", "dlss", "world", "sharpen", "dlss_effects" } },
+            { "Frame Generation", nullptr, { "framegen", ">framegen_by" } },
+            { "Detail & Distance", nullptr, { "detail", "aniso", "draw_distance", ">draw_fog", ">draw_light", "texture_memory" } } } },
+        { "brightness", "Brightness", "The World", {
+            { "Night & Dark Places", nullptr, { "night", "min_light", "cave_light" } },
+            { "Shade", nullptr, { "sun_darkness", "sun_characters_shade", "paint_shade" } },
+            { "Characters", nullptr, { "traced_bodies", "glow_light" } } } },
+        { "light", "Light & Shadow", nullptr, {
+            { "Sun & Moon", "sun_own", { "@sun", "sun_strength", "sun_tilt", "sun_horizon", ">sun_horizon_height", "sun_soft", ">sun_size", "sun_rock", ">rock_soft" } },
+            { "Global Illumination", "sun_bounce", { "bounce_strength", "bounce_sky", "bounce_back", "bounce_colour" } },
+            { "Ambient Occlusion", "ao", { "ao_strength", "ao_radius" } },
+            { "Path Tracing", nullptr, { "traced_bounces", "traced_lamps", "traced_preset", "traced_regen" } } } },
+        { "lamps", "Lamps & Glows", nullptr, {
+            { "Lamps", "lamps_own", { "lamp_strength", "bounce_lamp_strength", "lamp_reach", "lamp_size", "lamps_far", "lamps_all", "lamps_flames" } },
+            { "What Gives Light", nullptr, { "lamps_body", "lamps_crystals", "lamps_windows", "lamps_plants" } },
+            { "Glows", nullptr, { "halos", "lamp_halos", "glows", ">glows_still" } } } },
+        { "effects", "Spells & Effects", nullptr, {
+            { "Effect Lighting", "effect_light", {} },
+            { "Strength of Each Kind", nullptr, { "spell_light", "ability_light", "skill_light", "monster_light", "pet_light", "item_light",
+                                                  "craft_light", "weapon_light", "emote_light" }, "0% turns that kind's light off." },
+            { "Whose Effects Give Light", nullptr, { "effect_mine", "effect_players", "effect_others" },
               "Pets' and trusts' effects give light while yours or other players' do." },
-            { "Range & Limit", { "spell_reach", "spell_most" }, nullptr } } },
-        { "shadows", {
-            { "Sun & Moon Shadows", { "@sun", "sun_soft", ">sun_size" }, nullptr },
-            { "Shadow Darkness", { "sun_darkness", "sun_characters_shade", "paint_shade" }, nullptr },
-            { "Ambient Occlusion", { "ao", ">ao_strength", ">ao_radius" }, nullptr } } },
-        { "brightness", {
-            { "Night & Dark Places", { "night", "min_light", "cave_light" }, nullptr },
-            { "Characters", { "traced_bodies", "glow_light" }, nullptr } } },
-        { "surfaces", {
-            { "Materials", { "material_maps" }, nullptr },
-            { "Reflections", { "traced_shine", ">traced_rough", ">traced_surfaces", "traced_water", ">traced_screen" }, nullptr } } },
-        { "quality", {
-            { "Path Tracing", { "traced_bounces", "traced_lamps", "traced_preset", "traced_regen" }, nullptr } } },
-        { "display", {
-            { "Screen", { "vsync", "show_fps", "fps_limit", ">fps_background", "world", "sharpen", "detail", "aniso", "cutscene_speed" }, nullptr },
-            { "Draw Distance", { "draw_distance", ">draw_fog", ">draw_light" }, nullptr },
-            { "Game Memory", { "texture_memory" }, nullptr },
-            { "Panel", { "panel_size", "panel_lang", "update_check" }, nullptr } } },
-        { "dlss", {
-            { "Upscaling", { "upscaler", "dlss", "dlss_effects" }, nullptr },
-            { "Frame Generation", { "framegen", ">framegen_by" }, nullptr } } },
-        { "effects", {
-            { "Light in the Air", { "@effects", "shafts", ">shaft_strength", "mist", "air_fog", "streaks" }, nullptr },
-            { "Glows", { "glows", ">glows_still", "lamp_halos" }, nullptr },
-            { "Cel Shading", { "cel", "cel_outline", "cel_width", "cel_detail", "cel_fade", "cel_shade", "cel_tones" }, nullptr } } },
-        { "experimental", {
-            { "HDR", { "hdr", ">hdr_white", ">hdr_peak", ">hdr_sun", ">hdr_sky" }, "Trials of new features, off at first. They may change or go away." },
-            { "Lamps", { "lamps_flames" }, nullptr },
-            { "Water", { "water" }, nullptr },
-            { "Sky", { "sky_living", "sky_colour", "sky_glow", "sky_sunlight", "sky_tint" }, nullptr },
-            { "DLSS 5", { "dlss5", ">dlss5_preset", ">dlss5_model", ">dlss5_size", ">dlss5_look", ">dlss5_passes", ">dlss5_amount", ">dlss5_tone", ">dlss5_detail",
-                          ">dlss5_automask", ">>dlss5_skin", ">dlss5_mix", ">>dlss5_keep", ">>dlss5_colors", ">>dlss5_brighten", ">>dlss5_darken",
-                          ">>dlss5_characters", ">>dlss5_effects", ">>dlss5_sky", ">>dlss5_lights", ">dlss5_compare" }, nullptr } } },
-        { "checks", {
-            { "Views", { "@checks", "view", "traced_view", "ao_view", "lamps_balls", "lamps_heat", "material_check" }, nullptr },
-            { "Time of Day", { "sun_stage", ">sun_hour", "sun_run", ">sun_day_minutes" }, nullptr },
-            { "Compare Lighting", { "sun_tuning", "characters_ambient" }, nullptr } } },
+            { "Range & Limit", nullptr, { "spell_reach", "spell_most" } } } },
+        { "sky", "Sky & Air", nullptr, {
+            { "Sky", "sky_living", { "sky_colour", "sky_glow", "sky_sunlight", "sky_tint" } },
+            { "Light in the Air", nullptr, { "@effects", "shafts", ">shaft_strength", "mist", "air_fog", "streaks" } } } },
+        { "surfaces", "Surfaces & Water", nullptr, {
+            { "Materials", nullptr, { "material_maps" } },
+            { "Reflections", nullptr, { "traced_shine", ">traced_rough", ">traced_surfaces", "traced_screen" } },
+            { "Water", nullptr, { "traced_water", "water" } } } },
+        { "cel", "Cel Shading", "Style", {
+            { "Cel Shading", "cel", { "cel_outline", "cel_width", "cel_detail", "cel_fade", "cel_shade", "cel_tones" } } } },
+        { "dlss5", "DLSS 5", nullptr, {
+            { "DLSS 5", "dlss5", { "dlss5_preset", "dlss5_model", "dlss5_size", "dlss5_look", "dlss5_passes", "dlss5_amount", "dlss5_tone", "dlss5_detail",
+                                   "dlss5_automask", ">dlss5_skin", "dlss5_mix", ">dlss5_keep", ">dlss5_colors", ">dlss5_brighten", ">dlss5_darken",
+                                   ">dlss5_characters", ">dlss5_effects", ">dlss5_sky", ">dlss5_lights", "dlss5_compare" } } } },
+        { "preferences", "Preferences", "XIris", {
+            { "Panel", nullptr, { "panel_size", "panel_lang", "update_check" } },
+            { "Game", nullptr, { "cutscene_speed" } } } },
+        { "checks", "Diagnostics", nullptr, {
+            { "Views", nullptr, { "@checks", "view", "traced_view", "ao_view", "lamps_balls", "lamps_heat", "material_check" } },
+            { "Time of Day", nullptr, { "sun_stage", ">sun_hour", "sun_run", ">sun_day_minutes" } },
+            { "Compare Lighting", nullptr, { "sun_tuning", "characters_ambient" } } } },
+        { "vr", "VR", nullptr, {
+            { "Image Quality", nullptr, { "vr_dlss", "vr_edge", "vr_spacewarp", "vr_ahead", "headset_scale" } },
+            { "Menu Panel", nullptr, { "headset_ui_dist", "headset_ui_size", "headset_ui_down", "headset_menu_width", "headset_menu_height" } },
+            { "Names & Target", nullptr, { "headset_labelscale", "headset_cursorscale" } },
+            { "Camera & Comfort", nullptr, { "headset_level", "headset_follow", "headset_zoom" } } } },
     };
     return list;
-}
-// Switches the rest of their section needs, though it is drawn beside them, not under them: for the reset mark those rows
-// are under them. (Effect Lighting's are in its own window.)
-bool holds_section(const std::string &key) { return key == "sun_own" || key == "sun_bounce" || key == "lamps_own" || key == "cel"; }
-bool lit_tab(const std::string &tab) {   // the lighting tab's own
-    return tab == "light" || tab == "shadows" || tab == "brightness" || tab == "surfaces" || tab == "quality" || tab == "effect_lights";
-}
-const std::vector<Tab> &localized(const std::vector<Tab> &base, std::vector<Tab> &cache, unsigned &gen) {
-    if (gen != lang_generation() || cache.empty()) {
-        cache = base;
-        for (Tab &t : cache) t.title = trs(t.title);
-        gen = lang_generation();
-    }
-    return cache;
 }
 }
 
@@ -930,36 +918,27 @@ double num(const Values &v, const std::string &key) {
     return s ? number_or(*s, 0) : 0;
 }
 
-// The tabs: the word that opens each (/xiris <word>) and its title. Old words open where their settings are now (tab_of).
-const std::vector<Tab> &tabs() {
-    static const std::vector<Tab> base = { { "display", "Display" }, { "lighting", "Lighting" }, { "dlss", "Upscaling" },
-        { "effects", "Effects" }, { "checks", "Diagnostics" }, { "experimental", "Experimental" }, { "vr", "VR", true } };
-    static std::vector<Tab> cache;
+// The pages: the word that opens each (/xiris <word>), its title and, on the first of a group, the group's. The words of
+// the tabs there were open the page their settings are on now (page_of).
+const std::vector<Tab> &pages() {
+    static std::vector<Tab> list;
     static unsigned gen = 0;
-    return localized(base, cache, gen);
+    if (gen != lang_generation()) {
+        list.clear(), gen = lang_generation();
+        for (const Page &p : layout()) list.push_back({ p.word, tr(p.title), p.title, p.group ? tr(p.group) : "" });
+    }
+    return list;
 }
-const std::vector<Tab> &subtabs() {
-    static const std::vector<Tab> base = { { "light", "Light" }, { "shadows", "Shadows" }, { "brightness", "Brightness" },
-        { "surfaces", "Surfaces" }, { "quality", "Quality" } };
-    static std::vector<Tab> cache;
-    static unsigned gen = 0;
-    return localized(base, cache, gen);
-}
-int tab_of(const std::string &word, int *sub) {
-    static const std::unordered_map<std::string, std::string> words = { { "upscaling", "dlss" }, { "fsr", "dlss" },
-        { "diagnostics", "checks" }, { "sun", "light" }, { "bounce", "light" }, { "gi", "light" }, { "lamps", "light" },
-        { "lights", "light" }, { "shade", "shadows" }, { "ao", "shadows" }, { "traced", "quality" }, { "pt", "quality" },
-        { "pathtracing", "quality" } };
+int page_of(const std::string &word) {
+    static const std::unordered_map<std::string, std::string> words = { { "dlss", "image" }, { "upscaling", "image" }, { "fsr", "image" },
+        { "graphics", "image" }, { "diagnostics", "checks" }, { "sun", "light" }, { "bounce", "light" }, { "gi", "light" }, { "lighting", "light" },
+        { "shadows", "light" }, { "ao", "light" }, { "traced", "light" }, { "pt", "light" }, { "pathtracing", "light" }, { "quality", "light" },
+        { "shade", "brightness" }, { "lights", "lamps" }, { "water", "surfaces" }, { "hdr", "display" }, { "experimental", "display" },
+        { "settings", "preferences" } };
     const auto w = words.find(word);
     const std::string &name = w == words.end() ? word : w->second;
-    if (sub) *sub = -1;
-    for (size_t i = 0; i < subtabs().size(); ++i)
-        if (subtabs()[i].word == name) {
-            if (sub) *sub = int(i);
-            return tab_of("lighting");   // (the lighting tab)
-        }
-    for (size_t i = 0; i < tabs().size(); ++i)
-        if (tabs()[i].word == name) return int(i);
+    for (size_t i = 0; i < layout().size(); ++i)
+        if (layout()[i].word == name) return int(i);
     return -1;
 }
 
@@ -975,30 +954,20 @@ std::vector<std::pair<std::string, std::string>> lighting_keys(int mode) {
     default: return { { "sun_maps", "0" }, { "sun", "1" }, { "traced", "1" } };
     }
 }
-std::string lighting_name(int mode) {
-    static const char *const names[] = { "Off (Game's Lighting)", "Shadow Maps", "Ray Tracing", "Path Tracing" };
-    return tr(names[std::clamp(mode, 0, 3)]);
-}
 bool changed(const Values &v, const std::string &key) {
     if (key == "panel_lang") return num(v, key) != 0;
     if (local(key)) return num(v, key) != number_or(local_start(key), 0);
     return find(v, "default_" + key) != nullptr;
 }
 
-std::vector<std::pair<std::string, std::string>> section_defaults(const Row &r, const Values &v) {
+std::vector<std::pair<std::string, std::string>> defaults_of(const std::vector<std::string> &keys, const Values &v) {
     std::vector<std::pair<std::string, std::string>> out;
-    for (const std::string &k : r.resets)
+    for (const std::string &k : keys)
         if (const std::string *d = find(v, "default_" + k); d && k != "dlss5_preset") out.emplace_back(k, *d);
     return out;
 }
 
-std::vector<Row> rows(const std::string &tab, const Values &v) {
-    using Make = std::vector<Row> (*)(const C &);
-    static const std::unordered_map<std::string, Make> build = { { "top", top }, { "display", display }, { "dlss", dlss },
-        { "sun", sun }, { "bounce", bounce }, { "shade", shade }, { "lamps", lamps }, { "traced", traced }, { "effects", effects },
-        { "checks", checks }, { "experimental", experimental }, { "vr", vr } };
-    const auto lay = layouts().find(tab);
-    if (lay == layouts().end() && !build.count(tab)) return {};
+std::vector<std::vector<Row>> all_rows(const Values &v) {
     // (the one this card runs: shadow maps in place of rays without them, rays in place of shadow maps without those)
     const unsigned kinds = unsigned(num(v, "state_sun_features"));
     const bool no_maps = kinds && !(kinds & look::SunMaps), no_rays = is(v, "state_rt", "maps");
@@ -1010,117 +979,195 @@ std::vector<Row> rows(const std::string &tab, const Values &v) {
     if (mode == 3)
         for (const char *k : { "sun_bounce", "bounce_ours", "lamps_own" }) forced[k] = "1";
     const C c{ forced, is(v, "state_vr", "1"), mode == 3, chosen, mode };
-    const bool lit = c.on("sun") && c.on("sun_own");
-    const bool unavailable = c.is("state_rt", "no");
-    const bool lit_own = lit_tab(tab);
-    std::vector<std::pair<std::string, Row>> list;   // each row and the maker it came from
-    if (lay == layouts().end()) {
-        for (Row &r : build.at(tab)(c)) list.emplace_back(tab, std::move(r));
-        if (tab == "vr" && !c.vr) list.insert(list.begin(), { tab, state("VR only: start XIris VR to use these.") });
-    } else {
-        // Each setting's row with the lines after it, and its maker; a maker's lines before its first setting under "@<maker>".
-        struct Entry { std::string from; std::vector<Row> rows; };
-        std::unordered_map<std::string, Entry> by_key;
-        const std::vector<std::string> makers = lit_own ? std::vector<std::string>{ "sun", "bounce", "shade", "lamps", "traced" }
-                                                        : std::vector<std::string>{ tab };
-        for (const std::string &from : makers) {
-            std::string last = "@" + from;
-            for (Row &r : build.at(from)(c)) {
-                if (r.kind == Kind::Heading) continue;   // (the sections are the headings)
-                if (!r.key.empty()) last = r.key;
-                Entry &e = by_key[last];
-                e.from = from, e.rows.push_back(std::move(r));
-            }
-        }
-        // Shown in the lighting chosen: path tracing's own only with it (its reflections with ray tracing too); with shadow
-        // maps nothing that needs rays; with path tracing nothing it does itself (what it turns on, what it shades itself).
-        const auto shown = [&](const std::string &key) {
-            const auto e = by_key.find(key);
-            if (e == by_key.end() || e->second.rows.empty()) return false;
-            if (key[0] == '@' || !lit_own) return true;
-            const Row &r = e->second.rows[0];
-            const bool reflections = key == "traced_shine" || key == "traced_rough" || key == "traced_surfaces" ||
-                                     key == "traced_water" || key == "traced_screen";
-            if (e->second.from == "traced" && mode != 3 && !(mode == 2 && reflections)) return false;
-            if (mode == 1 && needs_rays(r, e->second.from)) return false;
-            // (Enhanced Sun & Moon Lighting is a switch under shadow maps alone, and Shadow Strength works only with it off.)
-            if (key == "sun_own" && mode >= 2) return false;
-            if (key == "sun_strength" && !(mode == 1 && !c.on("sun_own"))) return false;
-            return !(mode == 3 && (!r.why.empty() || key == "sun_bounce" || key == "lamps_own"));
-        };
-        if (lit_own && unavailable) list.emplace_back("", state(f(tr("Sun shadows are unavailable. %s"), c.str("state_rt_why", "").c_str())));
-        else if (lit_own && !lit) list.emplace_back("", state("Most of these settings need Enhanced Sun & Moon Lighting (Light tab)."));
-        for (const Section &s : lay->second) {
-            std::vector<std::pair<int, std::string>> keys;   // each key and how far under the one before it
-            for (const char *k : s.keys) {
-                int n = 0;
-                while (k[n] == '>') ++n;
-                if (shown(k + n)) keys.emplace_back(n, k + n);
-            }
-            if (keys.empty()) continue;
-            list.emplace_back("", heading(s.title));
-            if (s.note) list.emplace_back("", state(s.note));
-            for (const auto &[n, key] : keys) {
-                Entry &e = by_key[key];
-                for (Row &r : e.rows) {
-                    if (!r.key.empty()) r.indent = n;
-                    list.emplace_back(e.from, std::move(r));
-                }
-            }
+    const bool lit = c.on("sun") && c.on("sun_own"), unavailable = c.is("state_rt", "no"), maps = c.maps();
+    const unsigned features = unsigned(c.num("state_sun_features"));
+
+    // Each setting's row with the lines and buttons after it, and its maker; a maker's lines before its first setting
+    // under "@<maker>".
+    struct Entry { std::string from; std::vector<Row> rows; };
+    std::unordered_map<std::string, Entry> by_key;
+    using Make = std::vector<Row> (*)(const C &);
+    static const std::pair<const char *, Make> makers[] = { { "display", display }, { "dlss", dlss }, { "sun", sun }, { "bounce", bounce },
+        { "shade", shade }, { "lamps", lamps }, { "traced", traced }, { "effects", effects }, { "checks", checks },
+        { "experimental", experimental }, { "vr", vr } };
+    for (const auto &[from, make] : makers) {
+        std::string last = std::string("@") + from;
+        for (Row &r : make(c)) {
+            if (r.kind == Kind::Heading) continue;   // (the sections are the headings)
+            if (!r.key.empty()) last = r.key;
+            Entry &e = by_key[last];
+            e.from = from, e.rows.push_back(std::move(r));
         }
     }
-    const bool maps = c.maps();
-    const unsigned features = unsigned(c.num("state_sun_features"));
-    std::vector<Row> out;
-    for (auto &[from, r] : list) {
-        if (r.kind == Kind::State && r.label.empty()) continue;
-        // (in the headset: what it turns off greyed, with why on its line; the headset's own settings need the renderer's)
-        // Rows marked any_card work on any card, with or without our own light: greyed by none of the makers' rules.
-        const bool needs_own = from == "bounce" || from == "shade" || from == "lamps" || from == "traced" || from == "experimental";
+    // What the lighting chosen has no switch for: it is always on there.
+    const auto fixed = [&](const std::string &key) {
+        return (key == "sun_own" && mode >= 2) || (mode == 3 && (key == "sun_bounce" || key == "lamps_own"));
+    };
+    // Greyed where it cannot act, with why. `under`: the setting it is under (its own switch, its section's), if any.
+    const auto settle = [&](Row &r, const std::string &from, const Row *under) {
+        const bool lighting_own = from == "sun" || from == "bounce" || from == "shade" || from == "lamps" || from == "traced";
+        const bool needs_own = (lighting_own && from != "sun") || from == "experimental";
         const bool air = r.key == "shafts" || r.key == "shaft_strength" || r.key == "mist" || r.key == "air_fog" || r.key == "streaks";
         const bool soft = r.key == "sun_soft" || r.key == "sun_size";
         const bool missing = features && ((soft && !(features & look::SunSoft))
             || (air && !(features & (maps ? look::MapShafts : look::RayShafts))));
         const bool hdr = r.key.rfind("hdr", 0) == 0 || r.key.rfind("sky_", 0) == 0;   // (HDR and the sky work with XIris graphics off too)
-        const bool graphics_off = c.is("look", "0") && !hdr && (from == "sun" || needs_own || from == "effects");
-        const bool away = from == "vr" && !c.vr;   // (the VR tab outside the headset: shown, greyed)
-        r.off = r.off || graphics_off || missing || (unavailable && from == "sun") || ((maps || unavailable) && needs_rays(r, from)) ||
-            (needs_own && !r.any_card && (!lit || unavailable)) ||
-            (air && unavailable) || (c.pt && !r.why.empty()) || away ||
+        const bool graphics_off = c.is("look", "0") && !hdr && (lighting_own || needs_own || from == "effects");
+        const bool away = from == "vr" && !c.vr, rays = needs_rays(r, from);
+        const bool reflections = r.key == "traced_shine" || r.key == "traced_rough" || r.key == "traced_surfaces" ||
+                                 r.key == "traced_water" || r.key == "traced_screen";
+        const bool needs_pt = from == "traced" && !reflections && mode != 3;
+        const bool no_lighting = !chosen && ((lighting_own && !r.any_card) || air);
+        const bool strength = r.key == "sun_strength" && !(mode == 1 && !c.on("sun_own"));
+        const bool own_off = r.off;   // (the maker's: what it is under is off, or cannot run)
+        r.off = own_off || graphics_off || missing || away || needs_pt || no_lighting || strength ||
+            (unavailable && from == "sun") || ((maps || unavailable) && rays) ||
+            (needs_own && !r.any_card && (!lit || unavailable)) || (air && unavailable) || (c.pt && !r.why.empty()) ||
             (r.headset && !c.is("headset_ready", "1")) || (c.vr && !r.vr_why.empty());
         if (c.vr && !r.vr_why.empty()) r.note = r.vr_why;
         else if (c.pt && !r.why.empty()) r.note = r.why;
         else if (c.pt && !r.part.empty()) r.note = r.part;
         if (c.vr && !r.vr_note.empty()) r.note = r.vr_note;
-        r.reset = !r.off && !r.check && r.key != "preset" && (remembered(r.key) || r.key == "panel_lang") && changed(v, r.key);
-        out.push_back(std::move(r));
-    }
-    // A row with settings under it (every depth, greyed ones too: the rows after it drawn further in, up to the next
-    // heading): its reset puts those back. The row itself stays unless it is a slider: a switch or a list is one click
-    // from its default, a slider is not. Its mark shows while any of them is away from its default.
-    for (size_t i = 0; i < out.size(); ++i) {
-        Row &r = out[i];
-        if (r.key.empty() || r.check) continue;
-        for (size_t j = i + 1; j < out.size() && out[j].kind != Kind::Heading; ++j) {
-            const Row &u = out[j];
-            if (u.key.empty()) continue;   // (a line or a button: drawn at its maker's depth)
-            if (u.indent <= r.indent && !holds_section(r.key)) break;
-            if (!u.check && remembered(u.key)) r.resets.push_back(u.key);
+        if (r.off) {
+            // (the setting its own rule waits for: the one it is under, else the switch its kind of light has)
+            const bool effect = r.key == "spell_reach" || r.key == "spell_most" || r.key.rfind("effect_", 0) == 0 ||
+                (from == "lamps" && r.key.size() > 6 && !r.key.compare(r.key.size() - 6, 6, "_light"));
+            const std::string up = under && (under->off || c.num(under->key.c_str()) == 0) ? under->label
+                : (from == "bounce" || reflections) && !c.on("sun_bounce") ? std::string(tr("Global Illumination (GI)"))
+                : (from == "lamps" || reflections) && !c.on("lamps_own") ? std::string(tr("Ray-Traced Lamps"))
+                : effect && !c.on("effect_light") ? std::string(tr("Effect Lighting")) : std::string();
+            r.needs = c.vr && !r.vr_why.empty() ? r.vr_why
+                : away ? tr("Needs XIris VR.")
+                : graphics_off ? f(tr("Needs %s."), tr("XIris Graphics"))
+                : no_lighting ? std::string(tr("Needs XIris's lighting: choose one at the top."))
+                : needs_pt ? f(tr("Needs %s."), tr("Path Tracing"))
+                : c.pt && !r.why.empty() ? r.why
+                : unavailable && (rays || needs_own || air || from == "sun") ? std::string(tr("Needs a graphics card with ray tracing."))
+                : maps && rays ? std::string(tr("Needs Ray Tracing or Path Tracing."))
+                : strength ? std::string(tr("Only under Shadow Maps, with Enhanced Sun & Moon Lighting off."))
+                : needs_own && !r.any_card && !lit ? f(tr("Needs %s."), tr("Enhanced Sun & Moon Lighting"))
+                : own_off && !up.empty() ? f(tr("Needs %s."), up.c_str())
+                : std::string(tr("Not available here."));
         }
-        if (r.key == "effect_light")
-            for (const Section &s : layouts().at("effect_lights")) r.resets.insert(r.resets.end(), s.keys.begin(), s.keys.end());
-        if (r.resets.empty()) continue;
-        if (r.kind == Kind::Slider) r.resets.push_back(r.key);
-        r.reset = !r.off && std::any_of(r.resets.begin(), r.resets.end(), [&](const std::string &k) { return changed(v, k); });
-    }
-    // Switches that follow each other at the same depth go two to a line.
-    for (size_t i = 1; i < out.size(); ++i) {
-        const Row &a = out[i - 1];
-        Row &b = out[i];
-        b.pair = a.kind == Kind::Toggle && b.kind == Kind::Toggle && !a.pair && a.indent == b.indent &&
-            a.note.empty() && b.note.empty();
+        r.reset = !r.check && r.key != "preset" && (remembered(r.key) || r.key == "panel_lang") && changed(v, r.key);
+    };
+
+    std::vector<std::vector<Row>> out;
+    for (const Page &p : layout()) {
+        std::vector<Row> page;
+        if (!c.vr && !std::strcmp(p.word, "vr")) page.push_back(state("VR only: start XIris VR to use these."));
+        for (const Section &s : p.sections) {
+            const size_t first = page.size();
+            page.push_back(heading(s.title));
+            std::vector<Row> under;   // the settings the next one can be under, by depth
+            const auto add = [&](const std::string &key, int depth, bool head) {
+                const auto e = by_key.find(key);
+                if (e == by_key.end()) return;
+                const bool own = key[0] != '@' && !fixed(key);
+                under.resize((std::min)(under.size(), size_t(depth)));
+                for (Row &r : e->second.rows) {
+                    if (r.kind == Kind::State && r.label.empty()) continue;
+                    if (!r.key.empty() && !own) continue;   // (always on here: its lines alone)
+                    r.indent = head ? 0 : depth - (s.head != nullptr);
+                    if (r.kind != Kind::State) settle(r, e->second.from, under.empty() || under.back().key.empty() ? nullptr : &under.back());
+                    if (head && !r.key.empty()) r.head = true, page[first] = r;
+                    else page.push_back(r);
+                    if (!r.key.empty()) under.push_back(std::move(r));
+                }
+            };
+            if (s.head) {
+                add(s.head, 0, true);
+                if (under.empty()) under.emplace_back();   // (always on here: nothing to be under)
+            }
+            if (s.note) page.push_back(state(s.note)), page.back().aside = true;
+            for (const char *k : s.keys) {
+                int n = s.head != nullptr;
+                for (; *k == '>'; ++k) ++n;
+                add(k, n, false);
+            }
+            // The section's reset: every setting in it, its own switch too.
+            for (size_t i = first; i < page.size(); ++i)
+                if (const Row &r = page[i]; !r.check && (remembered(r.key) || r.key == "panel_lang")) page[first].resets.push_back(r.key);
+        }
+        out.push_back(std::move(page));
     }
     return out;
+}
+std::vector<Row> rows(const std::string &page, const Values &v) {
+    if (page == "top") {
+        const unsigned kinds = unsigned(num(v, "state_sun_features"));
+        const int chosen = lighting(v), mode = chosen == 1 && kinds && !(kinds & look::SunMaps) ? 2 : chosen >= 2 && is(v, "state_rt", "maps") ? 1 : chosen;
+        std::vector<Row> out;
+        for (Row &r : top(C{ v, is(v, "state_vr", "1"), mode == 3, chosen, mode }))
+            if (r.kind != Kind::State || !r.label.empty()) out.push_back(std::move(r));
+        return out;
+    }
+    const int i = page_of(page);
+    return i < 0 ? std::vector<Row>() : all_rows(v)[size_t(i)];
+}
+
+std::vector<Row> usable(const std::vector<Row> &page) {
+    std::vector<Row> out;
+    for (size_t i = 0; i < page.size();) {
+        if (page[i].kind != Kind::Heading && !page[i].head) { out.push_back(page[i++]); continue; }   // (a line before the sections)
+        size_t end = i + 1;
+        while (end < page.size() && page[end].kind != Kind::Heading && !page[end].head) ++end;
+        std::vector<Row> in;
+        bool any = page[i].head && !page[i].off, said = false;
+        for (size_t j = i + 1; j < end; ++j) {
+            const Row &r = page[j];
+            if (r.off) continue;
+            any |= r.kind != Kind::State;
+            said |= r.kind == Kind::State && !r.aside;
+            in.push_back(r);
+        }
+        if (any || said) {
+            Row h = page[i];
+            if (h.head && h.off) { h.kind = Kind::Heading, h.head = false; h.key.clear(); }   // (why it cannot run is under it)
+            out.push_back(std::move(h));
+            for (Row &r : in) if (any || !r.aside) out.push_back(std::move(r));
+        }
+        i = end;
+    }
+    return out;
+}
+bool in_use(const std::vector<Row> &page) {
+    return std::any_of(page.begin(), page.end(), [](const Row &r) { return !r.off && r.kind != Kind::State && r.kind != Kind::Heading; });
+}
+
+namespace {
+std::string lower(std::string s) {
+    for (char &c : s) if (c >= 'A' && c <= 'Z') c = char(c - 'A' + 'a');
+    return s;
+}
+}
+std::vector<Found> search(const std::string &words, const std::vector<std::vector<Row>> &all) {
+    std::vector<std::string> want;
+    const std::string low = lower(words);
+    for (size_t at = 0; (at = low.find_first_not_of(' ', at)) != std::string::npos;) {
+        const size_t end = (std::min)(low.find(' ', at), low.size());
+        want.push_back(low.substr(at, end - at));
+        at = end;
+    }
+    std::vector<Found> named, told;   // (by its name first, then by what its page, section or help says)
+    if (want.empty()) return named;
+    for (size_t p = 0; p < all.size(); ++p) {
+        std::string section;
+        for (const Row &r : all[p]) {
+            if (r.kind == Kind::Heading || r.head) section = r.label;
+            if (r.kind == Kind::Heading || r.kind == Kind::State) continue;
+            const std::string name = lower(r.label + "\n" + r.name);
+            const std::string rest = name + lower("\n" + section + "\n" + pages()[p].title + "\n" + pages()[p].name + "\n" + r.help);
+            const auto has_all = [&](const std::string &in) {
+                return std::all_of(want.begin(), want.end(), [&](const std::string &w) { return in.find(w) != std::string::npos; });
+            };
+            if (has_all(name)) named.push_back({ int(p), r });
+            else if (has_all(rest)) told.push_back({ int(p), r });
+        }
+    }
+    named.insert(named.end(), told.begin(), told.end());
+    for (Found &x : named) x.row.head = false, x.row.indent = 0;
+    return named;
 }
 
 std::string command(const std::string &key, const std::string &value) {
