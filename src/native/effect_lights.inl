@@ -40,7 +40,7 @@
 // keeps its light.
 // (ended: CMoTask, a finished script's pieces' owner: by its name once one is seen, effect_class_named; the client's name
 // for it is not unique enough for effect_class_table)
-struct EffectLightTables { uintptr_t clone=0, task=0, ground=0, ended=0; };
+struct EffectLightTables { uintptr_t clone=0, task=0, ground=0, ended=0, doll=0; };
 static inline EffectLightTables effect_light_tables{};
 // A class's table in the client, by its name: the name, the one descriptor that points to it, that descriptor's accessor
 // (mov eax, descriptor; ret), and the one table whose first entry is that accessor. 0: a step is missing or not unique.
@@ -89,7 +89,11 @@ static void discover_effect_lights(const ClientText &t) {
     else {
         log("native: effect light unavailable: %s",effect_light_tables.clone && effect_light_tables.task ? "the game's ground painter was not found" : "the game's effect classes were not found by name");
         effect_light_tables={};
+        return;
     }
+    effect_light_tables.doll=effect_class_table(t,"CXiDollActor");
+    if(effect_light_tables.doll) log("native: effect light: the game's doll actors found (table +0x%x): parts of actions cast through one are their owner's",unsigned(effect_light_tables.doll-t.start));
+    else log("native: effect light: the game's doll actors were not found; parts of actions cast through one light whoever's they are");
 }
 // What is read of an effect element (effect objects can end while their pieces fade: every read is guarded): the names
 // from its generator copy up to the top resource of its data file (`chain`, the top last; a resource's parent: a handle at
@@ -147,6 +151,11 @@ static bool effect_class_named(uintptr_t table,const char *name) {
     } __except(EXCEPTION_EXECUTE_HANDLER) {}
     return false;
 }
+// A doll's owner (effect_kinds.hpp's effect_doll_owner), its reads guarded.
+static uintptr_t effect_read_word(uintptr_t at) {
+    __try { return *reinterpret_cast<const uintptr_t *>(at); } __except(EXCEPTION_EXECUTE_HANDLER) { return 0; }
+}
+static uintptr_t effect_actor_owner(uintptr_t actor) { return effect_doll_owner(actor,effect_light_tables.doll,effect_read_word); }
 // An actor's entity index (actor +0x70 -> entity +0x74), UINT32_MAX: none or unreadable.
 static uint32_t effect_actor_index(uintptr_t actor) {
     if(!actor) return UINT32_MAX;
@@ -185,6 +194,90 @@ uint64_t effect_lights_frame_=UINT64_MAX;
 float effect_lights_eye_[3]{};                    // this frame's camera, in the world (the nearest lights are kept)
 uint32_t effect_light_kind_=0;                    // the group of the element being drawn (EffectGroup), where it gives light
 uintptr_t effect_light_source_=0;                 // ... for a weapon's glow or a job emote, its script (EffectGlows, EffectEmotes)
+// Each light's colour from what the game's effects add to the picture round it (effect_light_screen_colour): at the
+// hand-off the world picture after the effects minus before them is summed in a circle round each light
+// (LookPasses::tint), read back two or three frames later and matched to that frame's lights by place. Where the picture
+// before the effects is not taken (the headset) the lights keep their pieces' colour.
+struct EffectScreenPending { Microsoft::WRL::ComPtr<ID3D12Resource> readback; uint64_t fence; std::vector<EffectScreenColour> at; };
+std::vector<EffectScreenPending> effect_screen_pending_;
+std::vector<Microsoft::WRL::ComPtr<ID3D12Resource>> effect_screen_spare_;
+std::vector<EffectScreenColour> effect_screen_seen_;
+LookPasses::Picture effect_screen_picture_;
+UINT effect_screen_before_srv_=UINT_MAX; uint64_t effect_screen_before_generation_=UINT64_MAX;
+// At the hand-off, before the picture is overwritten (helper_round_trip): this frame's lights' circles measured.
+void effect_screen_measure() {
+    if(effect_lights_frame_!=r_.frame || effect_lights_.empty() || effects_before_frame_!=r_.frame || !world_picture_
+       || !world_picture_->res || motion_now_.frame!=r_.frame || !look_passes_.ready() || effect_screen_pending_.size()>=8) return;
+    ID3D12Resource *before=effects_before_texture();
+    if(!before) return;
+    const D3D12_RESOURCE_DESC d=world_picture_->res->GetDesc();
+    const float w=float(d.Width),h=float(d.Height);
+    LookPasses::MovedNames circles{};
+    std::vector<EffectScreenColour> at;
+    const auto &m=motion_now_.vp;
+    const float p11=fabsf(motion_now_.projection._11);
+    for(const auto &l:effect_lights_) {
+        if(at.size()>=LookPasses::MovedNames::kMost) break;
+        const float *q=l.at;
+        const float cx=q[0]*m._11+q[1]*m._21+q[2]*m._31+m._41,cy=q[0]*m._12+q[1]*m._22+q[2]*m._32+m._42,cw=q[0]*m._14+q[1]*m._24+q[2]*m._34+m._44;
+        float (&c)[4]=circles.rect[at.size()];
+        // (a circle 1.5 units across round the light, at least 4 pixels; behind the camera none)
+        if(cw>1e-3f) { c[0]=(cx/cw*.5f+.5f)*w; c[1]=(.5f-cy/cw*.5f)*h; c[2]=(std::max)(4.f,1.5f*p11*.5f*w/cw); c[3]=1; }
+        EffectScreenColour s; s.at[0]=q[0]; s.at[1]=q[1]; s.at[2]=q[2];
+        at.push_back(s);
+    }
+    if(at.empty() || !look_passes_.make(effect_screen_picture_,64,1,DXGI_FORMAT_R32G32B32A32_FLOAT,false)) return;
+    Microsoft::WRL::ComPtr<ID3D12Resource> readback;
+    if(!effect_screen_spare_.empty()) { readback=std::move(effect_screen_spare_.back()); effect_screen_spare_.pop_back(); }
+    else {
+        D3D12_HEAP_PROPERTIES heap{}; heap.Type=D3D12_HEAP_TYPE_READBACK;
+        D3D12_RESOURCE_DESC b{}; b.Dimension=D3D12_RESOURCE_DIMENSION_BUFFER; b.Width=1024; b.Height=1; b.DepthOrArraySize=1; b.MipLevels=1;
+        b.SampleDesc.Count=1; b.Layout=D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
+        if(FAILED(r_.dev->CreateCommittedResource(&heap,D3D12_HEAP_FLAG_NONE,&b,D3D12_RESOURCE_STATE_COPY_DEST,nullptr,IID_PPV_ARGS(&readback)))) return;
+    }
+    if(effect_screen_before_srv_==UINT_MAX) effect_screen_before_srv_=r_.srv_cpu.alloc();
+    if(effect_screen_before_srv_==UINT_MAX) return;
+    if(effect_screen_before_generation_!=helper_tex_.generation) {
+        r_.dev->CreateShaderResourceView(before,nullptr,r_.srv_cpu.at(effect_screen_before_srv_));
+        effect_screen_before_generation_=helper_tex_.generation;
+    }
+    r_.ensure_open();
+    r_.transition(effect_screen_picture_.res.Get(),effect_screen_picture_.state,D3D12_RESOURCE_STATE_RENDER_TARGET);
+    D3D12_RESOURCE_STATES colour=D3D12_RESOURCE_STATE_COMMON;
+    r_.transition(before,colour,D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
+    r_.transition(world_picture_->res,world_picture_->state,D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
+    look_passes_.tint(r_.rtv_cpu.at(effect_screen_picture_.view),r_.srv_cpu.at(world_picture_->srv),r_.srv_cpu.at(effect_screen_before_srv_),UINT(w),UINT(h),circles);
+    r_.transition(before,colour,D3D12_RESOURCE_STATE_COMMON);
+    r_.transition(effect_screen_picture_.res.Get(),effect_screen_picture_.state,D3D12_RESOURCE_STATE_COPY_SOURCE);
+    D3D12_TEXTURE_COPY_LOCATION to{},from{};
+    to.pResource=readback.Get(); to.Type=D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT;
+    to.PlacedFootprint.Footprint={DXGI_FORMAT_R32G32B32A32_FLOAT,64,1,1,1024};
+    from.pResource=effect_screen_picture_.res.Get(); from.Type=D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX; from.SubresourceIndex=0;
+    r_.list->CopyTextureRegion(&to,0,0,0,&from,nullptr);
+    invalidate_owned_state();
+    effect_screen_pending_.push_back({std::move(readback),r_.pending_value(),std::move(at)});
+}
+// In the slot (effect_lights_slot): the newest finished measurement read, and the lights turned toward its colours.
+void effect_screen_apply() {
+    const uint64_t done=r_.completed();
+    for(auto i=effect_screen_pending_.begin();i!=effect_screen_pending_.end();) {
+        if(i->fence>done) { ++i; continue; }
+        const D3D12_RANGE range{0,1024},none{};
+        void *p=nullptr;
+        if(SUCCEEDED(i->readback->Map(0,&range,&p))) {
+            const float *v=static_cast<const float *>(p);
+            effect_screen_seen_=std::move(i->at);
+            for(size_t k=0;k<effect_screen_seen_.size();++k) {
+                auto &s=effect_screen_seen_[k];
+                s.rgb[0]=v[4*k]; s.rgb[1]=v[4*k+1]; s.rgb[2]=v[4*k+2]; s.samples=v[4*k+3];
+            }
+            i->readback->Unmap(0,&none);
+        }
+        effect_screen_spare_.push_back(std::move(i->readback));
+        i=effect_screen_pending_.erase(i);
+    }
+    effect_light_screen_colour(effect_lights_,effect_screen_seen_);
+}
 uintptr_t effect_light_actors_[2]{};              // ... its script's caster and target (actors), whose bodies may let its light through
 // What each data file's effect was, by the file's number, while its script ran: its group and whose (EffectWho), and the
 // frame last seen, so its pieces still fading once the script has ended (owner `ended`) light as it did.
@@ -263,8 +356,10 @@ EffectLightNow effect_light_enter(uintptr_t element) {
         const auto &r=GameTime::entity_ranges();
         const auto pet=[&](uintptr_t actor) { const uint32_t i=effect_actor_index(actor); return r.players_end && i!=UINT32_MAX && i>=r.players_end; };
         const bool glow=!s.status && s.links>2 && s.chain[2]==effect_tag("aura");   // (lop0 < aura < the weapon's file)
-        group=effect_group(s.action,s.chain,s.links,glow,!s.action && (pet(s.actors[0]) || pet(s.actors[1])));
-        who=effect_who_of(s.actors[0]);
+        // (whose: a doll's owner; the dolls themselves stay the actors whose bodies may let the light through)
+        const uintptr_t caster=effect_actor_owner(s.actors[0]),target=effect_actor_owner(s.actors[1]);
+        group=effect_group(s.action,s.chain,s.links,glow,s.action==11 ? pet(caster) : !s.action && (pet(caster) || pet(target)));
+        who=effect_who_of(caster);
         if(group==EffectGlows || group==EffectEmotes) effect_light_source_=s.script;   // (each character's its own light)
         if(group && s.file) {
             if(effect_leftovers_.size()>=512)   // (the long gone, now and then)
@@ -555,6 +650,7 @@ bool effect_draw_colour(float colour[3],float &amount,float &corner_alpha) {
 // floor under the character at its full colour, Monk's a solid gold, Rune Fencer's pure white (issue 221); what is
 // farther away, lit at less than that, is lit as before.
 void effect_lights_slot(look::Slot &slot) {
+    if(effect_lights_frame_==r_.frame) effect_screen_apply();
     if(effect_lights_frame_!=r_.frame || effect_lights_.empty() || !(slot.lamp_gain>0 || slot.lamp_direct>0) || !effect_lights_wanted()) return;
     std::sort(effect_lights_.begin(),effect_lights_.end(),[this](const EffectLight &a,const EffectLight &b) {
         return effect_light_distance2(a,effect_lights_eye_)<effect_light_distance2(b,effect_lights_eye_);

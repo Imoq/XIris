@@ -39,7 +39,8 @@ public:
     // draw step eases a laid body's ground direction (+0x82C) just before it poses, after our update capture.
     bool placement_current(uint32_t actor, const float *place_position, const float *place_direction) const;
     // Visual-only clocks: never invoke native queue completion/gameplay callbacks.
-    bool advance(float delta);
+    // `pair_step`: what a motion of two steps goes on by (smooth_pair_step; 1 the game's own).
+    bool advance(float delta, float pair_step = 1);
     void clear();
     const scene::AnimationData &inputs() const { return input_; }
     const char *clock_issue() const;

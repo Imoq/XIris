@@ -81,6 +81,12 @@ bool number(const char *text, float lo, float hi, float &out) {
     out = v;
     return true;
 }
+// A setting's number (kLookSettings), in its range; one marked `capped` takes a value above its top as the top.
+bool setting_number(const char *text, const LookSetting &k, float &out) {
+    if (!number(text, k.lo, k.cap_above ? INFINITY : k.hi, out)) return false;
+    out = (std::min)(out, k.hi);
+    return true;
+}
 // DLSS 5's own four dials, from 0: above its top a value is taken as the top, never refused, so a look saved while they
 // reached 8 comes in whole (look_settings.hpp).
 const struct Dlss5Dial { const char *word; float LookOptions::*field; float top; } kDlss5Dials[] = {
@@ -220,7 +226,7 @@ void look_read_ini(LookOptions &o, const std::function<std::string(const char *k
         } else if (k.off) {
             if (text == k.off || text == k.on) o.*k.u = text == k.on ? 1 : 0;
             else bad(k.ini, text, (std::string(k.off) + " or " + k.on).c_str());
-        } else if (!number(text.c_str(), k.lo, k.hi, o.*k.f)) {
+        } else if (!setting_number(text.c_str(), k, o.*k.f)) {
             char takes[48];
             std::snprintf(takes, sizeof takes, "%g to %g", double(k.lo), double(k.hi));
             bad(k.ini, text, takes);
@@ -297,7 +303,7 @@ bool look_apply_command(LookOptions &o, const char *line, bool rays) {
     }
     if (row) {
         const char *arg = n == 2 ? word : count;
-        ok = row->off ? flag(arg, row->off, row->on, next.*row->u) : number(arg, row->lo, row->hi, next.*row->f);
+        ok = row->off ? flag(arg, row->off, row->on, next.*row->u) : setting_number(arg, *row, next.*row->f);
     } else if (n == 1) {
         ok = is(verb, "status") || flag(verb, "off", "on", next.look);   // "on", "off", "toggle" switch the master
     } else if (n == 2) {
@@ -463,6 +469,9 @@ std::string look_describe(const LookOptions &o) {
     s += o.mip_bias ? ", sharper textures" : ", textures as the game's";
     s += o.aniso ? ", 16x texture filtering" : ", the game's texture filtering";
     if (o.gear_shine) s += ", gear shine as on the PS2";
+    if (o.sky_living) s += ", the living sky (a trial: colour " + std::to_string(int(o.sky_colour * 100 + 0.5f)) + " %, glow " +
+                          std::to_string(int(o.sky_glow * 100 + 0.5f)) + " %, sunlight " + std::to_string(int(o.sky_sunlight * 100 + 0.5f)) +
+                          " %, tint " + std::to_string(int(o.sky_tint * 100 + 0.5f)) + " %)";
     if (o.mist > 0.f) {
         char mist[48];
         snprintf(mist, sizeof mist, ", ground mist %.0f %%", 100 * o.mist);

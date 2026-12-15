@@ -24,6 +24,8 @@ float __cdecl smooth_tick(uintptr_t ret, uintptr_t esi);
 void smooth_tick_entry(uintptr_t tick, uintptr_t entry);
 // Your character's movement on the frame's own step (only while the camera follows smoothly too), else whole 60ths.
 bool smooth_move_real();
+// How far a motion of two steps goes on this frame: the game moves it by one a drawn frame, here by one a native frame.
+float smooth_pair_step();
 // The routines in and on now, of those found.
 unsigned smooth_routines_on();
 }

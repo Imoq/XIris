@@ -193,7 +193,7 @@ const char *OwnedActorAnimation::clock_issue() const {
     return nullptr;
 }
 
-bool OwnedActorAnimation::advance(float delta) {
+bool OwnedActorAnimation::advance(float delta, float pair_step) {
     if (!std::isfinite(delta) || delta < 0 || delta > 20 || clock_issue()) return false;
     // Retained copy: the head keeps easing towards the last target from the point our last pose left it.
     if (input_.look.active && eased_ready_) {
@@ -233,7 +233,7 @@ bool OwnedActorAnimation::advance(float delta) {
         const auto previous = n.state.time;
         if (n.clip && c.loops >= 0) {
             const float rate = float(double(c.frequency) * .5 * c.speed);
-            n.state.time = float(double(previous) + ((c.duration == 2 && double(c.frequency) * .5 == .5) ? 1.0 : double(delta) * rate));
+            n.state.time = float(double(previous) + ((c.duration == 2 && double(c.frequency) * .5 == .5) ? double(pair_step) : double(delta) * rate));
             if (n.state.time >= c.duration || n.state.time < 0) {
                 if (c.loops > 0 && --c.loops == 0) {
                     c.loops = -1; c.speed = 0; n.state.time = previous;

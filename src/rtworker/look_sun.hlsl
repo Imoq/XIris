@@ -102,7 +102,11 @@ cbuffer job : register(b0) {
     float edge;              // lens-edge lighting (VR; edge_block()): its angle's tangent squared; 0 off
     float streaks;           // screen streaks from the sun (`shafts`; flat play): 0 none, else gathered
     float halos;             // halos round lamps and torches (`shafts`): their strength, 0 none
+    float reach;             // Distant Lighting off: the shadows' reach in units (Slot::sun_reach; 0: no limit)
+    float walk_rays;         // the walk's sun rays (`shafts`): 1 wanted, 0 skipped (halos or streaks alone read none)
 };
+// How much of a shadow at view distance `w` fades out by `reach`: none to all over its last 15 % (1: not traced at all).
+float far_fade(float w) { return reach > 0 ? saturate((w - 0.85 * reach) / (0.15 * reach)) : 0; }
 // The check view's colour by class (look_protocol.hpp's order): marked lit cyan, shadowed dark blue; lit green, shadowed
 // red (lighter at a partial weight); turned from the light: the test ray clear yellow, blocked within 2 units orange,
 // 2 to 20 magenta, 20 and more purple; with our own light, our scenery with no share grey-violet. Skipped pixels show the
@@ -495,6 +499,10 @@ float2 sun_pixel(uint2 xy) {
                 footprint = 2 * w * size.w / projection.y * saturate(abs(dot(n, light.xyz))) /
                             max(dot(n, normalize(inverse_view[3].xyz - p)), 0.05);
             }
+            const float far = far_fade(view_w(d));
+            if (far >= 1) {   // past the shadows' reach: lit, no ray
+                if (soft) shaded = float2(0, 0);
+            } else {
             rays = 1;
 #ifdef SHADOW_MAPS
             if (marked && gap == 0) {
@@ -513,6 +521,9 @@ float2 sun_pixel(uint2 xy) {
                 shaded = float2(hit, distance);
             } else
                 hit = blocked(ray, footprint, id.xy, candidates, body_rays, gap);
+            hit *= 1 - far;
+            if (soft && shaded.x > 0) shaded.x *= 1 - far;
+            }
         }
         if (casters.z == 2)        // sun only: our scenery's own light where it reaches, black where there is none
             c.rgb = ours ? saturate(term * (1 - hit * jitter.z)) : c.rgb;
@@ -565,9 +576,10 @@ float2 sun_pixel(uint2 xy) {
                 }
             }
         }
-        if (traced) {
+        const float far = far_fade(w);
+        if (traced && far < 1) {
             rays = 1;
-            hit = blocked(ray, footprint, id.xy, candidates, body_rays);
+            hit = blocked(ray, footprint, id.xy, candidates, body_rays) * (1 - far);
             view_class = (asuint(sd) >> 31) ? (hit ? 2 : 1) : partial ? (hit ? 6 : 5) : (hit ? 4 : 3);
             view_weight = weight;
         }
@@ -1004,7 +1016,7 @@ void shafts(uint3 id : SV_DispatchThreadID) {
     uint candidates = 0, body_rays = 0;
     float reached = 0, mist = 0, mist_lit = 0;
     const uint stops = edge_block(uint2(px)) ? kShaftStops / 2 : kShaftStops;   // lens-edge lighting: half beyond its angle
-    for (uint i = 0; i < stops; ++i) {
+    for (uint i = 0; i < stops && walk_rays > 0; ++i) {
         const float t = (i + start) / stops * walk;
         ray.Origin = eye + way * t;
         const float thick = exp(-0.05 * clamp(3 + eye.y - ray.Origin.y, -40, 400));
@@ -1032,7 +1044,7 @@ void shafts(uint3 id : SV_DispatchThreadID) {
             streak *= 0.1 * saturate(10 * (w - 0.05));   // (32 steps' weights add up to 12.9: about 1 with open sky all the way)
         }
     }
-    shaft_out[uint3(id.xy, 0)] = float4(reached / stops * walk / kShaftFar, walk, mist_lit / mist, streak);
+    shaft_out[uint3(id.xy, 0)] = float4(reached / stops * walk / kShaftFar, walk, mist > 0 ? mist_lit / mist : 0, streak);
     float3 halo = 0;
     if (halos > 0) {
         for (uint i = 0; i < lamp_set.x; ++i) {

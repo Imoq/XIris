@@ -29,6 +29,7 @@ SceneryTarget names_target_{};
 bool final_copy_scope_=false, after_final_copy_=false, final_copy_seen_=false;
 bool names_scope_=false, names_drawn_=false, names_failed_=false, window_image_ready_=false, look_depth_warned_=false;
 bool flash_scope_=false;
+uint64_t window_frame_=UINT64_MAX, window_repeat_frame_=UINT64_MAX;   // the frame W was last made in, and one that shows it again (helper_round_trip)
 uint64_t flash_frame_=0;   // (the last frame the game's screen flash went into the names layer: its made frames move no names)
 uint64_t look_final_copies_=0, look_menu_copies_=0, look_name_draws_=0, look_tinted_copies_=0, look_proxy_refreshes_=0;
 static inline Device *look_device_=nullptr;
@@ -240,7 +241,14 @@ bool ring_inputs(LookPasses::Ring &ring,UINT w,UINT h) {   // (w x h: the window
 bool make_window_image() {
     replay_flush();   // (spells' haze steps held: distort_replay.inl)
     const UINT w=rt_->width(), h=rt_->height();
+    const Image *last=window_image_ ? &static_cast<Texture8 *>(window_image_.Get())->img : nullptr;
+    const bool repeat=window_repeat_frame_==r_.frame && window_frame_+1==r_.frame && last && last->width==w && last->height==h;
     if (!world_picture_ || !world_picture_->res || !distortion_texture(window_image_,w,h,D3DFMT_A8R8G8B8)) return false;
+    window_frame_=r_.frame;
+    if (repeat) {   // (an HDR world's light beside it too)
+        if (hdr_world_frame_+1==r_.frame) hdr_world_frame_=r_.frame;
+        return window_image_ready_=true;
+    }
     Image &out=static_cast<Texture8 *>(window_image_.Get())->img;
     Image *layer=names_drawn_ && names_layer_ ? &static_cast<Texture8 *>(names_layer_.Get())->img : nullptr;
     flush_ui();
@@ -270,6 +278,10 @@ bool make_window_image() {
         motion_view_srv_.ptr ? 0.f : look_used_.sharpen,nullptr,nullptr,outlined ? &outline : nullptr,body,hdr ? &hdr_world_ : nullptr,   // (not a check view)
         0.f,true,ringed ? &ring : nullptr);   // (a larger world picture: the sharp shrink in two passes)
     if (hdr) hdr_world_frame_=r_.frame;
+    if (helper_handed_ && motion_stats_frame_==r_.frame) {   // a motion statistics frame: the finished picture too
+        if (helper_between_shown_) motion_.forget_finished();   // (a made frame in its place: start again from the next)
+        else motion_finished_measure(helper_out,helper_out_state,r_.srv_cpu.at(helper_result_srv_),helper_result_[0],helper_result_[1]);
+    }
     if (r_.frame_times) { r_.ensure_open(); r_.frame_times->gpu_mark(r_.list,FrameTimes::WindowEnd); }
     if (helper_handed_) r_.transition(helper_out,helper_out_state,D3D12_RESOURCE_STATE_COMMON);
     invalidate_owned_state();

@@ -64,7 +64,13 @@ public:
     // The game's own word on the zone's light (a cave's fixed light or the sun and moon, and a weather blend between
     // them), read now; not `known` where the game's marker was not found (the log says why) or between zones.
     ZoneLightKind zone_kind() const { return sets_.zone && active_ == this ? zone_light_kind(*reinterpret_cast<const uint32_t *>(sets_.zone), sets_.number) : ZoneLightKind{}; }
+    // The way toward the sun as the game places it this frame (world axes, +y down; its glow and lens flare sit there),
+    // read now: false where the zone's light is fixed (caves, indoors), the way was not found, or between zones. The
+    // sun is up while `toward[1]` is below 0.
+    bool sun_toward(float toward[3]) const;
 
+    // The zone's light through the day (zone_light_day): false where it cannot be read (not found, between zones).
+    bool zone_day(ZoneLightDay &out) const { return sets_.day && sets_.zone && active_ == this && zone_light_day(*reinterpret_cast<const uint32_t *>(sets_.zone), out); }
     const ZoneLight *light() const { return fresh_ ? &light_ : nullptr; }
     const PlayerPresence &players() const { return player_; }
     // Your character's entity (0: none) and its index (local_player): the light's centre, Invisible, smooth motion's
@@ -94,6 +100,7 @@ private:
     const char *reader_reason_ = "the zone environment did not start";
     ZoneLightSets sets_{};
     const char *sets_reason_ = "the zone environment did not start";
+    uint32_t sun_way_ = 0;   // the zone object's sun way (discover_sun_way); 0: not found
     int staged_want_ = -1, staged_ = -1;
     CelestialFrame celestial_frame_{}, window_{}, recent_{};
     unsigned window_frames_ = 0;

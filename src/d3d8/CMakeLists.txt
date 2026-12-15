@@ -43,6 +43,7 @@ set(D3D8TO9_SOURCE
   ../native/panel/panel.cpp
   ../native/panel/panel_i18n.cpp
   ../native/panel/panel_rows.cpp
+  ../native/panel/update_check.cpp
   ../../third_party/imgui/imgui.cpp
   ../../third_party/imgui/imgui_draw.cpp
   ../../third_party/imgui/imgui_tables.cpp
@@ -151,7 +152,7 @@ foreach(program "look_motion vs_full vs_5_0 kMotionVsFull /O3" "look_motion ps_c
 endforeach()
 target_sources(d3d8to9 PRIVATE ${XI12_FXC_HEADERS})
 target_compile_definitions(d3d8to9 PRIVATE _CRT_SECURE_NO_WARNINGS)
-target_link_libraries(d3d8to9 d3d12 dxgi d3dcompiler psapi dxguid version)
+target_link_libraries(d3d8to9 d3d12 dxgi d3dcompiler psapi dxguid version winhttp)
 
 option(XI12_SCENE_DEBUG "Build M1 registry inspection and detached flat camera" OFF)
 if(XI12_SCENE_DEBUG)
@@ -229,6 +230,9 @@ if(XI12_SCENE_DEBUG)
   #: the logs' size limit (past 10 MB, the newest 8 MB kept in the same file), offline.
   add_executable(log-trim-tests ../../tests/log-trim-test.cpp)
   target_include_directories(log-trim-tests PRIVATE ../front)
+  #: the game's thread in single x87 precision unless D3DCREATE_FPU_PRESERVE, as Windows' d3d8 (issue 245), offline.
+  add_executable(game-fpu-tests ../../tests/game-fpu-test.cpp)
+  target_include_directories(game-fpu-tests PRIVATE ../native)
   #: the headset program's view read mid-write: the last view kept up to 100 ms, then none (flat), offline.
   add_executable(vr-host-read-tests ../../tests/vr-host-read-test.cpp)
   target_include_directories(vr-host-read-tests PRIVATE ../native/vr)

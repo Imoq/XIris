@@ -1,7 +1,9 @@
 #include "client_discovery.hpp"
 #include "game.hpp"
 #include "guarded_read.hpp"
+#include <algorithm>
 #include <cmath>
+#include <iterator>
 #include <cstdio>
 #include <cstring>
 #include <string>
@@ -452,11 +454,31 @@ const char *discover_zone_light_sets(ClientText text, const CelestialClockHooks 
                                              "3B FB 0F 84 ?? ?? ?? ?? 8D 43 30 8D 4F 30"))
         return "the weather's records around the hour";
     out.zone = arc.zone;
+    // The search of the weather's records at or before an hour: the blender's folder (+0x0C), searched for kind 0x2F;
+    // and the reader of a record's hour (+0x20, two ASCII digit pairs: 11 * '0' = 0x210 taken off).
+    out.day = text.find("8B 76 0C 8D 4C 24 28 33 FF 33 DB E8 ?? ?? ?? ?? 6A FF 53 6A 2F 56") &&
+              text.find("8B 59 20 8D 4C 24 04 89 5C 24 08 E8 ?? ?? ?? ?? 8B C3 33 C9 25 FF 00 00 00 8A CF 8D 14 80 03 D2 "
+                        "8D 84 11 F0 FD FF FF") &&
+              text.find("3B CD 0F 84 ?? ?? ?? ?? 8B 40 08 85 C0 74 04 8B 00 EB 02 33 C0 85 C0 89 42 14");
     // The zone's number, where the game reads it to treat two zones' sets apart (Walk of Echoes 182, Abyssea - La Theine
     // 132): the same zone object, its field's offset inside the object.
     if (const auto number = text.find("8B 15 ?? ?? ?? ?? 8B 82 ?? ?? 00 00 3D B6 00 00 00 74 ?? 3D 84 00 00 00");
         number && text.data_operand(number + 2) == arc.zone && word(number + 8) >= 0x20 && word(number + 8) < 0x1DC)
         out.number = word(number + 8);
+    return nullptr;
+}
+
+const char *discover_sun_way(ClientText text, const CelestialClockHooks &arc, uint32_t &offset) {
+    offset = 0;
+    // The arc routine's own writes of the sun's way (the way its light travels, +y down): x through EDI (its address),
+    // z cleared, then y stored, all on the zone object it runs on (ESI).
+    if (!arc.update || !text.matches(arc.update + 0x2b3, "8D BE ?? ?? 00 00 C7 86 ?? ?? 00 00 00 00 00 00") ||
+        !text.matches(arc.update + 0x2d4, "D9 9E ?? ?? 00 00"))
+        return "the arc routine's sun way";
+    const uint32_t x = word(arc.update + 0x2b5);
+    if (x < 0x20 || x > 0x1C0 || word(arc.update + 0x2bb) != x + 8 || word(arc.update + 0x2d6) != x + 4)
+        return "the arc routine's sun way";
+    offset = x;
     return nullptr;
 }
 
@@ -479,6 +501,57 @@ ZoneLightKind zone_light_kind(uintptr_t object, uint32_t number) {
     k.weight = w >= 0.f ? (w <= 1.f ? w : 1.f) : 0.f;   // (also a NaN: the outgoing one whole)
     k.fixed = float(k.from) + (float(k.to) - float(k.from)) * k.weight;
     return k;
+}
+
+bool zone_light_day(uintptr_t object, ZoneLightDay &out) {
+    out = {};
+    uint32_t record = 0, blender = 0, folder = 0;
+    if (!object || !read_guarded(object + 0x18, &record, 4) || !read_guarded(object + 0x10, &blender, 4) || !record || !blender ||
+        !read_guarded(blender + 0x0c, &folder, 4) || !folder)
+        return false;
+    // (red first in memory, unlike a D3DCOLOR: Port Jeuno's 0x80939FA1 against the game's ambient 0x00575355, a dim cave's
+    // 0x805B4F4F against 0x002A2934, December 14, 2026)
+    const auto colour = [](uint32_t c, float *to) { to[0] = float(c & 255) / 255; to[1] = float(c >> 8 & 255) / 255; to[2] = float(c >> 16 & 255) / 255; };
+    uint32_t now_scenery = 0, now_actor = 0;
+    if (!read_guarded(record + 0x34, &now_scenery, 4) || !read_guarded(record + 0x14, &now_actor, 4))
+        return false;
+    colour(now_scenery, out.scenery_now); colour(now_actor, out.actor_now); out.raw_now = now_scenery;
+    struct Hour { int minute; uint32_t scenery, actor; } hours[64];
+    unsigned count = 0;
+    const auto next = [](uint32_t at) { uint32_t p = 0, n = 0; return read_guarded(at + 8, &p, 4) && p && read_guarded(p, &n, 4) ? n : 0u; };
+    int depth = 0;
+    for (uint32_t at = next(folder), steps = 0; at && steps < 4096; at = next(at), ++steps) {
+        uint32_t kind = 0;
+        if (!read_guarded(at + 0x24, &kind, 4)) return false;
+        kind &= 0x7f;
+        if (kind == 1) { ++depth; continue; }
+        if (kind == 0) { if (--depth < 0) break; continue; }
+        if (kind != 0x2f) continue;
+        if (depth > 0) { ++out.nested; continue; }
+        uint8_t name[4];
+        uint32_t scenery = 0, actor = 0;
+        if (!read_guarded(at + 0x20, name, 4) || !read_guarded(at + 0x30 + 0x34, &scenery, 4) || !read_guarded(at + 0x30 + 0x14, &actor, 4))
+            return false;
+        const int hh = (name[0] - '0') * 10 + (name[1] - '0'), mm = (name[2] - '0') * 10 + (name[3] - '0');
+        if (hh < 0 || hh > 24 || mm < 0 || mm > 59 || count == std::size(hours)) continue;
+        hours[count++] = {hh * 60 + mm, scenery, actor};
+    }
+    out.records = count;
+    if (!count) return false;
+    std::sort(hours, hours + count, [](const Hour &a, const Hour &b) { return a.minute < b.minute; });
+    // Each record blends into the next by the hour, the last into the first round midnight: the mean of each stretch's
+    // two ends, by its length.
+    for (unsigned i = 0; i < count; ++i) {
+        const Hour &a = hours[i], &b = hours[(i + 1) % count];
+        const int length = count == 1 ? 1440 : (b.minute - a.minute + 1440) % 1440;
+        float ca[3], cb[3], aa[3], ab[3];
+        colour(a.scenery, ca); colour(b.scenery, cb); colour(a.actor, aa); colour(b.actor, ab);
+        for (int k = 0; k < 3; ++k) {
+            out.scenery[k] += (ca[k] + cb[k]) * 0.5f * float(length) / 1440.f;
+            out.actor[k] += (aa[k] + ab[k]) * 0.5f * float(length) / 1440.f;
+        }
+    }
+    return true;
 }
 
 const char *discover_effect_day(ClientText text, const CelestialClockHooks &arc, uintptr_t &share) {

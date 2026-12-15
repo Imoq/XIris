@@ -80,6 +80,33 @@ int main() {
     CHECK(!f.read(huge));
     CHECK(material_path(L"C:\\pack", 0x12ab00ull << 40) == L"C:\\pack\\maps\\12\\12ab000000000000.vmat");
 
+    // pack.ini: only `roughness = none` leaves the pack's roughness out (Texture Foundry's line); no file, another value,
+    // a comment line, an unknown key or a key that only starts the same keep it.
+    const auto ini = [](const char *text) { return std::vector<uint8_t>(text, text + std::strlen(text)); };
+    CHECK(material_pack_roughness({}));
+    CHECK(!material_pack_roughness(ini("; What this pack's maps hold besides normals (Texture Foundry). none: XIris keeps its own.\r\n"
+                                       "roughness = none\r\n")));
+    CHECK(!material_pack_roughness(ini("\xEF\xBB\xBFRoughness=None ; hand-written")));   // (a UTF-8 mark, case, a comment after)
+    CHECK(!material_pack_roughness(ini("metal = none\nroughness\t=\tnone")));         // (no line end at the end)
+    CHECK(material_pack_roughness(ini("roughness = full")) && material_pack_roughness(ini("roughness = ")));
+    CHECK(material_pack_roughness(ini("; roughness = none\n# roughness = none\nroughnesses = none\nroughness none")));
+    CHECK(material_pack_roughness(ini("roughness = none\nroughness = full")));   // (the last line wins)
+
+    // Publishing the reader's files: once a frame, by its first pass with maps (VR's second eye takes the same maps and no
+    // second budget); a flat view drawn without maps before the eyes keeps them; off since before the last frame, let go.
+    {
+        uint64_t published = ~0ull, last_active = 0;
+        CHECK(material_publish(10, true, published, last_active) == 1);    // frame 10: the left eye
+        CHECK(material_publish(10, true, published, last_active) == 0);    // ... the right eye
+        CHECK(material_publish(11, false, published, last_active) == 0);   // frame 11: the flat view, without maps
+        CHECK(material_publish(11, true, published, last_active) == 1);    // ... then the eyes
+        CHECK(material_publish(11, true, published, last_active) == 0);
+        CHECK(material_publish(12, false, published, last_active) == 0);   // maps turned off: kept for a frame
+        CHECK(material_publish(13, false, published, last_active) == -1);  // ... then let go, every frame
+        CHECK(material_publish(500, false, published, last_active) == -1);
+        CHECK(material_publish(501, true, published, last_active) == 1);   // back on
+    }
+
     // The reader thread: a good file, a broken one and a missing one come back in the order asked, each marked as it
     // is; stop() drops what is asked and read, and the next ask starts the thread again.
     namespace fs = std::filesystem;

@@ -33,12 +33,14 @@ cbuffer Object : register(b0) {
  float4 own_local;  // ... and the way toward it in the piece's own space (unit; the bump path's normals live there)
  float4 bounce;     // bounce light: x on; y the meters' light scaled; z the least light, as a share of the ambient; w: their light alone (a check)
  row_major float4x4 view_to_world;   // ... the main view's space to the world's (row vectors)
- float4 bounce_grid[3];              // ... each grid's first cell and its meter spacing (look_bounce_read.hlsli)
+ float4 bounce_grid[5];              // ... each grid's first cell and its meter spacing (look_bounce_read.hlsli)
  float4 bounce_middle;               // ... the point the grids are centred on; w: cells up or down to each grid's middle
  float4 closed;     // closed-in places (with bounce light): x the open sky's edge (bounce_closed; 0: off), y how much of the
                     // game's light is kept there (the indoor dial), w: the check view's open sky edge (0: off)
  float4 least;      // bounce light: the least light anywhere, a colour (minimum brightness; 0 none), meters or not
- float4 maps;       // material maps (material_maps.hpp): x their tilt's strength on this draw (0: none); y the check view:
+ float4 steady;     // ... held steady where no sky is seen (look_steady): each colour's factor there; w the open sky's edge (0: off)
+ float4 maps;       // material maps (material_maps.hpp): x their tilt's strength on this draw (0: none; below 0, the
+                    // pack's normals alone, its pack.ini saying it has no roughness: the finish as without maps); y the check view:
                     // 1 maps, 2 missing from pack, 3 + class for labelled scenery (class 0 unassigned). z: its label's
                     // roughness byte plus 256 times its kind (0: no label); w: its finish grid's tile (minus: clamped).
  float4 water;      // the zone's water (water_map.hpp): x, y the world x and z of the map's first square's corner; z 1: the
@@ -135,7 +137,11 @@ struct Vertex { float4 p:SV_Position; float4 color:COLOR; float2 uv:TEXCOORD0; f
 Vertex vs_main(Input v) {
  Vertex o; o.p=mul(float4(v.p,1),world_to_clip); o.color=v.color.bgra; o.uv=v.uv;
  float fd=material.x>.5 ? o.p.w : abs(mul(float4(v.p,1),world_to_view).z);
- o.fog=fog_params.z>.5 ? saturate((fog_params.y-fd)/(fog_params.y-fog_params.x)) : 1;
+ // The game's fog, from fog_params.x to .y; .z: 0 no fog, else where it is whole. Beyond .y (Draw Distance): the
+ // game's own ramp to 80 % fog, then on from there to whole fog at .z, so far land shows through it and fades at the edge.
+ float fog=saturate((fog_params.y-fd)/(fog_params.y-fog_params.x));
+ if(fog_params.z>fog_params.y && fog<.2) { float knee=fog_params.y-.2*(fog_params.y-fog_params.x); fog=.2*saturate((fog_params.z-fd)/(fog_params.z-knee)); }
+ o.fog=fog_params.z>0 ? fog : 1;
  float3 local=0;
  float3 point_position=material.x>.5 ? v.p : mul(float4(v.p,1),world_to_view).xyz;
  float3 point_normal=material.x>.5 ? v.n : mul(float4(v.n,0),normal_matrix).xyz;
@@ -217,7 +223,8 @@ float4 shade(Vertex v,float visibility,out float3 shadowed,float3 added,bool cut
                                normalize(mul(float4(face,0),view_to_world).xyz),sky);
   met_light=met.rgb;
   alone=met.rgb*bounce.y;
-  swap=(max(alone,max(met.a*bounce.z*ambient.rgb,least.rgb))-met.a*ambient.rgb)*v.color.rgb;
+  const float3 held=steady.w>0 ? lerp(1,steady.rgb,bounce_closed(met,sky,steady.w)) : 1;   // (closed in: the day's light, not the hour's)
+  swap=(max(alone,held*max(met.a*bounce.z*ambient.rgb,least.rgb))-met.a*ambient.rgb)*v.color.rgb;
   if(closed.x>0) inside=bounce_closed(met,sky,closed.x);
   if(closed.w>0) no_sky=bounce_closed(met,sky,closed.w);
  }
@@ -334,9 +341,10 @@ struct OwnOut { float4 color:SV_Target0; float4 term:SV_Target1; float depth:SV_
 OwnOut ps_sun_own(OwnVertex o) {
  // The material maps' slopes and texels before any branch (they take derivatives): the map's tilt at the draw's
  // strength, less its average tilt (its last level: ground tiles laid at different turns lit each tile apart, Vana's
- // checkerboard), and never past 72 degrees. Empty views (no maps) give none.
+ // checkerboard), and never past 72 degrees. Empty views (no maps) give none. A bump piece (material.x) takes them at
+ // 100 % at least: below that its own bump map fades into them (below).
  const float3 dp1=ddx(o.at.xyz),dp2=ddy(o.at.xyz); const float2 du1=ddx(o.v.uv),du2=ddy(o.v.uv);
- float2 tilt=(mat_normal.Sample(sampler0,o.v.uv).rg-mat_normal.SampleLevel(sampler0,o.v.uv,16).rg)*2*maps.x;
+ float2 tilt=(mat_normal.Sample(sampler0,o.v.uv).rg-mat_normal.SampleLevel(sampler0,o.v.uv,16).rg)*2*(material.x>.5 ? max(abs(maps.x),1) : abs(maps.x));
  if(dot(tilt,tilt)>.9025) tilt*=.95*rsqrt(dot(tilt,tilt));
  float map_rough=0;
  [branch] if(maps.x>0) map_rough=mat_rm.SampleGrad(sampler0,o.v.uv,du1,du2).r;
@@ -375,7 +383,10 @@ OwnOut ps_sun_own(OwnVertex o) {
   deep=water_deep(v.view_at);
   float over; const float share=sea_sheet_near(v.view_at,over);
   sea=share>.5 && over<.02;
-  if(!sea && deep>0) deep=max(deep,.4*saturate(2*share)*(1-smoothstep(.02,.22,over)));
+  // The sea's level is its sheet's: a point far under it is that deep. Taken as 0 deep, its mirror lay at the point
+  // itself, so a gully under the sheet's box below the sea's level (Qufim's) mirrored up to the eye's height, a line.
+  if(sea) deep=max(deep,-over);
+  else if(deep>0) deep=max(deep,.4*saturate(2*share)*(1-smoothstep(.02,.22,over)));
  }
  // It receives the light where the game's own light here is the zone's (plain: either directional light; bump: its one).
  const bool receives=shadow_flags.y>.5 && (shadow_flags.z>.5 || (!bump && shadow_flags.w>.5));
@@ -396,26 +407,34 @@ OwnOut ps_sun_own(OwnVertex o) {
  // The material maps' relief in our sun or moon: flat, the true face bent by the map lit as the true face is; round, the
  // game's rounded light by how much more or less the bent smooth normal faces the light (0 to twice). `rn` also goes to
  // the lamp surface, so path tracing's lamps, bounces, mirrors and grain remover take the relief. None: as before.
- const bool mapped=maps.x>0;
+ const bool mapped=maps.x!=0;
  const float3 fn=mapped ? bend(n,tilt,dp1,dp2,du1,du2) : n;
  float3 rn=mapped ? bend(sn,tilt,dp1,dp2,du1,du2) : sn;
- // A bump piece without our maps: the game's own bump map bends the smooth normal on the game's tangent frame, so our
- // light (the meters, lamps, bounces and grain remover) keeps the relief the game's own light, which ours replaces, drew.
- if(bump && !mapped) {
+ // A bump piece: the game's own bump map bends the smooth normal on the game's tangent frame, so our light (the meters,
+ // lamps, bounces and grain remover) keeps the relief the game's own light, which ours replaces, drew. With our maps
+ // below 100 % it fades into theirs (`fade`, their share): Material Maps 1 % shows the game's relief as 0 % does, where
+ // the maps alone at 1 % were all but flat (a stone floor became a mirror); from 100 % theirs alone, as before.
+ float3 game_rn=sn;
+ if(bump) {
   float3 t=o.tangent-sn*dot(sn,o.tangent);
   t=dot(t,t)>1e-12 ? normalize(t) : normalize(cross(sn,abs(sn.x)<.9 ? float3(1,0,0) : float3(0,1,0)));
   const float3 g=m.x*t+m.y*own.w*cross(sn,t)+m.z*sn;
-  if(dot(g,g)>1e-12) rn=normalize(g);
+  if(dot(g,g)>1e-12) game_rn=normalize(g);
  }
+ if(bump && !mapped) rn=game_rn;
+ const float fade=min(abs(maps.x),1);
  const float fndl=dot(fn,own.xyz),relief=mapped && !bump ? min(saturate(dot(rn,own.xyz))/max(dot(sn,own.xyz),.05),2) : 1;
  // A bump piece (the game's kind 3: much of the zones' ground and walls) with our maps takes them in place of the game's
- // own bump map (as Vana Client does), as a normal in the game's tangent frame: on the true face in the flat mode (as the
- // frame below), on the smooth normal in the round one (as its vertex light was made).
+ // own bump map from 100 % (as Vana Client does; below, faded in over it), as a normal in the game's tangent frame: on
+ // the true face in the flat mode (as the frame below), on the smooth normal in the round one (as its vertex light was
+ // made).
  if(bump && mapped) {
   const bool flat=own_view.y>.5; const float3 base=flat ? n : sn,bent=flat ? fn : rn;
   float3 t=o.tangent-base*dot(base,o.tangent);
   t=dot(t,t)>1e-12 ? normalize(t) : normalize(cross(base,abs(base.x)<.9 ? float3(1,0,0) : float3(0,1,0)));
-  m=float3(dot(bent,t),dot(bent,own.w*cross(base,t)),dot(bent,base));
+  const float3 theirs=float3(dot(bent,t),dot(bent,own.w*cross(base,t)),dot(bent,base));
+  m=fade<1 ? lerp(m,theirs,fade) : theirs;   // (from 100 %: theirs exactly, as before)
+  if(fade<1) rn=normalize(lerp(game_rn,rn,fade));
  }
  // Remix's soften (rtx.shadowTerminator.soften, after Chiang, Li and Burley 2019) on that facing: none from behind
  // it, whole within 2.9 to 8.6 degrees of it, the wider the more the normal map tilts.
@@ -461,7 +480,7 @@ OwnOut ps_sun_own(OwnVertex o) {
  // material maps, the finish grid or the label (1 to 63 in 63rds; 0: none, the dial's); its top 2: the material's kind
  // as the shine takes it (0 not known, 1 known, 2 metal), the grid's cell's or else the label's. A texture with a grid is
  // known throughout: its unassigned cells are matte by their roughness, which fades softly into their neighbours.
- const uint rough=mapped ? clamp(uint(map_rough*255+.5),1u,255u) : cell.x ? cell.x : uint(maps.z)&255;
+ const uint rough=maps.x>0 ? clamp(uint(map_rough*255+.5),1u,255u) : cell.x ? cell.x : uint(maps.z)&255;
  const uint kind=cell.y ? cell.y : uint(maps.z)>>8;
  const uint finish=(rough ? max((rough*63+127)/255,1u) : 0u)|(kind==3 ? 128u : kind!=0 || maps.w!=0 ? 64u : 0u);
  r.surface=uint2(asuint(o.at.w),(oct16(n)&0xFFF0FFF0u)|(finish&15)|((finish>>4)<<16));
@@ -554,10 +573,11 @@ struct Constants {
  XMFLOAT4 direction,diffuse,ambient,material,direction2,diffuse2,fog_color,fog_params,shadow_flags,half_pixel;
  struct Point { XMFLOAT4 position,diffuse,attenuation,ambient; } points[4];
  XMFLOAT4 own,own_view,own_color,own_local;   // our own sun light only (zero otherwise)
- XMFLOAT4 bounce; XMFLOAT4X4 view_to_world; XMFLOAT4 bounce_grid[3]; XMFLOAT4 bounce_middle;   // bounce light only (zero otherwise)
+ XMFLOAT4 bounce; XMFLOAT4X4 view_to_world; XMFLOAT4 bounce_grid[5]; XMFLOAT4 bounce_middle;   // bounce light only (zero otherwise)
  XMFLOAT4 closed;   // ... and closed-in places
  XMFLOAT4 least;    // ... and the least light anywhere
- XMFLOAT4 maps;     // the material maps' strength on this draw (0: none)
+ XMFLOAT4 steady;   // ... held steady in closed-in places
+ XMFLOAT4 maps;     // the material maps' strength on this draw (0: none; below 0: their normals alone)
  XMFLOAT4 water,water_size,water_sheets;   // our own water on this draw (zero otherwise)
  XMFLOAT4 layer;              // a ground layer's surface draw (zero otherwise)
 };
@@ -857,6 +877,11 @@ const std::vector<SceneryRenderer::Draw> &SceneryRenderer::select(const SceneReg
         if(view_id==0) scene.record_view_stage(o,6);
 #endif
         if(view_id<3 && scene.view_requested) scene.record_view_selection(o,view_id);
+        if(view_id<3) {   // (how far the drawn land reaches: bounce light's grids)
+            const bool box=o.world_bounds_ready && o.world_bounds_any;
+            drawn_.min_x=(std::min)(drawn_.min_x,box?o.world_bounds.min.x:o.origin.x); drawn_.max_x=(std::max)(drawn_.max_x,box?o.world_bounds.max.x:o.origin.x);
+            drawn_.min_z=(std::min)(drawn_.min_z,box?o.world_bounds.min.z:o.origin.z); drawn_.max_z=(std::max)(drawn_.max_z,box?o.world_bounds.max.z:o.origin.z);
+        }
 #ifdef XI12_SCENE_DEBUG
         if(view_id==0 && scene.view_compare) ++scene.view_owned_selection_visits;
 #endif
@@ -962,15 +987,16 @@ bool SceneryRenderer::render(const SceneRegistry &scene,const SceneryTarget &tar
 #endif
     if(report) log("native: scenery owned color epoch=%llu selected_surfaces=%zu target=%ux%u",scene.epoch,opaque.size(),target.width,target.height);
     // Material maps on our own light's pieces (the bump pieces' in place of the game's own): the maps the reader thread
-    // has read are put on the GPU here, before the pass sets its state (a large upload may submit the list), as far as
-    // the frame's budget goes, and new ones asked of it; a piece whose maps wait draws without them until they are there.
+    // has read are put on the GPU here, before the pass sets its state (a large upload may submit the list), once a frame
+    // and as far as the frame's budget goes, and new ones asked of it; a piece whose maps wait draws without them until
+    // they are there. With the maps off too, so those no frame needs are let go.
     const bool maps=sun_own_ && (material_strength_>0 || material_check_) && materials_.ready();
     if(sun_own_ && material_labels_ && (!material_grids_.res || material_grids_.any_dirty))
         prepare_material_grids(material_grids_,device_);
     const bool grids=material_grids_.srv!=UINT_MAX && !material_grids_.any_dirty;
     const auto mappable=[](const SceneObject &o,const ScenerySurface &s) { return s.texture && o.alpha_mode!=1; };
+    if(materials_.ready()) materials_.begin(*r_,maps);
     if(maps) {
-        materials_.begin(*r_);
         D3D12_CPU_DESCRIPTOR_HANDLE views[2];
         unsigned bump=0,cut=0,plain=0;
         for(const auto &d:opaque) {
@@ -1056,14 +1082,15 @@ bool SceneryRenderer::render(const SceneRegistry &scene,const SceneryTarget &tar
         const bool cut=o.alpha_mode==1 && s.texture;
         const bool labels=material_labels_ && (mappable(o,s) || cut) && !(s.blend && rigid) && !s.water && !s.water_sheet;
         // In the class view 3 means unassigned, 4 and up select the class colour.
-        // A contributing pack retains its roughness and its existing green check; the label still gives the kind.
-        const bool pack_finish=mapped && material_strength_>0;
+        // A contributing pack retains its roughness and its existing green check; the label still gives the kind. One
+        // whose pack.ini says it has no roughness gives its normals alone (maps.x below 0): the finish stays ours, as at 0 %.
+        const bool pack=mapped && material_strength_>0,pack_finish=pack && materials_.roughness();
         int tile=0;
         if(labels && !pack_finish && grids)
             tile=material_grid_tile(static_cast<Texture8 *>(s.texture.Get())->img);
         if(cut && !material_grid_has_metal(tile)) tile=0;
         if(tile) textures[3]=r_->srv_cpu.at(material_grids_.srv);
-        c.maps={mapped ? material_strength_ : 0.f,material_check_ && labels && !pack_finish && !cut ? 3.f+s.label.kind : check,
+        c.maps={mapped ? (materials_.roughness() ? material_strength_ : -material_strength_) : 0.f,material_check_ && labels && !pack && !cut ? 3.f+s.label.kind : check,
                 labels ? float(s.label.roughness+256u*s.label.kind) : 0.f,float(o.alpha_mode==2 ? -tile : tile)};
         if(!o.area_input || !o.area_input->ready) {complete=false;continue;}
         const auto &environment=*o.area_input;
@@ -1089,7 +1116,12 @@ bool SceneryRenderer::render(const SceneRegistry &scene,const SceneryTarget &tar
             for(unsigned i=0;i<fog_count_ && !fog_index;++i) if(fog_table_[i]==rgb) fog_index=i+1;
             if(!fog_index && fog_count_<3) { fog_table_[fog_count_]=rgb; fog_index=++fog_count_; }
         }
-        c.fog_color=unpack_color(environment.fog_color); fog_end_=environment.fog_end; fog_seen_ok_=fog_enabled_; c.fog_params={environment.fog_start,environment.fog_end,fog_enabled_?1.f:0.f,o.normalize_normals?1.f:0.f};
+        c.fog_color=unpack_color(environment.fog_color); fog_end_=environment.fog_end; fog_seen_ok_=fog_enabled_;
+        float fog_start=environment.fog_start,fog_end=environment.fog_end;
+        if(!scene.far_fog && fog_end>0 && scene.far_distance>fog_end) {   // (Distant Fog off: the whole fog stretched to Draw Distance)
+            const float k=scene.far_distance/fog_end; fog_start*=k; fog_end*=k;
+        }
+        c.fog_params={fog_start,fog_end,fog_enabled_?(std::max)(fog_end,scene.far_distance):0.f,o.normalize_normals?1.f:0.f};
         const bool eye=target.view_id==1 || target.view_id==2 || independent_view_;
         const auto &lights=eye?o.eye_local_lights:o.local_lights;
         // (The game's own light off, or made ours: none of its lights. And lamps and torches as our own lights: none of
@@ -1148,10 +1180,11 @@ bool SceneryRenderer::render(const SceneRegistry &scene,const SceneryTarget &tar
         if(sun_ && light) {   // the ray-traced sun: which light this piece receives, split from the rest (the helper traces it)
             const auto zone=[&](const D3DLIGHT8 &l){return l.Direction.x==light->light.Direction.x && l.Direction.y==light->light.Direction.y && l.Direction.z==light->light.Direction.z;};
             c.shadow_flags={0, (!s.blend || !rigid) && (!s.bump || !o.area || sun_areas_) ? 1.f : 0.f, sun_areas_ || zone(environment.directional[0])?1.f:0.f,environment.light_count>1 && zone(environment.directional[1])?1.f:0.f};
-            if(night_ambient_<1.f || night_moon_<1.f) {   // darker nights: the ambient and the zone's moon, not lamps
-                c.ambient.x*=night_ambient_; c.ambient.y*=night_ambient_; c.ambient.z*=night_ambient_;
-                if(c.shadow_flags.z>.5f) { c.diffuse.x*=night_moon_; c.diffuse.y*=night_moon_; c.diffuse.z*=night_moon_; }
-                if(c.shadow_flags.w>.5f) { c.diffuse2.x*=night_moon_; c.diffuse2.y*=night_moon_; c.diffuse2.z*=night_moon_; }
+            if(night_ambient_<1.f || night_moon_<1.f || sun_tint_[0]!=1.f || sun_tint_[1]!=1.f || sun_tint_[2]!=1.f ||
+               sky_tint_[0]!=1.f || sky_tint_[1]!=1.f || sky_tint_[2]!=1.f) {   // darker nights and the living sky's colours: the ambient and the zone's sun or moon, not lamps
+                c.ambient.x*=night_ambient_*sky_tint_[0]; c.ambient.y*=night_ambient_*sky_tint_[1]; c.ambient.z*=night_ambient_*sky_tint_[2];
+                if(c.shadow_flags.z>.5f) { c.diffuse.x*=night_moon_*sun_tint_[0]; c.diffuse.y*=night_moon_*sun_tint_[1]; c.diffuse.z*=night_moon_*sun_tint_[2]; }
+                if(c.shadow_flags.w>.5f) { c.diffuse2.x*=night_moon_*sun_tint_[0]; c.diffuse2.y*=night_moon_*sun_tint_[1]; c.diffuse2.z*=night_moon_*sun_tint_[2]; }
             }
             if(sun_fixed_) {   // a cave's or indoor zone's fixed light, kept as the game draws it (sun_fixed_kept_)
                 c.shadow_flags.y=0;
@@ -1188,7 +1221,7 @@ bool SceneryRenderer::render(const SceneRegistry &scene,const SceneryTarget &tar
                 const bool receives=c.shadow_flags.y>.5f && (c.shadow_flags.z>.5f || (!s.bump && c.shadow_flags.w>.5f));
                 if(sun_all_ && !receives && !(s.blend && rigid)) {
                     c.own_view.w=1;
-                    c.own_color={light->light.Diffuse.r*sun_fade_*night_moon_,light->light.Diffuse.g*sun_fade_*night_moon_,light->light.Diffuse.b*sun_fade_*night_moon_,0};
+                    c.own_color={light->light.Diffuse.r*sun_fade_*night_moon_*sun_tint_[0],light->light.Diffuse.g*sun_fade_*night_moon_*sun_tint_[1],light->light.Diffuse.b*sun_fade_*night_moon_*sun_tint_[2],0};
                     XMStoreFloat4(&c.own_local,XMVector3Normalize(XMVector3TransformNormal(-travels,inverse)));
                 }
                 c.own_color.w=sun_flat_ ? 0.f : rock_soft_;   // (after the block above, which sets the colour)
@@ -1222,6 +1255,7 @@ bool SceneryRenderer::render(const SceneRegistry &scene,const SceneryTarget &tar
         if(bounce && !(sun_areas_ && o.area)) {
             c.bounce={1,bounce_.strength,bounce_.floor,bounce_.alone?1.f:0.f}; c.view_to_world=view_to_world;
             c.least={bounce_.least[0],bounce_.least[1],bounce_.least[2],0};
+            c.steady={bounce_.steady[0],bounce_.steady[1],bounce_.steady[2],bounce_.steady[3]};
             memcpy(c.bounce_grid,bounce_.grid,sizeof c.bounce_grid); c.bounce_middle=bounce_.middle;
             // Closed-in places, where our ray traces the zone's light (a cave's kept light has no piece receiving it).
             if(sun_own_ && !sun_fixed_ && bounce_.closed_edge>0) c.closed={bounce_.closed_edge,bounce_.closed_light,0,0};

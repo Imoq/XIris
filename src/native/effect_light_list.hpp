@@ -1,5 +1,6 @@
 // This frame's light from the game's effects (effect_lights.inl), kept as a list: each counted draw joins a light or
-// starts one. Apart from the game, so the rules are checked offline (tests/effect-lights-test.cpp).
+// starts one; then each takes the colour the effects add round it on the screen. Apart from the game, so the rules are
+// checked offline (tests/effect-lights-test.cpp).
 #pragma once
 #include <cstddef>
 #include <cstdint>
@@ -46,6 +47,42 @@ inline void effect_light_add(std::vector<EffectLight> &lights, const float at[3]
     for (size_t i = 1; i < lights.size(); ++i)
         if (effect_light_distance2(lights[i], eye) > effect_light_distance2(lights[farthest], eye)) farthest = i;
     if (effect_light_distance2(added, eye) < effect_light_distance2(lights[farthest], eye)) lights[farthest] = added;
+}
+
+// What the game's effects added to the picture round a light, measured on the screen (LookPasses::tint, a few frames
+// late): where in the world, the sum of what they added over `samples` pixels.
+struct EffectScreenColour { float at[3]{}, rgb[3]{}, samples = 0; };
+
+// Each light's colour turned toward what was measured nearest it (within 1.5 units): the colour the player sees there,
+// not the mean of the pieces' textures, where a spell's casting effect (black magic's violet haze) outweighed what the
+// spell itself shows. Below 0.01 added it keeps its own colour; from 0.07 it takes the screen's; between, a mix. Its
+// brightest channel is kept, so its strength (effect_lights_slot) stays as it was.
+inline void effect_light_screen_colour(std::vector<EffectLight> &lights, const std::vector<EffectScreenColour> &seen) {
+    for (auto &l : lights) {
+        const EffectScreenColour *best = nullptr;
+        float near2 = 1.5f * 1.5f;
+        for (const auto &t : seen) {
+            const float dx = t.at[0] - l.at[0], dy = t.at[1] - l.at[1], dz = t.at[2] - l.at[2], d2 = dx * dx + dy * dy + dz * dz;
+            if (d2 < near2) near2 = d2, best = &t;
+        }
+        if (!best || !(best->samples > 0)) continue;
+        float avg[3], seen_most = 0, most = 0;
+        for (int i = 0; i < 3; ++i) {
+            avg[i] = best->rgb[i] / best->samples;
+            seen_most = avg[i] > seen_most ? avg[i] : seen_most;
+            most = l.colour[i] > most ? l.colour[i] : most;
+        }
+        if (!(seen_most > 0.01f) || !(most > 0)) continue;
+        float k = (seen_most - 0.01f) / 0.06f;
+        k = k < 0 ? 0 : k > 1 ? 1 : k;
+        float c[3], c_most = 0;
+        for (int i = 0; i < 3; ++i) {
+            c[i] = l.colour[i] / most * (1 - k) + avg[i] / seen_most * k;
+            c_most = c[i] > c_most ? c[i] : c_most;
+        }
+        if (!(c_most > 0)) continue;
+        for (int i = 0; i < 3; ++i) l.colour[i] = c[i] / c_most * most;
+    }
 }
 
 }  // namespace xi12::native

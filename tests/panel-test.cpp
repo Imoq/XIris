@@ -29,6 +29,12 @@ void log(const char *fmt, ...) {
 }
 }
 namespace xi12::native { void look_settings_panel(int (*)(const char *)) {} }
+namespace xi12::panel {   // (update_check.cpp: never online here)
+std::string this_version() { return "1.0.15"; }
+void check_for_update() {}
+std::string newer_release() { return {}; }
+void open_download() {}
+}
 
 // The stand-in renderer: its values, and every line it is sent ("defaults" puts the start values back). Of the quality
 // presets it has the sun's switch and one value they set (lamps_far), as look_preset does: Off only switches the sun off.
@@ -430,6 +436,22 @@ int main() {
         }
         CHECK(has("experimental", v, "water") && !has("surfaces", v, "water") && command("water", "1") == "water on" &&
               command("water", "0") == "water off" && remembered("water"));
+        // The living sky, a trial: beside it, any card, remembered; its three dials greyed until it is on, and not by
+        // XIris's graphics off (the sky is the game's own draws).
+        CHECK(has("experimental", v, "sky_living") && command("sky_living", "1") == "sky living on" && remembered("sky_living") &&
+              find(rows("experimental", v), "sky_living").any_card);
+        for (const char *dial : { "sky_colour", "sky_glow", "sky_sunlight", "sky_tint" })
+        {
+            Values on = v;
+            on["sky_living"] = "1";
+            CHECK(has("experimental", v, dial) && find(rows("experimental", v), dial).off && !find(rows("experimental", on), dial).off &&
+                  remembered(dial));
+            on["look"] = "0";
+            CHECK(!find(rows("experimental", on), dial).off && !find(rows("experimental", on), "sky_living").off);
+        }
+        CHECK(command("sky_colour", "1.5") == "sky colour 1.500" && command("sky_glow", "0") == "sky glow 0.000" &&
+              command("sky_sunlight", "2") == "sky sunlight 2.000" &&
+              command("sky_tint", "0.5") == "sky tint 0.500");
         CHECK(has("light", v, "bounce_lamp_strength") && find(rows("light", v), "bounce_lamp_strength").indent == 0);
         // Effect Lighting: its switch and the button to its window on the Light tab; each group's strength, whose effects
         // light, its range and most lights in the window, greyed with the switch off.
@@ -742,15 +764,26 @@ int main() {
     CHECK(opened() == plain);
     command("hide");
     CHECK(frame() == nullptr);
-    // Windower's add-on asks for the panel's hold on the mouse in a file beside the game's command file: "0" while the
-    // panel does not have it; gone when the game closes.
+    // Windower's add-on and other authors' (docs/PLUGINS.md) ask for the panel's hold on the mouse in a file beside the
+    // game's command file: "1" while the panel has it, "0" while it does not; gone when the game closes.
     const auto mouse = root / L"xiris" / L"commands" / (L"look-command-" + std::to_wstring(GetCurrentProcessId()) + L".txt.mouse");
     CHECK(!std::filesystem::exists(mouse) && command("mouse-file") == 1);
     frame();
     CHECK(read(mouse) == "0");
+    command(""), frame();
+    ImGui::SetNextFrameWantCaptureMouse(true);   // (as with the mouse over the panel: there is no window here)
+    CHECK(frame() != nullptr && read(mouse) == "1");
+    ImGui::SetNextFrameWantCaptureMouse(true);
+    command("hide");
+    CHECK(frame() == nullptr && read(mouse) == "0");
     // Panel Size: the panel's own (never sent), 100% at start, saved with the character's settings; with no window, the
     // panel's size is the interface's own times it.
     CHECK(local("panel_size") && local_start("panel_size") == "100" && local_start("show_fps") == "0" && command("panel_size", "150").empty());
+    // Check for Updates: the panel's own, on at start, never in a settings code. A release is newer part by part, as numbers.
+    CHECK(local("update_check") && remembered("update_check") && local_start("update_check") == "1" && !shared("update_check"));
+    CHECK(newer("v1.0.16", "1.0.15") && newer("v1.0.10", "1.0.9") && newer("v2.0.0", "1.9.9") && newer("v1.1.0", "1.0.15"));
+    CHECK(!newer("v1.0.15", "1.0.15") && !newer("v1.0.9", "1.0.10") && !newer("", "1.0.15") && !newer("1.0.16", "1.0.15") &&
+          !newer("v1.0.16", "(version unknown)"));
     write(characters / L"Vast.txt", "show_fps=1\npanel_size=1000\n");   // (a size beyond the row's 200% is held to it)
     CHECK(command("character Vast") == 1);
     CHECK(frame() != nullptr && ImGui::GetStyle().FontScaleMain == 2.0f);
@@ -874,7 +907,7 @@ int main() {
         static const std::set<std::string> exact = {
             "VR", "English", "DLAA", "NVIDIA DLSS", "AMD FSR", "NVIDIA DLSS / DLAA", "VR DLSS / DLAA", "AMD Ray Regeneration", "DLSS 5",
             "2x", "3x", "4x", "30", "60", "90", "120", "144", "165", "240", "360", "64", "128", "256", "512",
-            "15 FPS", "30 FPS", "60 FPS", "HDR", "100 nits", "150 nits", "200 nits", "250 nits", "300 nits", "400 nits", "600 nits", "800 nits", "1000 nits", "1500 nits", "2000 nits",
+            "5 FPS", "10 FPS", "15 FPS", "30 FPS", "60 FPS", "HDR", "100 nits", "150 nits", "200 nits", "250 nits", "300 nits", "400 nits", "600 nits", "800 nits", "1000 nits", "1500 nits", "2000 nits",
             "50%", "60%", "70%", "75%", "80%", "90%", "100%", "110%", "125%", "150%", "175%", "200%",
             "%.0f%%", "%+.0f%%", "%.1f", "%.0f"
         };

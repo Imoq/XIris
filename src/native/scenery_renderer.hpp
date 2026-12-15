@@ -2,6 +2,7 @@
 #include "scene_registry.hpp"
 #include "lamp_points.hpp"
 #include "material_maps.hpp"
+#include <cfloat>
 #include <cstdio>
 #include <functional>
 
@@ -61,7 +62,7 @@ public:
     // Round rock's cut softened, 0 to 1 (look_settings.hpp's rock_soft; set before sun_targets each frame).
     void rock_soft(float soft) { rock_soft_=soft; }
     // Darker nights: the factors on the zone's ambient and on its sun or moon (1: the game's), set with rock_soft.
-    void night(float ambient,float moon) { night_ambient_=ambient; night_moon_=moon; }
+    void night(float ambient,float moon,const float tint[3],const float sky[3]) { night_ambient_=ambient; night_moon_=moon; for(int i=0;i<3;++i) sun_tint_[i]=tint[i],sky_tint_[i]=sky[i]; }
     // Material maps (material_maps.hpp) on our own light's pieces, their tilt at `strength` (0: none; 1 as the pack made
     // it), from the pack in `dir` (opened at the first use), set with rock_soft. A bump piece takes them in place of the
     // game's own bump map where its texture has them. `check`: the check view, green where a texture has maps, red where
@@ -130,7 +131,7 @@ public:
     // scaled; `floor`: the least light, as a share of the game's ambient; `alone`: the check view, the meters' light alone.
     struct Bounce {
         D3D12_CPU_DESCRIPTOR_HANDLE pictures[2]{};
-        DirectX::XMFLOAT4 grid[3]{};
+        DirectX::XMFLOAT4 grid[5]{};   // (look::bounce_grids)
         DirectX::XMFLOAT4 middle{};   // the point the grids are centred on; w: cells up or down to each grid's middle
         float strength=1,floor=0;
         float least[3]{};   // the least light anywhere, a colour (min_light of the zone's ambient; 0: none)
@@ -139,11 +140,18 @@ public:
         // kept there (the indoor dial), the check view.
         float closed_edge=0,closed_light=1;
         float closed_view=0;
+        // Closed-in places' steady light (look_steady): each colour's factor on the least light there; w the open sky's
+        // edge (0: off).
+        float steady[4]{};
         // Path tracing reads the relief's share of the meters' light from the lamp surface (scenery_renderer.cpp's
         // relief_marked).
         bool relief=false;
     };
     void bounce(const Bounce *b) { bounce_on_=b!=nullptr; if(b) bounce_=*b; }
+    // The world box (x and z) round the scenery the main view and the eyes drew since the last take (empty: min > max):
+    // bounce light lights as many grids as it reaches (look::bounce_grids_wanted).
+    struct Reach { float min_x=FLT_MAX,min_z=FLT_MAX,max_x=-FLT_MAX,max_z=-FLT_MAX; };
+    Reach take_drawn() { const Reach r=drawn_; drawn_={}; return r; }
     // What bounce() last set (VR: the frame's meters, kept for both eyes' draws).
     const Bounce *bounce_now() const { return bounce_on_ ? &bounce_ : nullptr; }
     // Our own sun light's shaders are ready (made with the rest at the first draw; false before it, or when they failed).
@@ -211,6 +219,8 @@ private:
     Image material_grids_;
     bool aniso_=false;                                      // 16x filtering in the colour passes (aniso)
     float night_ambient_=1,night_moon_=1;                   // darker nights (night)
+    float sun_tint_[3]{1,1,1};                              // the living sky's colour on the sun or moon (night)
+    float sky_tint_[3]{1,1,1};                              // ... and on the ambient, the sky's own light (night)
     float fog_end_=0.f; bool fog_seen_ok_=false;             // where the last piece's fog ends (fog_range)
     std::vector<Water> water_;
     // The zone's water map as a texture (SceneRegistry::water_map, by its generation), with our own light and water_on.
@@ -229,6 +239,7 @@ private:
     bool sun_all_=false;                                    // ... on everything: pieces lit by another light add ours
     bool bounce_on_=false;                                  // the next render reads the light meters (bounce)
     Bounce bounce_;
+    Reach drawn_;
     unsigned bounce_parameter_=0;                           // their table's place in the root signature
     D3D12_CPU_DESCRIPTOR_HANDLE sun_rtv_[4]{};
     bool sun_lamps_=false;                                  // ... and the lamp surface as a fifth target (sun_targets)

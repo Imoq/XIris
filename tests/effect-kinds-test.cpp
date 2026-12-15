@@ -2,6 +2,7 @@
 #include "effect_kinds.hpp"
 #include <cstdio>
 #include <initializer_list>
+#include <map>
 
 using namespace xi12::native;
 int main() {
@@ -17,8 +18,10 @@ int main() {
         { 15, EffectAbilities }, { 3, EffectSkills }, { 11, EffectMonsters }, { 13, EffectPets }, { 5, EffectItems } };
     for (const auto &a : actions) {
         CHECK(effect_group(a.action, spell, 3, false, false) == a.group);
-        CHECK(effect_group(a.action, spell, 3, true, true) == a.group);   // (an action's own group, glow or pet aside)
+        CHECK(effect_group(a.action, spell, 3, true, a.action != 11) == a.group);   // (an action's own group, glow or pet aside)
     }
+    // A jug pet's or automaton's move comes as a monster's: cast by a pet, it is a pet's.
+    CHECK(effect_group(11, spell, 3, false, true) == EffectPets);
     // Melee and ranged give none; neither does a kind the game has not used.
     for (const uint32_t action : { 1u, 2u, 7u, 12u, 16u }) CHECK(effect_group(action, spell, 3, false, true) == EffectNone);
     // A synthesis, every outcome: the crystal effect's top, with no action or the item's.
@@ -62,6 +65,26 @@ int main() {
                 CHECK(effect_who_lights(WhoPets, mine, players, others) == (mine || players));
                 CHECK(effect_who_lights(WhoUnknown, mine, players, others));
             }
+    // A doll's owner (the census's owner-less lights): a doll (table 0xd011) owned by the player's actor 0x500, whose
+    // entity 0x900 has the id 0x1234 the doll's holder keeps and points back to it.
+    std::map<uintptr_t, uintptr_t> mem{ { 0x100, 0xd011 }, { 0x100 + 0xd0, 0x500 }, { 0x100 + 0xe0, 0x1234 }, { 0x500, 0xb0d1 },
+        { 0x500 + 0x70, 0x900 }, { 0x900 + 0x78, 0x1234 }, { 0x900 + 0xa0, 0x500 } };
+    const auto read = [&](uintptr_t at) { const auto i = mem.find(at); return i == mem.end() ? uintptr_t(0) : i->second; };
+    CHECK(effect_doll_owner(0x100, 0xd011, read) == 0x500);
+    CHECK(effect_doll_owner(0x500, 0xd011, read) == 0x500);   // (not a doll: itself)
+    CHECK(effect_doll_owner(0x100, 0, read) == 0x100);         // (the doll class not found: as before)
+    CHECK(effect_doll_owner(0, 0xd011, read) == 0);
+    // A doll of a doll: the second's owner has no entity id (0x4000000), its pointer taken as it is.
+    mem[0x200] = 0xd011, mem[0x200 + 0xd0] = 0x100, mem[0x200 + 0xe0] = 0x4000000;
+    CHECK(effect_doll_owner(0x200, 0xd011, read) == 0x500);
+    // An owner gone: its entity no longer has the held id, or no longer points to it.
+    mem[0x900 + 0x78] = 0x9999;
+    CHECK(effect_doll_owner(0x100, 0xd011, read) == 0);
+    mem[0x900 + 0x78] = 0x1234, mem[0x900 + 0xa0] = 0x777;
+    CHECK(effect_doll_owner(0x100, 0xd011, read) == 0);
+    // A loop of dolls ends after 4.
+    mem[0x300] = 0xd011, mem[0x300 + 0xd0] = 0x300, mem[0x300 + 0xe0] = 0x4000000;
+    CHECK(effect_doll_owner(0x300, 0xd011, read) == 0x300);
     std::printf("effect kinds: %u checks passed\n", checks);
     return 0;
 }

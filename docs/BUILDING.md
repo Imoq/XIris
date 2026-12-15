@@ -24,7 +24,7 @@ may run at the same time; two builds of one folder share its `build` folder and 
 ## Packaging
 
 ```powershell
-scripts\Package.ps1 -Version 1.0.15 -ShaderCache <folder>\shader-cache.bin
+scripts\Package.ps1 -Version 1.0.17 -ShaderCache <folder>\shader-cache.bin
 ```
 
 This makes the download in `build\package` from the last build and a clean checkout. It needs the DLSS SDK and AMD's SDK.
@@ -34,10 +34,12 @@ This makes the download in `build\package` from the last build and a clean check
 reads it at every later start. Fill it with this build: copy the build into a game folder with no `shader-cache.bin`
 (none in `xiris\cache`, and none beside `d3d8.dll` from 1.0.14 or before, which would be brought over), and play a town, open
 fields, a harbour and a zone with open water (Bibiki Bay). Do it with the Lighting at Off, at Ray Tracing with each
-Quality Preset, and at Path Tracing, then close the game. The more of this the fill meets, the fewer shaders a player's
-first start compiles inside frames: a fill at Off and High alone left a start with Path Tracing in Bibiki Bay compiling
-6 of them (160 ms of held frames), the fuller one 2 (8 ms). Shaders it did not meet still compile once on a player's
-PC, as before.
+Quality Preset, and at Path Tracing. Then fight at each Lighting, with weapon skills, spells and an avatar, by day and in
+a cave at night, and close the game. The more of this the fill meets, the fewer shaders a player's first start compiles
+inside frames: a fill at Off and High alone left a start with Path Tracing in Bibiki Bay compiling 6 of them (160 ms of
+held frames), the fuller one 2 (8 ms); a fill without a fight left a first fight compiling 12, with frames of up to
+52 ms. Some shaders come by chance (a character fading in), so fill a second time from the first one's file. Shaders it
+did not meet still compile once on a player's PC, as before.
 
 ## Tests
 

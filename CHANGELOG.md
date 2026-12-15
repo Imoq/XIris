@@ -1,5 +1,116 @@
 # Changes
 
+## 1.0.17
+
+### Fixes
+
+- **Ray Tracing with reflections stays on** (#248). On some graphics cards, such as AMD's Radeon RX 7900 XTX, Ray
+  Tracing switched itself off about a second after it started, while Shadow Maps and Path Tracing worked. XIris now
+  prepares the reflections before the first picture that needs them, so a slow first preparation no longer stops it.
+- **The Windower add-on no longer loses a command** when it cannot write its command file at that moment (a virus
+  scanner holding it, for example). It tries again until the line goes through. Before, a lost character switch could
+  save the panel's settings and the FPS counter under the previous character.
+- **Video memory goes back down** when frame generation is turned off, and about a minute after Material Maps are
+  turned off. Material packs that carry only surface detail (`roughness = none`) take about half the video memory
+  they did.
+
+### New
+
+- **Draw Distance** (Display tab, off at first): the zone's land drawn out to 2,000 units. The game stops drawing
+  land well before the edge of the zone, whatever its own draw distance; this draws the rest.
+  - **Distant Fog** (on at first): the game's fog stays as it is near you, and far land shows faintly through it,
+    fading out by the Draw Distance. Off: the fog is stretched out to the Draw Distance, so far land shows clearly
+    and the haze near you thins too, as raising the game's own draw distance does.
+  - **Distant Lighting** (on at first): sun and moon shadows and Global Illumination reach as far as the land drawn.
+    Off: they fade out by about 350 units, which costs less.
+  - Global Illumination's longer reach is only worked out as far as the land drawn, so nobody pays for land they
+    don't see.
+- **Background FPS** has 5 FPS and 10 FPS, for multi-boxers (#234). The game's world keeps its normal speed at both.
+
+### For bug reports
+
+- **When the game freezes**, `xiris.log` now also says whether the game's thread is busy or waiting, and looks again
+  10 s later to tell a loop from a wait (#154, #237).
+
+### Coming
+
+- A coming release ends support for the settings add-ons of XIris 1.0.7 and before. If yours is that old, copy the
+  add-on from this download.
+
+## 1.0.16
+
+### Fixes
+
+- **No freeze when Tab moves between two targets on one spot** (#245). With two targets standing at exactly the same
+  place, such as Dynamis statue pops or by a Home Point crystal, Tab could switch between them forever and the game
+  stopped answering. The game's own maths now runs as it does without XIris. Thanks to petreman for the lead.
+- **Full-screen flashes lie over the finished picture** (#227). The Magian Moogle's reward flash, the short one at
+  login and the game's other flashes now look as they do in the game. Before, XIris's shadows and shading showed
+  through the white: a flat "white clay" look with names on top.
+- The helper no longer waits behind a Windows "Bad Image" box when a graphics file beside it is broken. It stops and
+  says so in its log.
+
+### Reflections under Ray Tracing
+
+With Ray Tracing, Global Illumination and Ray-Traced Lamps on.
+
+- **Reflection Strength, Surface Roughness and Reflections by Surface work under Ray Tracing**, as under Path
+  Tracing: scenery and characters reflect by what they are made of, metal in its own colour, and the sun and moon glint
+  on shiny surfaces.
+- **Water Reflections work under Ray Tracing.** Water mirrors the sky, the shore and buildings, as under Path Tracing.
+- Ray Tracing's light from the sky takes the sky's colours by height, as Path Tracing's does: walls, slopes and shade
+  can take the horizon's hue. A level floor looks as before.
+- Reflections cost some graphics card time. Reflection Strength and Water Reflections at 0 % switch them off.
+
+### Sharper polished surfaces
+
+With Reflections by Surface on, under Path Tracing and Ray Tracing.
+
+- **Metal, ice and ceramic stay sharp at any Surface Roughness.** Raising the slider softens stone, wood and the rest,
+  while polished things keep a crisp reflection.
+- **Polished floors reflect sharply, like ceramic:** the pale stone floors of the Shrine of Ru'Avitau, Ve'Lugannon
+  Palace and Hall of the Gods, Ru'Lude Gardens' palace tiles, the Chateau's and Northern San d'Oria's diamond tiles,
+  Castle Zvahl's black marble, and a few more. Streets, paving, walls, rugs and wood stay as they were.
+- **Still being worked on:** how strongly and how sharply each material reflects. These values will change again.
+
+### Effect Lighting
+
+- **Job emotes give light** (#221), on a new **Job Emotes** slider in Customize Effect Lighting (0 to 300 %). The floor
+  under the character is lit without washing out to white. Dark emotes, such as Black Mage's wings, stay dark.
+
+### Material Maps
+
+- The slider now ends at 125 % (it went to 300 %). 100 % is the setting meant for today's packs.
+- Below 100 %, the game's own bump maps fade into the pack's surface detail. Before, even a low setting replaced the
+  game's own relief at once.
+- A material pack can leave roughness to XIris (`roughness = none` in a `pack.ini` beside its `index.bin`), so wood,
+  metal and cloth keep their own finish with a pack that only carries surface detail.
+
+### Settings panel
+
+- **The panel's last line names the XIris in use.** With the new **Check for Updates** (Display tab, on at first), it
+  also says when a newer XIris is out, with a **Download** button that opens the release page. XIris asks GitHub once
+  per game, the first time the panel is opened after login. Switched off, XIris never goes online. XIris VR's download
+  does not ask.
+
+### For plugin makers
+
+- Plugins and add-ons can ask XIris to outline characters. XIris draws the rings over its own picture, steady under
+  DLSS and FSR, and several plugins can use it at once. On the screen only, not in the headset. How:
+  [docs/PLUGINS.md](docs/PLUGINS.md).
+
+### For bug reports
+
+- **When the game freezes**, `xiris.log` now says where the game is stuck after 10 s without a frame, and about how
+  long it took when frames come back (#237). `native.freeze_record_s` in `xiris.ini` sets the seconds, `0` turns it
+  off. No dump file is written: it would hold the game's memory, your login with it.
+- `native.game_fpu = 0` in `xiris.ini` leaves the game's maths as XIris 1.0.15 had it, in case a setup ever needs it.
+
+### Coming
+
+- The release after this one ends support for the settings add-ons of XIris 1.0.7 and before (1.0.15 said this one
+  would). If yours is that old, copy the add-on from this download.
+
 ## 1.0.15
 
 ### Reflections under path tracing

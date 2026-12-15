@@ -2,6 +2,7 @@
 // (tests/material-maps-test.cpp).
 #include "material_maps.hpp"
 #include <algorithm>
+#include <cctype>
 #include <cstring>
 #include <cwchar>
 #include <fstream>
@@ -85,6 +86,36 @@ bool MaterialIndex::find(uint64_t key, uint64_t &out) const {
         return false;
     out = map[size_t(at - content.begin())];
     return true;
+}
+
+bool material_pack_roughness(const std::vector<uint8_t> &ini) {
+    const auto trim = [](const std::string &s) {
+        const size_t a = s.find_first_not_of(" \t\r"), z = s.find_last_not_of(" \t\r");
+        return a == std::string::npos ? std::string() : s.substr(a, z - a + 1);
+    };
+    const auto lower = [](std::string s) {
+        for (char &c : s)
+            c = char(std::tolower(uint8_t(c)));
+        return s;
+    };
+    std::string text(ini.begin(), ini.end());
+    if (text.rfind("\xEF\xBB\xBF", 0) == 0)   // (a UTF-8 mark, as Notepad saves)
+        text.erase(0, 3);
+    bool roughness = true;
+    for (size_t at = 0; at < text.size();) {
+        size_t end = text.find('\n', at);
+        if (end == std::string::npos)
+            end = text.size();
+        const std::string line = trim(text.substr(at, end - at));
+        at = end + 1;
+        const size_t eq = line.find('=');
+        if (line.empty() || line[0] == ';' || line[0] == '#' || eq == std::string::npos)
+            continue;
+        const std::string value = trim(line.substr(eq + 1));   // (a comment after the value too, as in xiris.ini)
+        if (lower(trim(line.substr(0, eq))) == "roughness")
+            roughness = lower(trim(value.substr(0, value.find_first_of(";#")))) != "none";
+    }
+    return roughness;
 }
 
 bool MaterialFile::read(const std::vector<uint8_t> &b) {
@@ -171,6 +202,16 @@ void MaterialReader::run() {
         lock.lock();
         read_.push_back(std::move(r));
     }
+}
+
+int material_publish(uint64_t frame, bool active, uint64_t &published, uint64_t &last_active) {
+    if (!active)
+        return last_active + 1 < frame ? -1 : 0;
+    last_active = frame;
+    if (published == frame)
+        return 0;
+    published = frame;
+    return 1;
 }
 
 void MaterialReader::stop() {

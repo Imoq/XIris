@@ -15,8 +15,10 @@ _addon.commands = { 'xiris' }
 local GAME = (os.getenv('XIRIS_GAME') or ''):match('^%d+$')
 local CMD = (os.getenv('XIRIS_DIR') or windower.windower_path) .. (GAME and 'look-command-' .. GAME .. '.txt' or 'look-command.txt')
 local RESULT = CMD .. '.result'
-local queue, waiting, next_poll, next_who, character, told = {}, nil, 0, 0, nil, false
+local queue, waiting, refused, next_poll, next_who, character, told = {}, nil, nil, 0, 0, nil, false
 local function now() return os.clock() end
+-- 3 s and 20 looks since `w` began: one long frame (a zone's load) is no lasting fault
+local function lasting(w, t) w.looks = w.looks + 1; return t - w.since > 3 and w.looks > 20 end
 
 -- Said once in the chat when the panel cannot be reached: no XIris in this game, or one from before the panel was its own.
 local function say(text)
@@ -24,7 +26,10 @@ local function say(text)
     told = true
     windower.add_to_chat(207, 'XIris: ' .. text)
 end
--- One line at a time: the next is written once the renderer has answered the one before (it looks every 250 ms).
+-- One line at a time: the next is written once the renderer has answered the one before (it looks every 250 ms). A line
+-- leaves the queue only once written whole: one the file refused (a scanner holding it, a full disk) is tried again at
+-- the next look, ahead of everything after it, so a character switch is never lost and no setting passes it. A line
+-- written but never answered is not written again: the renderer may have taken it (//xiris fps twice is off again).
 local function send(line) queue[#queue + 1] = line end
 local function poll()
     local t = now()
@@ -33,9 +38,7 @@ local function poll()
     if waiting then
         local f = io.open(RESULT, 'r')
         if not f then
-            -- 3 s and 20 looks without an answer: one long frame (a zone's load) is no silence of the renderer's
-            waiting.looks = waiting.looks + 1
-            if t - waiting.since > 3 and waiting.looks > 20 then say('this game is not running XIris.'); waiting = nil end
+            if lasting(waiting, t) then say('this game is not running XIris.'); waiting = nil end
             return
         end
         local answer = f:read('*l')
@@ -43,14 +46,23 @@ local function poll()
         if answer == 'rejected' and waiting.line:match('^panel') then say('this XIris has no settings panel of its own: update XIris.') end
         waiting = nil
     end
-    local line = table.remove(queue, 1)
+    local line = queue[1]
     if not line then return end
     os.remove(RESULT)
-    local f = io.open(CMD, 'w')
-    if not f then return end
-    f:write(line)
-    f:close()
-    waiting = { line = line, since = t, looks = 0 }
+    local f, err = io.open(CMD, 'w')
+    if f then
+        local wrote, werr = f:write(line)
+        local closed, cerr = f:close()
+        if wrote and closed then
+            table.remove(queue, 1)
+            refused, waiting = nil, { line = line, since = t, looks = 0 }
+            return
+        end
+        os.remove(CMD)   -- never half a line for the renderer to take
+        err = werr or cerr
+    end
+    refused = refused or { since = t, looks = 0 }
+    if lasting(refused, t) then say('cannot write its command file (' .. tostring(err) .. '); trying again.') end
 end
 -- The character logged in, looked for twice a second.
 local function follow_character()

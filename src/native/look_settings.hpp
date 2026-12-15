@@ -1,6 +1,7 @@
 #pragma once
 // The look's choices, switched live from an Ashita add-on (or look-command.txt in xiris\commands in
 // scripted tests). The master switch `look off` gives today's path whatever the other choices are.
+#include <cmath>
 #include <cstdint>
 #include <functional>
 #include <string>
@@ -127,9 +128,9 @@ struct LookOptions {
     // zone. Characters and the game's lit layers take the meters' light in their fill's place, as before.
     uint32_t bounce_ours = 1;
     // Cave Brightness (0 to 2; 1: as the game gives it): how bright caves are. With GI, the share of the game's own light
-    // that closed-in surfaces take (above) in a zone the game marks as a cave, where every spot counts as closed in (none
-    // in outdoor zones). Without GI, in such a zone, the share of the game's fixed light kept on the ground, walls and
-    // characters.
+    // that closed-in surfaces take (above) in a zone the game marks as a cave, where every spot counts as closed in; in
+    // other zones, the steady least light of places no sky reaches (look_helper.inl's look_steady). Without GI, in a cave
+    // zone, the share of the game's fixed light kept on the ground, walls and characters.
     float cave_light = 1.f;
     // The least light in our own light ("Minimum brightness", the players' choice), with the game's
     // light made ours: no place, scenery or character, gets less of the light from all around, before AO, than this many times (0 to 3)
@@ -167,6 +168,27 @@ struct LookOptions {
     // all such water, the sea the game draws as a moving sheet included. Off: the water mirror on the game's water
     // planes only, as before.
     uint32_t water = 0;
+    // The living sky, a trial: the game's sky drawn livelier, steered by its own colours this hour and weather, in every
+    // zone with a sky (special skies too): the dome's colours lifted (`sky_colour`, 1 the trial's own amount), the low
+    // sun's glow along the horizon and on the clouds' sun side and twilight's pink band opposite it (`sky_glow`; none
+    // where the game draws no glow round the sun: clouds, rain), the moon's cool light on the night sky and a glow round
+    // the moon. With our own sun and moon light, their light coloured as through the air (`sky_sunlight`): gold to
+    // orange as the sun lowers, cool under the moon; and the sky's own light (shade, the open sky's light, bounce light's
+    // sky) and the moon's, never the sun's, that share of the way toward the colour of the game's sky this moment, its brightness kept (`sky_tint`, 0 to
+    // 1). The low sun's glow and twilight's band as warm as the game's own horizon is at that hour, and in a zone whose sky
+    // and light are the same all day (one light record: Abyssea) none of the hour's own: no glow, no twilight, no night
+    // colour, sunlight as the game's. In every lighting, and with XIris's graphics off too (the sky part): it is the
+    // game's own sky, drawn through the same draws.
+    uint32_t sky_living = 0;
+    float sky_colour = 1.f, sky_glow = 1.f, sky_sunlight = 1.f, sky_tint = 0.25f;
+    // Draw Distance (with our own scenery): how far, in units, the zone's land is drawn though the game's camera lists
+    // leave it out (SceneRegistry::far_distance); the game's fog keeps its own range and fades the rest by then. 0: off,
+    // the game's own. `draw_fog` 0 (Distant Fog off): the game's whole fog stretched out to it instead, as a raised game
+    // draw distance does (SceneRegistry::far_fog). `draw_light` 0 (Distant Lighting off): bounce light's three nearest
+    // grids only, about 350 units, whatever the land drawn reaches (look::bounce_grids_wanted), and the sun's shadows
+    // fading out by the same distance (Slot::sun_reach).
+    float draw_distance = 0.f;
+    uint32_t draw_fog = 1, draw_light = 1;
     // With lamps as our own lights: a lantern's glass (its own surface, SceneRegistry::lamp_glass) takes its lamp's light
     // evenly whichever way it faces, as lit by the flame inside it (the game lit it from outside, its light hung below).
     // The hood or housing beside it keeps ordinary light.
@@ -244,8 +266,9 @@ struct LookOptions {
     uint32_t traced_view = 0;
     // ... `traced_lamps`: how many lamps and torches a pixel picks at random each frame, by how much each would give (0:
     // a ray to every lamp in reach, as today's lamp pass; 1 or 2: the cost no longer grows with the lamps). `traced_preset`:
-    // Ray Reconstruction's model (0 NVIDIA's default, 1 D, 2 E, 3 F).
-    uint32_t traced_lamps = 1, traced_preset = 0;
+    // Ray Reconstruction's model (0 NVIDIA's default, 1 D, 2 E, 3 F). E at first: NVIDIA's default (F) drops about half of
+    // the night's small stars, whole patches of sky at a time, where E keeps them, with the same grain.
+    uint32_t traced_lamps = 1, traced_preset = 2;
     // ... surface shine: our scenery mirrors what is around it, by `traced_shine` (0: matte, as the game draws it; to 1:
     // a quarter looking straight at a surface, all of it at a grazing look), spread by `traced_rough` (0.05 a mirror to 1).
     // One dial for all scenery: the game's files say nothing of which surfaces shine.
@@ -267,7 +290,8 @@ struct LookOptions {
     // Material maps (material_maps.hpp, Vana Client-compatible material pack read from `native.material_pack`): with our own light,
     // our scenery's textures take the pack's relief in the sun and moon, and its bent normal goes to path tracing's lamps,
     // bounces, mirrors and grain remover; with surface shine, each texel's roughness makes its mirror sharper or blurrier,
-    // stronger or weaker. Their tilt: 0 none (the start), 1 as the pack made it, to 3.
+    // stronger or weaker. Their tilt: 0 none (the start), 1 as the pack made it, to 1.25 (3 before December 2026: more
+    // only overdid the look; a saved value above comes in at 1.25).
     float material_maps = 0.f;
     // ... and their check (not remembered by the add-on): green over our scenery where its texture has maps, red where the
     // pack has none for it; the textures are looked up with the dial at 0 too.
@@ -389,7 +413,8 @@ constexpr float look_dlss5_top = 8.f, look_dlss5_tone_top = 3.f, look_dlss5_deta
 // number, 0 off and anything else on), a number its range (typed and in the ini) and its digits in the values. The values,
 // operator==, look_read_ini, look_apply_command and the panels' commands walk it. A setting with code of its own says so:
 // `own`, its typed command is look_apply_command's own (a choice of words, a top of its own, a side effect), the panels
-// still send it as the line says; no command or ini key, its own code reads it there (or it has none); a key alone,
+// still send it as the line says; `capped`, a number above its top comes in at the top, never refused (a top lowered
+// after looks were saved with more); no command or ini key, its own code reads it there (or it has none); a key alone,
 // worked out for the values. Not here: the order the panels send them in and the rows they show (panel_rows.cpp), the
 // start values (look_start), the presets, and the words in the log (look_describe).
 struct LookSetting {
@@ -399,8 +424,9 @@ struct LookSetting {
     const char *off = nullptr, *on = nullptr;
     float lo = 0, hi = 0;
     int digits = 3;
-    bool whole_ini = false, own_command = false;
+    bool whole_ini = false, own_command = false, cap_above = false;
     constexpr LookSetting whole() const { LookSetting s = *this; s.whole_ini = true; return s; }
+    constexpr LookSetting capped() const { LookSetting s = *this; s.cap_above = true; return s; }
     constexpr LookSetting own() const { LookSetting s = *this; s.own_command = true; return s; }
 };
 constexpr LookSetting look_switch(const char *key, const char *command, const char *ini, uint32_t LookOptions::*u,
@@ -537,7 +563,7 @@ inline constexpr LookSetting kLookSettings[] = {
     look_number("pet_light", "lamps pets", "native.rt_pet_light", &LookOptions::pet_light, 0, 3),
     look_number("item_light", "lamps items", "native.rt_item_light", &LookOptions::item_light, 0, 3),
     look_number("craft_light", "lamps crafting", "native.rt_craft_light", &LookOptions::craft_light, 0, 3),
-    look_number("material_maps", "traced maps", "native.material_maps", &LookOptions::material_maps, 0, 3),
+    look_number("material_maps", "traced maps", "native.material_maps", &LookOptions::material_maps, 0, 1.25f).capped(),
     look_switch("material_check", "traced mapscheck", nullptr, &LookOptions::material_check),
     look_choice("fps_limit", &LookOptions::fps_limit),   // off, screen or 20 to 1000 (and native.max_fps)
     look_choice("fps_background", &LookOptions::fps_background),   // "fps background off|5 to 1000"
@@ -561,6 +587,14 @@ inline constexpr LookSetting kLookSettings[] = {
     look_switch("sun_maps", "sun maps", "native.rt_sun_maps", &LookOptions::sun_maps).own(),   // (a new try of the helper)
     look_switch("lamps_flames", "lamps flames", "native.rt_lamps_flames", &LookOptions::lamps_flames),
     look_switch("water", "water", "native.rt_water", &LookOptions::water),
+    look_switch("sky_living", "sky living", "native.sky_living", &LookOptions::sky_living),
+    look_number("sky_colour", "sky colour", "native.sky_colour", &LookOptions::sky_colour, 0, 2),
+    look_number("sky_glow", "sky glow", "native.sky_glow", &LookOptions::sky_glow, 0, 2),
+    look_number("sky_sunlight", "sky sunlight", "native.sky_sunlight", &LookOptions::sky_sunlight, 0, 2),
+    look_number("sky_tint", "sky tint", "native.sky_tint", &LookOptions::sky_tint, 0, 1),
+    look_number("draw_distance", "draw distance", "native.draw_distance", &LookOptions::draw_distance, 0, 2000, 0),
+    look_switch("draw_fog", "draw fog", "native.draw_fog", &LookOptions::draw_fog),
+    look_switch("draw_light", "draw light", "native.draw_light", &LookOptions::draw_light),
     look_switch("dlss5", "dlss5", "native.dlss5", &LookOptions::dlss5).own(),   // (a new try of the helper)
     // DLSS 5's own four dials: above its top a value comes in as the top, typed or in the ini (kDlss5Dials).
     look_number("dlss5_amount", "dlss5 amount", nullptr, &LookOptions::dlss5_amount, 0, look_dlss5_top).own(),
@@ -606,6 +640,48 @@ inline float look_night_share(float minute) {
     if (minute >= 17 * 60) return ease((minute - 17 * 60) / 180.f);
     if (minute < 4 * 60) return 1.f;
     return 1.f - ease((minute - 4 * 60) / 180.f);
+}
+// The living sky and the game's own sky (December 14, 2026). The game's sky as a level floor takes it: the dome's rings
+// sorted from the horizon up (`heights` the sine of each one's elevation, `colours` 0x00RRGGBB), each colour by its
+// height, weighed by the cosine (the helper's truth_sky mean: one colour of 1 everywhere gives 1).
+inline void look_sky_level(const float *heights, const uint32_t *colours, unsigned count, float out[3]) {
+    const auto elevation = [](float h) { return asinf(h < 0.f ? 0.f : h > 1.f ? 1.f : h) * (2.f / 3.14159265f); };   // 0 to 1
+    const auto channel = [](uint32_t c, int k) { return float((c >> (16 - 8 * k)) & 255) / 255.f; };
+    out[0] = out[1] = out[2] = 0.f;
+    if (!count) return;
+    constexpr int kBands = 64;
+    for (int b = 0; b < kBands; ++b) {
+        const float e = (b + 0.5f) / kBands, angle = e * (0.5f * 3.14159265f);
+        const float weight = 2.f * sinf(angle) * cosf(angle) * (0.5f * 3.14159265f / kBands);
+        unsigned i = 0;
+        while (i + 1 < count && elevation(heights[i + 1]) < e) ++i;
+        const float a = elevation(heights[i]), z = i + 1 < count ? elevation(heights[i + 1]) : a;
+        const float t = z > a ? (e - a) / (z - a) : 0.f, u = t < 0.f ? 0.f : t > 1.f ? 1.f : t;
+        for (int k = 0; k < 3; ++k) {
+            const float c = channel(colours[i], k), next = i + 1 < count ? channel(colours[i + 1], k) : c;
+            out[k] += weight * (c + (next - c) * u);
+        }
+    }
+}
+// Sky Tint: each colour's factor on an ambient colour `game` (0 to 1) that moves it `k` of the way toward the sky's
+// colour `sky` at the ambient's own brightness; all 1 where either is too dark to go by.
+inline void look_sky_tint_factors(const float sky[3], const float game[3], float k, float out[3]) {
+    const auto luminance = [](const float c[3]) { return 0.2126f * c[0] + 0.7152f * c[1] + 0.0722f * c[2]; };
+    const float of_sky = luminance(sky), of_game = luminance(game);
+    for (int i = 0; i < 3; ++i) {
+        float toward = of_sky < 0.002f || of_game < 0.004f ? 1.f : sky[i] / of_sky * of_game / (game[i] > 0.01f ? game[i] : 0.01f);
+        toward = toward < 0.f ? 0.f : toward > 4.f ? 4.f : toward;
+        out[i] = 1.f + k * (toward - 1.f);
+    }
+}
+// How much of the living sky's dawn and dusk (its low sun's glow, twilight's band) the game's own horizon ring has, its
+// colour 0x00RRGGBB: whole once its red is 15 % of its brightest over its blue (06:00 in East Ronfaure 34 %, 18:00 59 %),
+// none where it is not warmer than blue (Dynamis's teal or black at every hour, any noon).
+inline float look_sky_dawn(uint32_t horizon) {
+    const float r = float((horizon >> 16) & 255), g = float((horizon >> 8) & 255), b = float(horizon & 255);
+    const float top = r > g ? (r > b ? r : b) : (g > b ? g : b);
+    const float w = top > 0.f ? (r - b) / top / 0.15f : 0.f;
+    return w < 0.f ? 0.f : w > 1.f ? 1.f : w;
 }
 // The check views: Stage 2's, drawn by the motion pass in the picture's place (the helper is skipped meanwhile), and the
 // sun's: the helper's sun pass colours each pixel by what it did there, shown at the picture's size with no
@@ -864,6 +940,7 @@ std::string look_values(const LookOptions &o);       // the choices as key=value
 void look_settings_panel(int (*handler)(const char *words));
 }
 
+// Other authors' add-ons call this one by name (docs/PLUGINS.md): the name and "panel mouse-file" stay.
 extern "C" __declspec(dllexport) int __cdecl xi12_look_command(const char *line);
 // The choices and what took effect, as "key=value" lines (format 1), for the add-on's options window. Returns the full
 // length; `out` gets as much as fits.

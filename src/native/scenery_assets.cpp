@@ -102,6 +102,37 @@ const char *discover_scenery_inputs(ClientText text, const SceneryLayout &s, Sce
         return "scenery input helper ABI / storage relationships unresolved";
     out = r; return nullptr;
 }
+namespace {
+// The game's own light on a piece (rt::Placement::fill and fill_light): what the game gives it where it invents light (a
+// closed room, a cave), for the light meters to carry instead of the game drawing it: its area's
+// flat fill, and its directional lights as one light (their colours summed, the way toward them weighted by brightness).
+// Packed here, once per area each time its inputs are read, rather than for each of its pieces each frame.
+void pack_fill(SceneryInputs &e) {
+    const float a[3]{float((e.ambient >> 16) & 255) / 255, float((e.ambient >> 8) & 255) / 255, float(e.ambient & 255) / 255};
+    for (unsigned k = 0; k < 3; ++k) e.fill |= uint32_t((std::min)((std::max)(a[k] * 127.5f + 0.5f, 0.f), 255.f)) << (8 * k);
+    float c[3]{}, way[3]{};
+    for (unsigned i = 0; i < e.light_count && i < 2; ++i) {
+        const D3DLIGHT8 &l = e.directional[i];
+        const float len = std::sqrt(l.Direction.x * l.Direction.x + l.Direction.y * l.Direction.y + l.Direction.z * l.Direction.z);
+        if (!(len > 0)) continue;
+        const float bright = 0.299f * l.Diffuse.r + 0.587f * l.Diffuse.g + 0.114f * l.Diffuse.b;
+        if (!(bright > 0)) continue;
+        c[0] += l.Diffuse.r; c[1] += l.Diffuse.g; c[2] += l.Diffuse.b;
+        way[0] -= bright * l.Direction.x / len; way[1] -= bright * l.Direction.y / len; way[2] -= bright * l.Direction.z / len;
+    }
+    const float sum = std::fabs(way[0]) + std::fabs(way[1]) + std::fabs(way[2]);
+    if (!(sum > 0)) return;
+    float ox = way[0] / sum, oy = way[1] / sum;   // octahedral, as look_bounce_read.hlsli's bounce_oct
+    if (way[2] < 0) {
+        const float x = ox, y = oy;
+        ox = (1 - std::fabs(y)) * (x >= 0 ? 1.f : -1.f);
+        oy = (1 - std::fabs(x)) * (y >= 0 ? 1.f : -1.f);
+    }
+    const auto unit = [](float v, float most) { return uint32_t((std::min)((std::max)(v + 0.5f, 0.f), most)); };
+    e.fill_light = unit((ox * 0.5f + 0.5f) * 255, 255) | unit((oy * 0.5f + 0.5f) * 255, 255) << 8 |
+                   unit(c[0] * 0.5f * 31, 31) << 16 | unit(c[1] * 0.5f * 63, 63) << 21 | unit(c[2] * 0.5f * 31, 31) << 27;
+}
+}
 SceneryInputs read_scenery_inputs(uintptr_t renderer, uintptr_t area, const SceneryInputLayout &l) {
     SceneryInputs r{};
     if (!l.directional) return r;
@@ -133,6 +164,7 @@ SceneryInputs read_scenery_inputs(uintptr_t renderer, uintptr_t area, const Scen
     reinterpret_cast<FloatAmbient>(l.ambient_float)(area ? area : environment, &r.shader_ambient);
     reinterpret_cast<Tint>(l.tint)(device, &r.shader_directional);
     for (unsigned i = 0; i < r.light_count; ++i) reinterpret_cast<Tint>(l.tint)(device, &r.directional[i]);
+    pack_fill(r);
     r.ready = true;
     return r;
 }

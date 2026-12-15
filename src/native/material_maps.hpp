@@ -34,6 +34,12 @@ struct MaterialIndex {
     bool find(uint64_t content_key, uint64_t &map_key) const;
     bool find_surface(uint64_t identity, const char (&model)[17], uint64_t &kind) const;
 };
+// pack.ini beside index.bin (optional): `key = value` lines; lines starting with `;` or `#`, and unknown keys, ignored.
+// `roughness = none`: the pack's roughness channel is only filler (Texture Foundry writes a flat 0.42 there for XIris
+// 1.0.14 and older), so its textures keep our own finish, as at Material Maps 0 % (the finish grid, the label, the
+// Surface Roughness dial), and take the pack's normals alone. False for that line; true without one, or with any other
+// value: the pack's roughness wins, as before.
+bool material_pack_roughness(const std::vector<uint8_t> &ini);
 // Built-in scenery finish, resolved once when the texture is identified. Zero uses the renderer's surface guess.
 struct MaterialLabel { uint8_t kind = 0, roughness = 0; };
 MaterialLabel material_label(uint64_t identity, const char (&model)[17]);
@@ -81,6 +87,12 @@ class MaterialReader {
 };
 // The pack's folder: `native.material_pack` in xiris.ini, or `materials` beside the renderer (resolved once).
 const std::wstring &material_pack_dir();
+// What a colour pass of renderer frame `frame` (`active`: one drawing with maps) does with the maps the reader has read:
+// 1 puts them on the GPU, once a frame (in VR both eyes draw through one scenery renderer: both take the same maps, and
+// the frame one budget); 0 leaves them (an earlier pass this frame took them, or maps were on last frame: the flat
+// view can draw without them before the eyes draw with them); -1 lets them go (maps off since before the last frame:
+// asked again when they are back on). `published`, `last_active`: the frames of the last 1 and of the last active pass.
+int material_publish(uint64_t frame, bool active, uint64_t &published, uint64_t &last_active);
 
 struct Image;
 class Device;
@@ -101,24 +113,26 @@ class MaterialMaps {
     // without a pack is not looked at again.
     void open(Renderer &r, const std::wstring &dir);
     bool ready() const { return !index_.content.empty(); }
+    bool roughness() const { return roughness_; }   // false: its pack.ini says it has none (material_pack_roughness)
     // What the panel shows: the pack's state, and the textures drawn with maps so far.
     std::string state() const;
-    // At the start of a colour pass, where a submission is safe: the maps the reader has read are put on the GPU, as far
-    // as the frame's budget goes; maps no frame has needed for about a minute are let go.
-    void begin(Renderer &r);
-    // `image`'s maps: its two views (normal, roughness / metal). Found by the picture's bytes, else by `identity` (the
+    // At the start of every colour pass, where a submission is safe (`active`: the pass draws with maps): the maps the
+    // reader has read are put on the GPU once a frame, as far as the frame's budget goes (material_publish); maps no
+    // frame has needed for about a minute are let go, with the maps on or off.
+    void begin(Renderer &r, bool active);
+    // `image`'s maps: its two views (normal, roughness / metal; the null view for a pack with no roughness). Found by the picture's bytes, else by `identity` (the
     // texture's name as the game holds it; 0: unknown) in the names file. With `may_read` (before the pass's draws), a map
     // not on the GPU yet is asked of the reader at its first use, and is there a frame or two later. False: none (no pack,
     // a texture the pack does not know, its picture still being written, or not read yet).
     bool prepare(Renderer &r, Image &image, D3D12_CPU_DESCRIPTOR_HANDLE (&views)[2], bool may_read, uint64_t identity);
-    uint64_t spent() const { return spent_; }   // the bytes put on the GPU this frame
+    uint64_t spent() const { return spent_; }   // the bytes put on the GPU by this pass's begin
     // The frame's draws of our own light (for the log): all, the game's bump pieces, cut-outs, those without a texture.
     void census(unsigned draws, unsigned bump, unsigned cut, unsigned plain) { census_[0] = draws, census_[1] = bump, census_[2] = cut, census_[3] = plain; }
     void close(Renderer &r);
 
   private:
     struct Map {
-        ID3D12Resource *res[2]{};
+        ID3D12Resource *res[2]{};   // (no roughness / metal map for a pack with none)
         unsigned srv[2]{~0u, ~0u};
         uint64_t used = 0;
     };
@@ -126,11 +140,11 @@ class MaterialMaps {
     void drop(Renderer &r, Map &m);
     MaterialIndex index_, names_;
     std::wstring dir_;
-    bool tried_ = false;
+    bool tried_ = false, roughness_ = true;
     std::unordered_map<uint64_t, Map> maps_;
     MaterialReader reader_;
     std::unordered_set<uint64_t> asked_, bad_;   // maps asked of the reader and not back yet; maps that could not be had
-    uint64_t spent_ = 0, frame_ = 0, swept_ = 0;
+    uint64_t spent_ = 0, frame_ = 0, swept_ = 0, published_ = ~0ull, active_ = 0;
     unsigned known_ = 0, by_name_ = 0, unknown_ = 0, failed_ = 0, logged_ = 0, census_[4]{}, waiting_ = 0;
 };
 } // namespace xi12::native

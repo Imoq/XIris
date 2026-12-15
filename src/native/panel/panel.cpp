@@ -7,6 +7,7 @@
 #include "panel.hpp"
 #include "panel_i18n.hpp"
 #include "panel_rows.hpp"
+#include "update_check.hpp"
 #include "../look_settings.hpp"
 #include "../lamp_labels.hpp"
 #include "xi.hpp"
@@ -63,6 +64,7 @@ std::vector<Event> events;
 bool swallowed[3] = {};   // a button whose press the game never saw: its release is kept from it too
 // Under Windower the game gets its clicks ahead of the filter here: Windower's add-on keeps them from it instead, by
 // this file beside the game's command file ("1" while the panel has the mouse), once it asks for it ("mouse-file").
+// Other authors' add-ons use it too, under Ashita (XIHQ): its name, place and words stay (docs/PLUGINS.md).
 std::wstring mouse_file_name, mouse_file;
 int mouse_written = -1;
 void tell_mouse(bool taken) {
@@ -772,7 +774,7 @@ void page(const std::vector<Row> &list) {
     const ImGuiStyle &s = ImGui::GetStyle();
     const ImVec2 at = ImGui::GetCursorScreenPos();
     const float over = at.y - ImGui::GetWindowPos().y;
-    const float under = 2 * ImGui::GetFrameHeightWithSpacing() + 2 * s.ItemSpacing.y + s.WindowPadding.y;   // (the footer)
+    const float under = 3 * ImGui::GetFrameHeightWithSpacing() + 2 * s.ItemSpacing.y + s.WindowPadding.y;   // (the footer)
     const float most = (std::max)(160 * scale_now, ImGui::GetIO().DisplaySize.y * 0.85f - over - under);
     const float wide = (std::max)(ImGui::GetCurrentWindow()->DC.CursorMaxPos.x, ImGui::GetWindowPos().x + footer_right) - at.x;
     ImGui::SetNextWindowSizeConstraints(ImVec2((std::max)(0.f, wide), 0), ImVec2(FLT_MAX, (std::max)(0.f, most)));
@@ -846,6 +848,23 @@ void copy_row(ULONGLONG now) {
         if (ImGui::Button((std::string(tr("Cancel")) + "##xiris_copy").c_str())) ImGui::CloseCurrentPopup();
         ImGui::EndPopup();
     }
+}
+
+// The panel's last line: the XIris in use, and a newer one's number when GitHub has one (update_check.hpp), asked once a
+// character is in (their Check for Updates decides) and the panel is open.
+void version_row() {
+    const bool check = !character.empty() && value("update_check") != "0";
+    if (check) check_for_update();
+    ImGui::TextDisabled("XIris %s", this_version().c_str());
+    footer_end();
+    const std::string latest = check ? newer_release() : std::string();
+    if (latest.empty()) return;
+    ImGui::SameLine();
+    ImGui::Text(tr("XIris %s is out."), latest.c_str());
+    footer_end();
+    ImGui::SameLine();
+    if (ImGui::SmallButton(tr("Download"))) open_download();
+    footer_end();
 }
 
 ImVec2 panel_right;   // (beside the panel's right edge: where Effect Lighting's window first opens)
@@ -925,6 +944,7 @@ void panel_window(ULONGLONG now) {
                 ImGui::EndPopup();
             }
             copy_row(now);
+            version_row();
         }
         if (!ImGui::GetCurrentWindow()->Hidden)   // (not on its measuring frames)
             panel_right = ImVec2(ImGui::GetWindowPos().x + ImGui::GetWindowSize().x + 8 * scale_now, ImGui::GetWindowPos().y);

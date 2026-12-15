@@ -291,6 +291,107 @@ const char *SceneRegistry::init_actors(ClientText text) {
     }
     return reason;
 }
+namespace {
+// A solid piece of the camera lists' pool with its bounds known: one the stand-in rule looks at.
+bool listed_solid(const SceneObject &o, size_t places) {
+    return owned_scenery_geometry(o) && o.alpha_mode != 1 && o.view_pool == 0 && o.view_index < places && o.world_bounds_any;
+}
+// The share of the smaller box that the two boxes have in common (each padded by 0.025 a side, so a flat piece has a volume).
+float shared_share(const CasterBounds &a, const CasterBounds &b) {
+    constexpr float pad = 0.025f;
+    float common = 1, va = 1, vb = 1;
+    const float amin[3] = {a.min.x, a.min.y, a.min.z}, amax[3] = {a.max.x, a.max.y, a.max.z};
+    const float bmin[3] = {b.min.x, b.min.y, b.min.z}, bmax[3] = {b.max.x, b.max.y, b.max.z};
+    for (int k = 0; k < 3; ++k) {
+        const float c = (std::min)(amax[k], bmax[k]) - (std::max)(amin[k], bmin[k]) + 2 * pad;
+        if (c <= 0) return 0;
+        common *= c, va *= amax[k] - amin[k] + 2 * pad, vb *= bmax[k] - bmin[k] + 2 * pad;
+    }
+    return common / (std::min)(va, vb);
+}
+}
+// A zone keeps plainer stand-ins of some pieces (Eastern Adoulin's lowhouse03, lowalt01 for its winged statue, lowduct01),
+// which the game draws only from far parts of the zone, by its camera lists, and never together with the detailed pieces
+// they stand for. The rays met both: the stand-ins lie a hair over the detailed walls and statue, so those took no sun,
+// moon or ambient light and contact shading made them black. A piece the camera's list leaves out is a stand-in here when
+// it shares half the smaller box with a listed piece and no list holds the two together; it is left out of every ray.
+// Every other piece the list leaves out (interiors, the far sides of buildings) still casts: one hidden from here can
+// still shade what is seen.
+void SceneRegistry::find_stand_ins(uint32_t list, size_t pieces) const {
+    LARGE_INTEGER started;
+    QueryPerformanceCounter(&started);
+    const uint32_t list_before = stand_in_list_;
+    const size_t found_before = size_t(std::count(stand_in_.begin(), stand_in_.end(), uint8_t(1)));
+    const auto &lists = view_grid.lists;
+    const size_t places = lists.empty() ? 0 : lists[0].members.size();
+    // Which lists hold each placement: once a zone, and again should the lists be copied anew at another size.
+    if (lists_epoch_ != epoch || list_words_ != (lists.size() + 63) / 64 || lists_of_.size() != places * list_words_) {
+        lists_epoch_ = epoch;
+        list_words_ = (lists.size() + 63) / 64;
+        lists_of_.assign(places * list_words_, 0);
+        for (size_t k = 0; k < lists.size(); ++k)
+            for (size_t p = 0; p < places && p < lists[k].members.size(); ++p)
+                if (lists[k].members[p]) lists_of_[p * list_words_ + k / 64] |= 1ull << (k % 64);
+    }
+    stand_in_epoch_ = epoch, stand_in_list_ = list, stand_in_pieces_ = pieces;
+    stand_in_.assign(places, 0);
+    if (!list || list > lists.size() || lists[list - 1].members.size() != places) return;
+    const auto &here = lists[list - 1].members;
+    const auto together = [&](uint32_t a, uint32_t b) {
+        for (size_t w = 0; w < list_words_; ++w)
+            if (lists_of_[a * list_words_ + w] & lists_of_[b * list_words_ + w]) return true;
+        return false;
+    };
+    // The listed pieces by 16-unit squares across x and z, each in every square its box touches.
+    constexpr float cell = 16;
+    const auto key = [](int x, int z) { return (int64_t(x) << 32) ^ uint32_t(z); };
+    std::unordered_map<int64_t, std::vector<const SceneObject *>> shown;
+    std::vector<const SceneObject *> hidden;
+    for (const auto &[identity, o] : objects) {
+        if (!listed_solid(o, places)) continue;
+        if (!here[o.view_index]) { hidden.push_back(&o); continue; }
+        const auto &b = o.world_bounds;
+        for (int x = int(std::floor(b.min.x / cell)); x <= int(std::floor(b.max.x / cell)); ++x)
+            for (int z = int(std::floor(b.min.z / cell)); z <= int(std::floor(b.max.z / cell)); ++z) shown[key(x, z)].push_back(&o);
+    }
+    size_t found = 0;
+    for (const SceneObject *h : hidden) {
+        const auto &b = h->world_bounds;
+        bool stand_in = false;
+        for (int x = int(std::floor(b.min.x / cell)); x <= int(std::floor(b.max.x / cell)) && !stand_in; ++x)
+            for (int z = int(std::floor(b.min.z / cell)); z <= int(std::floor(b.max.z / cell)) && !stand_in; ++z) {
+                const auto at = shown.find(key(x, z));
+                if (at == shown.end()) continue;
+                for (const SceneObject *s : at->second)
+                    if (shared_share(b, s->world_bounds) >= 0.5f && !together(h->view_index, s->view_index)) { stand_in = true; break; }
+            }
+        if (stand_in) stand_in_[h->view_index] = 1, ++found;
+    }
+    if (list != list_before || found != found_before) {   // (not each time more of the zone has loaded with the same answer)
+        LARGE_INTEGER now, frequency;
+        QueryPerformanceCounter(&now), QueryPerformanceFrequency(&frequency);
+        log("native: ray scene: %zu stand-ins left out (of %zu pieces the game does not list here, list %u; %.2f ms)", found,
+            hidden.size(), list, 1000.0 * double(now.QuadPart - started.QuadPart) / double(frequency.QuadPart));
+    }
+}
+const std::vector<uint8_t> &SceneRegistry::stand_ins(uint32_t list) const {
+    static const std::vector<uint8_t> none;
+    if(!list || view_grid.lists.empty()) return none;
+    if(stand_in_frame_!=frame || stand_in_epoch_!=epoch || stand_in_list_!=list) {
+        stand_in_frame_=frame;
+        size_t pieces=0;
+        for(const auto &[identity,o]:objects) pieces+=listed_solid(o,view_grid.lists[0].members.size());
+        if(stand_in_epoch_!=epoch || stand_in_list_!=list || stand_in_pieces_!=pieces) find_stand_ins(list,pieces);
+    }
+    return stand_in_;
+}
+bool SceneRegistry::far_admits(const SceneObject &o,uint32_t list,const XMFLOAT3 &eye) const {
+    if(far_distance<=kFarNear || o.view_pool!=0 || o.admission==SceneryAdmission::Fixed) return false;
+    const float x=eye.x-o.view_origin.x,y=eye.y-o.view_origin.y,z=eye.z-o.view_origin.z,d=x*x+y*y+z*z;
+    if(d<=kFarNear*kFarNear || d>far_distance*far_distance) return false;
+    const auto &stand_in=stand_ins(list);
+    return o.view_index>=stand_in.size() || !stand_in[o.view_index];
+}
 uint32_t SceneRegistry::camera_list(const XMFLOAT3 &eye) const {
     const auto &lists=view_grid.lists;
     if(const uint32_t list=scene_view_query(view_grid,eye).list) { view_list_found=lists[list-1].source; return list; }
@@ -374,8 +475,9 @@ bool SceneRegistry::view_admits(const SceneObject &o,uint32_t list,const XMFLOAT
     const bool listed=o.view_pool==0 && view_has_lists && list;
     if(scene_view_admits(view_grid,listed?list:0,o.view_index,o.view_own_distance,o.view_distance_squared,view_distance_scale,
         view_general_distance,eye,o.view_origin)) return true;
-    return listed && lamp_pieces && lamp_piece_live(o) && scene_view_admits(view_grid,0,o.view_index,o.view_own_distance,
-        o.view_distance_squared,view_distance_scale,view_general_distance,eye,o.view_origin);
+    if(listed && lamp_pieces && lamp_piece_live(o) && scene_view_admits(view_grid,0,o.view_index,o.view_own_distance,
+        o.view_distance_squared,view_distance_scale,view_general_distance,eye,o.view_origin)) return true;
+    return far_admits(o,listed?list:0,eye);
 }
 uint64_t lamp_glass_surfaces(const std::vector<std::vector<XMFLOAT3>> &surfaces,const std::vector<XMFLOAT3> &lamps) {
     constexpr float kLocal=1.5f,kNearest=0.5f;
@@ -1283,7 +1385,7 @@ void SceneRegistry::build_grid() {
 float SceneRegistry::view_radius() const {
     if (!view_requested || !view_ready || !grid_view_ready) return FLT_MAX;
     const float squared = (std::max)(view_general_distance, max_own_distance * view_distance_scale);
-    return std::isfinite(squared) && squared >= 0 ? std::sqrt(squared) : FLT_MAX;
+    return std::isfinite(squared) && squared >= 0 ? (std::max)(std::sqrt(squared), far_distance) : FLT_MAX;
 }
 float SceneRegistry::wind_phase(const SceneObject &o) const {
     // The wind updater advances every swaying piece's phase each frame before any view draws: read it where drawn.
@@ -1805,8 +1907,8 @@ void SceneRegistry::actor_interaction_proxy(uintptr_t actor) {
         o->interaction_proxy = true;
 }
 #endif
-void SceneRegistry::actor_scene_begin(float delta) {
-    ++actor_scene_ticks; actor_scene_delta = delta;
+void SceneRegistry::actor_scene_begin(float delta, float pair_step) {
+    ++actor_scene_ticks; actor_scene_delta = delta; actor_scene_pair = pair_step;
 }
 void SceneRegistry::actor_scene_end() {
     if (!roster_ready || !in_world || !schedule_actor_pose) return;
@@ -1816,7 +1918,7 @@ void SceneRegistry::actor_scene_end() {
         if (!actor_background_consumer(o) || o.actor || o.hidden || !o.owned_animation ||
             o.last_native_scene_tick == actor_scene_ticks) continue;
         try {
-            if (!o.owned_animation->advance(actor_scene_delta)) continue;
+            if (!o.owned_animation->advance(actor_scene_delta, actor_scene_pair)) continue;
             auto pose = o.owned_animation->evaluate(o.key);
             if (!pose) continue;
             o.owned_pose = std::move(pose); o.owned_pose_frame = frame;
@@ -2157,7 +2259,7 @@ void SceneRegistry::actor_tick(uintptr_t actor, uint32_t model, uint32_t manager
         // The game holds this body (a replacement actor, or the same one waiting for a file it requested) but cannot
         // pose it yet. Keep the retained visual moving until the game's first pose replaces it.
         try {
-            if (o.owned_animation->advance(actor_scene_delta))
+            if (o.owned_animation->advance(actor_scene_delta, actor_scene_pair))
                 if (auto pose = o.owned_animation->evaluate(o.key)) {
                     o.owned_pose = std::move(pose); o.owned_pose_frame = frame; o.owned_pose_tick = o.actor_ticks;
                     ++o.actorless_ticks; deform_actor_snapshot(o);

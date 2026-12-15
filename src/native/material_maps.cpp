@@ -143,6 +143,9 @@ void MaterialMaps::open(Renderer &r, const std::wstring &dir) {
         return;
     }
     log("native: material maps: %zu textures indexed in %s", index_.content.size(), narrow(dir.substr(dir.find_last_of(L"\\/") + 1)).c_str());
+    roughness_ = !material_read_file(dir + L"\\pack.ini", file) || material_pack_roughness(file);
+    if (!roughness_)
+        log("native: material maps: pack.ini says roughness = none: the pack's normals alone, our own roughness kept");
     if (material_read_file(dir + L"\\xiris-names.bin", file) && names_.read(file, "XMNM"))
         log("native: material maps: %zu texture names (for HD packs' textures)", names_.content.size());
     else
@@ -154,20 +157,24 @@ std::string MaterialMaps::state() const {
         return "off";
     if (!ready())
         return "no pack found in " + narrow(dir_);
-    char s[200];
-    snprintf(s, sizeof s, "on, %u of our textures with maps (%u by their names), %u without%s%s", known_, by_name_, unknown_,
-             names_.content.empty() ? " (no names file for HD packs)" : "", failed_ ? " (some maps could not be read)" : "");
+    char s[256];
+    snprintf(s, sizeof s, "on, %u of our textures with maps (%u by their names), %u without%s%s%s", known_, by_name_, unknown_,
+             names_.content.empty() ? " (no names file for HD packs)" : "", failed_ ? " (some maps could not be read)" : "",
+             roughness_ ? "" : "; roughness from XIris (the pack has none)");
     return s;
 }
 
-void MaterialMaps::begin(Renderer &r) {
+void MaterialMaps::begin(Renderer &r, bool active) {
     spent_ = 0;
     frame_ = r.frame;
+    const int publish = material_publish(frame_, active, published_, active_);
     MaterialReader::Read got;
-    while (spent_ < kBudget && reader_.take(got)) {
+    while (publish && (publish < 0 || spent_ < kBudget) && reader_.take(got)) {
         asked_.erase(got.key);
         MaterialFile mat;
         Map m;
+        if (publish < 0)
+            continue;   // (maps off: the file is let go)
         if (!got.ok || !mat.read(got.file)) {
             bad_.insert(got.key);   // (the pack's file is missing or broken: textures that need it draw without)
             if (!failed_++)
@@ -236,7 +243,7 @@ bool MaterialMaps::prepare(Renderer &r, Image &image, D3D12_CPU_DESCRIPTOR_HANDL
     }
     found->second.used = frame_;
     views[0] = r.srv_cpu.at(found->second.srv[0]);
-    views[1] = r.srv_cpu.at(found->second.srv[1]);
+    views[1] = found->second.res[1] ? r.srv_cpu.at(found->second.srv[1]) : r.null_srv_2d;
     return true;
 }
 
@@ -255,7 +262,7 @@ bool MaterialMaps::upload(Renderer &r, const MaterialFile &mat, Map &out) {
     UINT rows[16];
     UINT64 row_bytes[16], total = 0;
     r.dev->GetCopyableFootprints(&desc, 0, mat.levels, 0, foot, rows, row_bytes, &total);
-    for (unsigned i = 0; i < 2; ++i) {
+    for (unsigned i = 0; i < (roughness_ ? 2u : 1u); ++i) {   // (a pack with no roughness: its filler chain stays on disk)
         if (FAILED(r.dev->CreateCommittedResource(&heap, D3D12_HEAP_FLAG_NONE, &desc, D3D12_RESOURCE_STATE_COPY_DEST, nullptr,
                                                   IID_PPV_ARGS(&out.res[i])))) {
             drop(r, out);
@@ -319,7 +326,7 @@ void MaterialMaps::close(Renderer &r) {
     maps_.clear();
     index_ = {};
     names_ = {};
-    tried_ = false;
+    tried_ = false, roughness_ = true;
     known_ = by_name_ = unknown_ = failed_ = logged_ = 0;
 }
 } // namespace xi12::native

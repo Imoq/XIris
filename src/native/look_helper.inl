@@ -27,7 +27,14 @@ FramePresenter presenter_;
 Microsoft::WRL::ComPtr<IDirect3DTexture8> framegen_real_[FramePresenter::kSlots], framegen_made_[FramePresenter::kSlots][look::max_between];
 // With an HDR world: each set's made frames' own (window pass) and its real frame's (a copy), the made ones then the real one.
 LookPasses::Picture framegen_world_[FramePresenter::kSlots][FramePresenter::kMade+1];
-void framegen_worlds_drop() { for (auto &set:framegen_world_) for (auto &p:set) look_passes_.drop(p); }
+// They go only once the presenter has shown every set that may hold them (its queue reads them after ours is done).
+void framegen_worlds_drop() {
+    bool held=false;
+    for (auto &set:framegen_world_) for (auto &p:set) held=held || p.res;
+    if (!held) return;   // (dropped already: no wait each frame)
+    presenter_.drain();
+    for (auto &set:framegen_world_) for (auto &p:set) look_passes_.drop(p);
+}
 bool framegen_failed_=false;        // the presenter could not start: not tried again until the setting changes
 unsigned framegen_made_frame_=0;    // the made frames the last frame showed (the limit holds the game at 1 / (this + 1) then)
 int window_place_=0;                // the game's window at the last Present: 0 in front, 1 behind another, 2 minimised (changes logged: issue 56)
@@ -273,6 +280,44 @@ float sun_fade_=1.f,sun_ray_[3]{},sun_ray_view_[3]{};
 // Darker nights (look_settings.hpp's night): this frame's factors on the outdoor ambient light and on the sun's or moon's
 // (1: as the game has them), and the arc's last clock (3600 ticks a game minute; -1 before the first).
 float night_ambient_=1.f,night_moon_=1.f; int night_clock_=-1;
+float sun_tint_[3]{1.f,1.f,1.f};   // the living sky's colour on our sun's or moon's light (look_sun_frame), with night_moon_
+float sky_tint_[3]{1.f,1.f,1.f};   // ... and on the sky's own light, the ambient (look_sky_tint), with night_ambient_: 1
+float sky_seen_[3]{};   // the game's sky as a level floor takes it (sky_level_colour): this zone's last, through a frame without the dome
+bool sky_seen_ok_=false;
+bool moon_lit_=false;   // our light this frame the moon's
+uint64_t sky_tint_epoch_=UINT64_MAX;
+// The game's sky this frame as a level floor takes it (look_sky_level); false without a dome this frame.
+bool sky_level_colour(float out[3]) const {
+    if (sky_rings_frame_!=r_.frame || sky_ring_count_<2) return false;
+    SkyRing rings[16];
+    std::copy(sky_rings_,sky_rings_+sky_ring_count_,rings);
+    std::sort(rings,rings+sky_ring_count_,[](const SkyRing &a,const SkyRing &b) { return a.height<b.height; });
+    float heights[16]; uint32_t colours[16];
+    for (unsigned i=0;i<sky_ring_count_;++i) heights[i]=rings[i].height,colours[i]=rings[i].colour;
+    look_sky_level(heights,colours,sky_ring_count_,out);
+    return true;
+}
+// The living sky (Sky Tint): the light Sky Tint's share of the way toward the colour of the game's sky (sky_level_colour),
+// its brightness kept (look_sky_tint_factors): the sky's own light (the ambient: shade, the open sky's light, bounce
+// light's sky), with the zone's ambient as the yardstick, and our moon's light on top of Sunlight Color, the light as it
+// stands the yardstick; never the sun's (a blue noon on sunlit ground changed the game's mood too much). With our own
+// light, outdoors (none of a cave's).
+// The sky's own light alone barely shows: our sun or moon outshines it (Abyssea's white moon twenty times over).
+void look_sky_tint(const ZoneLight &light,uint64_t epoch,bool own,bool moon) {
+    sky_tint_[0]=sky_tint_[1]=sky_tint_[2]=1.f;
+    if (sky_tint_epoch_!=epoch) sky_tint_epoch_=epoch,sky_seen_ok_=false;
+    if (sky_level_colour(sky_seen_)) sky_seen_ok_=true;
+    const float k=look_used_.sky_living && own ? look_used_.sky_tint*(1.f-cave_share_) : 0.f;
+    if (k<=0.f || !sky_seen_ok_) return;
+    const float game[3]{float((light.ambient>>16)&255)/255.f,float((light.ambient>>8)&255)/255.f,float(light.ambient&255)/255.f};
+    look_sky_tint_factors(sky_seen_,game,k,sky_tint_);
+    if (moon) {
+        float now[3],f[3];
+        for (int i=0;i<3;++i) now[i]=sun_light_diffuse_[i]*sun_tint_[i];
+        look_sky_tint_factors(sky_seen_,now,k,f);
+        for (int i=0;i<3;++i) sun_tint_[i]*=f[i];
+    }
+}
 bool sun_ray_shaped_=false;
 uint32_t sun_shape_serial_=0;    // counts every change of the three, for the constants built from them
 // The game's light along its path last frame (degrees: 0 and 180 at the horizons, 90 overhead; below 0: none), the frame
@@ -280,6 +325,12 @@ uint32_t sun_shape_serial_=0;    // counts every change of the three, for the co
 float sun_along_=-1.f;
 uint64_t sun_along_frame_=0,sun_along_epoch_=0;
 bool sun_swinging_=false;
+uint64_t sun_swing_tick_=0;   // when the game's light last ended a hand-over (GetTickCount64): characters' copies of it lag for seconds after
+float sun_swing_turned_=0.f;  // ... how far the swing under way has turned it (degrees): a hand-over turns it about 180, a frame's hitch a little
+// The game's light hands over and characters' own copies of it trail it by a few seconds (December 14, 2026: 355 frames,
+// about 3 s, after each hand-over of a sped-up day, in Port Jeuno): until 6 s after the swing an unmatched directional
+// light on a character is taken for such a copy, and ours stands in for it.
+bool sun_swing_recent() const { return sun_swinging_ || (sun_swing_tick_ && GetTickCount64()-sun_swing_tick_<6000); }
 // A weather blend between the sun and a cave's light (the game steps its light's direction through it, about half a
 // degree at a time): the sun's last way and fade before it, kept for the zone, are traced through a blend and fade with it;
 // toward the sun it goes out and comes back only when the blend ends. sun_up_: how much of the sun is shown, moving at
@@ -543,6 +594,22 @@ uint64_t sun_sky_epoch_=UINT64_MAX;
 // all in 2 s (the game's own blends move under a tenth of that). Through a blend toward the sun it never falls: there is no
 // sun until that blend ends (sun_up_), so the cave's light stays until then and hands over to the sun in those 2 s.
 float cave_share_=0.f;
+ZoneLightDay light_day_{};   // the zone's light through the day (zone_light_day), read each second
+bool light_day_ok_=false; uint32_t light_day_said_=UINT32_MAX;
+// Closed-in places hold a steady light: where the meters see no open sky, the least light (Minimum Brightness) is the
+// zone's at its average over the day, not the hour's, and the darker nights' share is taken back out: no sky reaches
+// such a place to tell the hour (a cave far under Qufim Island followed the clock, 7.7 at midnight to 21.8 at noon,
+// December 14, 2026). Outdoors, times Cave Brightness. Each colour's factor on the least light there, the scenery's
+// and the characters' (their own ambient record); the open sky's edge is look_fill_edge.
+float steady_[3]{1.f,1.f,1.f},steady_actor_[3]{1.f,1.f,1.f};
+void look_steady() {
+    const float bright=1.f+(look_used_.cave_light-1.f)*(1.f-cave_share_);   // (a cave zone's own Cave Brightness: bounce_fill)
+    const auto ratio=[&](float average,float now) {
+        const float r=light_day_ok_ && now>0.004f ? average/now : 1.f;
+        return std::clamp(r/(std::max)(night_ambient_,0.05f),0.2f,5.f)*bright;
+    };
+    for (int k=0;k<3;++k) { steady_[k]=ratio(light_day_.scenery[k],light_day_.scenery_now[k]); steady_actor_[k]=ratio(light_day_.actor[k],light_day_.actor_now[k]); }
+}
 uint64_t cave_share_epoch_=UINT64_MAX,cave_share_tick_=0;
 ZoneLightKind cave_kind_{};   // ... and the game's word it came from (the panel's line)
 int cave_said_=-1;
@@ -566,6 +633,8 @@ bool sun_lamps_only_=false;      // ... and takes no other share (sun_body_draw:
 uint64_t ff_lamps_bound_=0;      // the frame (plus 1) whose lamps the bound fixed-function constants left out; 0: none
 uint64_t lamp_ff_out_=0,lamp_ff_kept_=0;   // a character's game lamps left out, and kept (not in the list), since the last 600-frame line
 bool own_lamp(const D3DVECTOR &at) const { return frame_lamp_count_ && frame_lamp_lookup_.contains(at.x,at.y,at.z); }
+uint32_t bounce_grids_lit_=look::bounce_grids_least;     // the grids the helper lights (as far as the drawn land reaches)
+uint64_t bounce_grid_on_[look::bounce_grids]{};          // ... the frame each was last turned on (read once the helper has made it whole)
 int32_t bounce_first_[look::bounce_grids][3]{};   // the grids' first cells at the last hand-off that did,
 float bounce_middle_[4]{};                        // ... and the point they were centred on (Slot::bounce_middle)
 // The point the light's grids and lamps are chosen around this frame (look_sun_frame): the character, as the game's own
@@ -581,7 +650,7 @@ uint32_t bounce_since_=0;   // the first hand-off (Slot::n, low 32 bits) of the 
 const char *bounce_why_="off";                    // what bounce light is doing (one log line at each change)
 // For the game's own lit draws that read the meters (pipeline.cpp's FFBounce, b4): the main view's space to the world's,
 // on / strength / least light, the grids; the frame they are for, and where this list's copy of them is.
-struct BounceFF { float view_to_world[16]; float bounce[4]; float grid[look::bounce_grids][4]; float middle[4]; float closed[4]; float least[4]; };
+struct BounceFF { float view_to_world[16]; float bounce[4]; float grid[look::bounce_grids][4]; float middle[4]; float closed[4]; float least[4]; float steady[4]; };
 BounceFF bounce_ff_{};
 uint64_t bounce_ff_frame_=UINT64_MAX;
 D3D12_GPU_VIRTUAL_ADDRESS bounce_ff_addr_=0;
@@ -652,7 +721,7 @@ void look_bounce_frame(const SceneRegistry &scene,const ZoneLight &light,bool ow
     bounce_sun_[0]=light.light.Diffuse.r*sun_fade_; bounce_sun_[1]=light.light.Diffuse.g*sun_fade_; bounce_sun_[2]=light.light.Diffuse.b*sun_fade_;
     bounce_sky_[0]=float((light.ambient>>16)&255)/255; bounce_sky_[1]=float((light.ambient>>8)&255)/255; bounce_sky_[2]=float(light.ambient&255)/255;
     // Minimum brightness: that share of the zone's own ambient colour, in caves too (before the balance and the dial).
-    for (unsigned i=0;i<3;++i) bounce_sun_[i]*=night_moon_, bounce_sky_[i]*=night_ambient_;   // darker nights (the floor too)
+    for (unsigned i=0;i<3;++i) bounce_sun_[i]*=night_moon_*sun_tint_[i], bounce_sky_[i]*=night_ambient_*sky_tint_[i];   // darker nights, the sky's tint (the floor too)
     for (unsigned i=0;i<3;++i) bounce_least_[i]=bounce_sky_[i]*look_used_.min_light;
     if (look_used_.sun_darkness) look_move_light(bounce_sky_,bounce_sun_,look_used_.sun_darkness);
     for (float &c:bounce_sky_) c*=look_used_.bounce_sky;
@@ -671,11 +740,19 @@ void look_bounce_frame(const SceneRegistry &scene,const ZoneLight &light,bool ow
         SceneryRenderer::Bounce b{};
         for (unsigned i=0;i<2;++i) b.pictures[i]=r_.srv_cpu.at(bounce_srvs_[i]);
         float grid=spacing;
-        for (unsigned g=0;g<look::bounce_grids;++g,grid*=float(look::bounce_step))
-            b.grid[g]={float(bounce_first_[g][0]),float(bounce_first_[g][1]),float(bounce_first_[g][2]),grid};
+        static_assert(std::size(SceneryRenderer::Bounce{}.grid)==look::bounce_grids);
+        // (a grid turned on is read once the helper has measured all its meters anew: a round of its turns, 8 jobs; 60
+        // frames leave room for a helper slower than the frames)
+        for (unsigned g=0;g<look::bounce_grids;++g,grid*=float(look::bounce_step)) {
+            const bool read=g<bounce_grids_lit_ && (g<look::bounce_grids_least || r_.frame-bounce_grid_on_[g]>=60);
+            b.grid[g]={float(bounce_first_[g][0]),float(bounce_first_[g][1]),float(bounce_first_[g][2]),read ? grid : 0.f};
+        }
         b.middle={bounce_middle_[0],bounce_middle_[1],bounce_middle_[2],bounce_middle_[3]};
         b.strength=look_used_.bounce_strength; b.floor=look_used_.bounce_floor; b.alone=look_used_.view==ViewBounce;
         memcpy(b.least,bounce_least_,sizeof b.least);
+        look_steady();
+        const float steady_edge=look_used_.bounce_ours ? look_fill_edge() : 0.f;
+        b.steady[0]=steady_[0]; b.steady[1]=steady_[1]; b.steady[2]=steady_[2]; b.steady[3]=steady_edge;
         // Closed-in places (lamps_enclosed), where the zone's light is traced (in a cave whose light is kept, nothing is):
         // where the meters see no more open sky than native.rt_lamps_enclosed_sky (a share, 0.005 to 0.5; 0.01: at 0.05 a
         // part-covered passage took it in patches, Bastok Markets by the Metalworks) fades to none.
@@ -704,6 +781,7 @@ void look_bounce_frame(const SceneRegistry &scene,const ZoneLight &light,bool ow
         memcpy(bounce_ff_.middle,bounce_middle_,sizeof bounce_ff_.middle);
         bounce_ff_.closed[0]=b.closed_edge; bounce_ff_.closed[1]=1; bounce_ff_.closed[2]=0; bounce_ff_.closed[3]=0;
         bounce_ff_.least[0]=b.least[0]; bounce_ff_.least[1]=b.least[1]; bounce_ff_.least[2]=b.least[2]; bounce_ff_.least[3]=0;
+        bounce_ff_.steady[0]=steady_actor_[0]; bounce_ff_.steady[1]=steady_actor_[1]; bounce_ff_.steady[2]=steady_actor_[2]; bounce_ff_.steady[3]=steady_edge;
         bounce_ff_addr_=0;
         if (!b.alone) bounce_ff_frame_=r_.frame;
     }
@@ -715,7 +793,19 @@ void look_bounce_frame(const SceneRegistry &scene,const ZoneLight &light,bool ow
 // the camera floats above what it shows; +y is down), and the grid follows a whole cell at a time once the point has
 // moved a quarter of a cell past the middle, so it does not step back and forth.
 void look_bounce_slot(look::Slot &slot) {
-    slot.bounce=1; slot.bounce_spacing=bounce_spacing_now_;
+    // As many grids as the land drawn reaches from the centre (square, as the grids are): the game's own distance, or
+    // Draw Distance's; nothing lit past it.
+    const SceneryRenderer::Reach d=scenery_->color.take_drawn();
+    const float reach=d.min_x>d.max_x ? 0.f : (std::max)((std::max)(fabsf(d.min_x-light_centre_.x),fabsf(d.max_x-light_centre_.x)),
+                                                          (std::max)(fabsf(d.min_z-light_centre_.z),fabsf(d.max_z-light_centre_.z)));
+    const uint32_t grids=look_used_.draw_light ? look::bounce_grids_wanted(reach,bounce_spacing_now_,bounce_grids_lit_) : look::bounce_grids_least;   // (Distant Lighting off: three)
+    if (grids!=bounce_grids_lit_) {
+        for (uint32_t g=bounce_grids_lit_;g<grids;++g) bounce_grid_on_[g]=r_.frame;
+        log("native: bounce light: %u grids lit (the land drawn reaches %.0f units; a grid's whole light ends at %.0f, %.0f, %.0f)",grids,double(reach),
+            double(look::bounce_grid_reach(2,bounce_spacing_now_)),double(look::bounce_grid_reach(3,bounce_spacing_now_)),double(look::bounce_grid_reach(4,bounce_spacing_now_)));
+        bounce_grids_lit_=grids;
+    }
+    slot.bounce=grids; slot.bounce_spacing=bounce_spacing_now_;
     const bool kept=bounce_frame_ && bounce_epoch_==sun_epoch_ && bounce_spacing_==bounce_spacing_now_;
     const float lift=light_centre_player_ ? -1.0f : 0.125f*float(look::bounce_count[1][1]);   // cells from the point to a grid's middle
     slot.bounce_middle[0]=light_centre_.x; slot.bounce_middle[1]=light_centre_.y; slot.bounce_middle[2]=light_centre_.z;
@@ -1847,6 +1937,22 @@ void look_lamps_slot(look::Slot &slot) {
 // Everything else (the switch off, the sun off, no zone light, no copy of the sun on the body, the eyes, the interface,
 // shadow maps, reflections, after the cut) keeps today's pipeline: no extra target and no extra pipeline.
 float sun_light_diffuse_[3]{};
+// The share of the zone light the game's copies of it carry on bodies (0.7 of it in Port Jeuno, December 14, 2026),
+// learnt from the copies as they are drawn (body_share_note) and kept per zone: our sun or moon on a body that has no
+// copy (kSunBodyAdd) is given the same, so a body that loses its copy for the seconds after a hand-over keeps its light.
+float body_share_[3]{1.f,1.f,1.f};
+uint64_t body_share_epoch_=UINT64_MAX;
+void body_share_note(const float *copy)
+{
+    if (sun_zone_dim() || sun_swing_recent()) return;
+    const bool fresh=body_share_epoch_!=sun_epoch_;
+    for (int ch=0;ch<3;++ch) {
+        if (sun_light_diffuse_[ch]<=0.f) continue;
+        const float r=std::clamp(copy[ch]/sun_light_diffuse_[ch],0.3f,2.f);
+        body_share_[ch]=fresh ? r : body_share_[ch]+(r-body_share_[ch])*0.05f;   // (smoothed: bodies' copies differ a little)
+    }
+    body_share_epoch_=sun_epoch_;
+}
 uintptr_t body_scope_actor_=0;   // the body the game's model draw is drawing (scene_actor_body_scope), 0 outside one
 // Set by our body draws for their passes: our main-view draw of this body is under way (sun_body_main_); this view is
 // the world picture's or its fading copy's (sun_body_view_); the body's sun copies by light slot (-1: none set, a draw
@@ -2363,6 +2469,9 @@ void helper_slot_fill(look::Slot &slot,UINT w,UINT h,const float (&jitter)[2],bo
     // face's own rock around its edge). The helper skips it where our own light draws.
     slot.sun_turned=look_used_.sun ? 2.f : 0.f;
     slot.sun_soft=slot.sun_own && look_used_.sun_soft ? look_used_.sun_size : 0.f;   // soft shadow edges, with our own light
+    // Distant Lighting off: the sun's shadows and far cut-outs as far as bounce light's three nearest grids reach.
+    slot.sun_reach=scenery_->registry.sun_reach=look_used_.draw_light ? 0.f :
+        look::bounce_grid_reach(look::bounce_grids_least-1,bounce_spacing_now_>0.f ? bounce_spacing_now_ : 2.f);
     // Contact shading (ambient occlusion), with our own light; one line at each change (cost runs split by it).
     slot.ao_strength=slot.sun_own && look_used_.ao ? look_used_.ao_strength : 0.f;
     slot.ao_radius=look_used_.ao_radius; slot.ao_view=look_used_.ao_view ? 1u : 0u;   // (bit 1, characters left out, never set: the check view shows them as AO on shades them)
@@ -2385,6 +2494,9 @@ void helper_slot_fill(look::Slot &slot,UINT w,UINT h,const float (&jitter)[2],bo
                       (bounce_ff_frame_==r_.frame && bounce_ff_.closed[0]>0 && bounce_ff_.closed[0]<=0.5f ?   // (closed-in places, where drawn so)
                            uint32_t(bounce_ff_.closed[0]*100000.f+.5f)<<look::TracedClosedShift : 0u);
     for (int i=0;i<3;++i) slot.traced_least[i]=bounce_least_[i];
+    look_steady();
+    for (int i=0;i<3;++i) slot.traced_steady[i]=steady_[i];
+    slot.traced_steady[3]=look_used_.bounce_ours ? look_fill_edge() : 0.f;
     slot.traced_set[look::TracedBounce]=look_used_.bounce_strength; slot.traced_set[look::TracedBounces]=float(look_used_.traced_bounces);
     slot.traced_set[look::TracedView]=float(look_used_.traced_view); slot.traced_set[look::TracedCharacters]=look_used_.traced_characters;
     slot.traced_set[look::TracedLamps]=float(look_used_.traced_lamps);   // (Ray Reconstruction's model goes with the key: traced_key)
@@ -2399,7 +2511,7 @@ void helper_slot_fill(look::Slot &slot,UINT w,UINT h,const float (&jitter)[2],bo
     // none; during a weather blend toward one, they fade with it).
     const float open=1.f-cave_share_;
     slot.shaft_strength=slot.sun && sun_celestial_ && look_used_.shafts ? look_used_.shaft_strength*open : 0.f;
-    for (unsigned i=0;i<3;++i) slot.shaft_colour[i]=sun_light_diffuse_[i]*sun_fade_*night_moon_;
+    for (unsigned i=0;i<3;++i) slot.shaft_colour[i]=sun_light_diffuse_[i]*sun_fade_*night_moon_*sun_tint_[i];
     // The air: ground mist in the shafts' walk (so it needs the same light: a zone lit by the sun or moon), and how thick
     // the air is: by the dial, the game's own fog range against kAirFogEnd (a clear day's), between a third and four times.
     slot.mist=slot.sun && sun_celestial_ ? look_used_.mist*open : 0.f;
@@ -2522,8 +2634,8 @@ ID3D12Resource *effects_before_texture() const { return helper_tex_.before ? hel
 // (Its twin in the headset: eyes_copy_before, look_eyes.inl. A change to when the copy is taken goes into both.)
 void look_effects_before(bool effect=true) {
     if (effect) effects_seen_frame_=r_.frame;
-    if (effects_before_frame_==r_.frame || !world_picture_ || !world_picture_->res) return;
-    if (!(look_used_.dlss_effects && helper_tex_.effects && helper_tex_.colour) && !look_traced_wanted()) return;
+    if (effects_before_frame_==r_.frame || !world_picture_ || !world_picture_->res || r_.look_link.in_first_run()) return;
+    if (!(look_used_.dlss_effects && helper_tex_.effects && helper_tex_.colour) && !look_traced_wanted() && !effect_lights_wanted()) return;   // (spell lights' colour reads it too: effect_screen_measure)
     ID3D12Resource *into=effects_before_texture();
     const D3D12_RESOURCE_DESC d=world_picture_->res->GetDesc();
     if (!into || helper_size_[0]!=UINT(d.Width) || helper_size_[1]!=d.Height || helper_format_!=d.Format) return;   // (the hand-off's own test)
@@ -2641,7 +2753,7 @@ const uint8_t *stream_vertices(UINT first,UINT count) const {
     return base && SIZE_T(first+count)*streams_[0].stride<=b.size ? base+SIZE_T(first)*streams_[0].stride : nullptr;
 }
 template<class Draw> bool sky_cube_draws(Draw draw,const uint8_t *v,UINT stride,UINT count) {
-    if (sky_cube_drawing_ || independent_view_target_ || recording_ || ui_count_ || !helper_tex_.sky || !(look_traced_wanted() || look_rt_mirrors()) ||
+    if (sky_cube_drawing_ || independent_view_target_ || recording_ || ui_count_ || !helper_tex_.sky || r_.look_link.in_first_run() || !(look_traced_wanted() || look_rt_mirrors()) ||
         !look_used_.water || !v || stride<12 || !count || (vs_&0x80000000) || (vs_&D3DFVF_POSITION_MASK)!=D3DFVF_XYZ ||
         rs_[D3DRS_ZWRITEENABLE] || rs_[D3DRS_FOGENABLE] || !rt_ || !(rt_->img==world_picture_ || (stereo_.mode && rt_==stereo_scene_.Get())))
         return false;
@@ -2726,6 +2838,7 @@ void helper_round_trip() {
         r_.ensure_open();
         if (r_.frame_times) r_.frame_times->gpu_mark(r_.list,FrameTimes::HandoffBegin);
         // (Path tracing, no effect this frame: no copy into "before"; the colour is the picture, look::TracedBefore unset.)
+        effect_screen_measure();   // (spell lights' colour from the screen; before the colour is overwritten too)
         effects_mask_pass();   // (before the colour is overwritten: it holds the picture before the effects)
         r_.transition(world_picture_->res,world_picture_->state,D3D12_RESOURCE_STATE_COPY_SOURCE);
         D3D12_RESOURCE_STATES colour=D3D12_RESOURCE_STATE_COMMON;
@@ -2777,7 +2890,9 @@ void helper_round_trip() {
         framegen_cut_=slot.reset!=0;
         if (framegen_between_n_ && (!presenter_.running() || look_used_.view)) framegen_between_wait(false);
         invalidate_owned_state();
-        why=helper_handed_ ? "in use" : "stopped after a failure";
+        why=helper_handed_ ? "in use" : link.in_first_run() ? LookLink::first_run_why : "stopped after a failure";
+        // (A first run goes on without us: this frame was drawn for the helper's light, so the last one is shown again.)
+        if (!helper_handed_ && link.in_first_run()) window_repeat_frame_=r_.frame;
     }
     helper_handoffs_+=helper_handed_;
     if (strcmp(why,helper_gate_)) {
@@ -2804,6 +2919,8 @@ void framegen_control() {
                 static_cast<unsigned long long>(framegen_mask_frames_),static_cast<unsigned long long>(framegen_names_moved_));
             presenter_.stop();
             framegen_worlds_drop();
+            for (auto &t:framegen_real_) t.Reset();   // (its pictures too: made again when it comes back on)
+            for (auto &set:framegen_made_) for (auto &t:set) t.Reset();
             framegen_made_frame_=false;
             for (auto &l:framegen_layer_) framegen_layer_free(l);
             for (auto &l:framegen_menu_layer_) framegen_layer_free(l);
@@ -2914,7 +3031,8 @@ void framegen_present(Image *bb, VrProducer *producer) {
     Image *copied=window_image_ready_ && window_image_ ? &static_cast<Texture8 *>(window_image_.Get())->img : nullptr;
     const UINT between_srv[look::max_between]{helper_between_srv_,helper_between_more_srv_[0],helper_between_more_srv_[1]};
     D3D12_RESOURCE_STATES *between_state[look::max_between]{&helper_between_state_,&helper_between_more_state_[0],&helper_between_more_state_[1]};
-    bool with_made=helper_between_made_ && count && !look_used_.view && copied && copied->width==w && copied->height==h;
+    // (a cut, the frame's motion started afresh, has nothing to show between: no made frame finished for it)
+    bool with_made=!framegen_cut_ && helper_between_made_ && count && !look_used_.view && copied && copied->width==w && copied->height==h;
     for (unsigned i=0;i<count;++i) with_made=with_made && between_srv[i]!=UINT_MAX && helper_tex_.made(i);
     ID3D12Resource *made_res[look::max_between]{};
     // An HDR world this frame (the window pass wrote it): each made frame's own beside it, as the real frame's.
@@ -2980,9 +3098,8 @@ void framegen_present(Image *bb, VrProducer *producer) {
         invalidate_owned_state();
     }
     // NVIDIA's "do not show the made frames" for this hand-off (its queue waited for the answer above), read by the presenter
-    // once our queue is past this frame; and our own: a cut (the frame's motion starts afresh) has nothing to show between.
-    const volatile uint8_t *skip=with_made && !framegen_cut_ ? framegen_skip_copy(k) : nullptr;
-    if (framegen_cut_) with_made=false;
+    // once our queue is past this frame.
+    const volatile uint8_t *skip=with_made ? framegen_skip_copy(k) : nullptr;
     r_.transition(bb->res,bb->state,D3D12_RESOURCE_STATE_COPY_SOURCE);
     r_.transition(real.res,real.state,D3D12_RESOURCE_STATE_COPY_DEST);
     r_.list->CopyResource(real.res,bb->res);
@@ -3347,7 +3464,21 @@ std::string sun_smooth_state(const LookOptions &want) const {
 // a weather blend toward a cave's light (1) or toward the sun (2), or the sun by the game's marker with its light not on the
 // arc (3: after a blend turned back quickly the game keeps the fixed light's way for a while), see sun_kept_ray_. Shaped
 // only on the game's arc (its z exactly 0) and above the horizon; otherwise the game's.
-void look_shape_sun(const D3DVECTOR &d,bool own,uint64_t epoch,float keep,int blend) {
+// On the arc, the sun or moon is taken where it is in the sky (the zone's sun way, ZoneEnvironment::sun_toward; the moon
+// opposite), whichever is up: it sets to the horizon and the other rises from it. The game instead swings its light over
+// the top at the hand-over and lands on the moon already 2 (at the game's own pace) to 12 degrees (a day in 15 s) high,
+// which our light took as a jump (December 14, 2026). Where the way is not found, the game's light, as before.
+void look_shape_sun(const D3DVECTOR &game,bool own,uint64_t epoch,float keep,int blend) {
+    D3DVECTOR d=game;
+    bool real=false;
+    if (own && !blend && game.z==0.f) {   // (our own light only: shadow maps keep the game's way, which never stepped there)
+        float t[3];
+        if (environment_.sun_toward(t) && fabsf(t[2])<1e-3f) {
+            const float s=t[1]<0.f ? -1.f : 1.f;   // (the sun up: its light travels away from it; else the moon's, toward the sun)
+            d.x=s*t[0]; d.y=s*t[1]; d.z=0.f;
+            real=true;
+        }
+    }
     float fade=1.f,ray[3]{d.x,d.y,d.z};
     bool shaped=false;
     const float length=sqrtf(d.x*d.x+d.y*d.y);
@@ -3373,11 +3504,13 @@ void look_shape_sun(const D3DVECTOR &d,bool own,uint64_t epoch,float keep,int bl
     } else if (own && d.z==0.f && length>0 && d.y>=0) {
         constexpr float degrees=57.2957795f;
         const float along=atan2f(d.y,d.x)*degrees,height=90.f-fabsf(along-90.f);
+        // (the swing is told on the game's own light: ours from the sky never swings)
+        const float glength=sqrtf(game.x*game.x+game.y*game.y),galong=glength>0 && game.y>=0 ? atan2f(game.y,game.x)*degrees : along;
         // The hand-over: the game swings its light over the top to the other horizon in most of a second, and brings
         // the new light's colour up before the swing has ended. A turn of more than 0.1 degrees in one frame is that
         // swing (the light creeps under 0.01 a frame; the stepped clock's whole catch-up is 0.09), until it has settled.
         const bool follows=sun_along_>=0 && sun_along_epoch_==epoch && r_.frame-sun_along_frame_<=30;
-        const float turn=follows ? fabsf(along-sun_along_) : 0.f;
+        const float turn=follows ? fabsf(galong-sun_along_) : 0.f;
         // A sped-up day (sun_run) turns the light up to 24 degrees a second, more than 0.1 a frame: there a swing is a
         // turn faster than 90 degrees a second (the hand-over's is about 180), settled under 45.
         const float swing=sun_run_dt_>0 ? 90.f*sun_run_dt_ : 0.1f,settle=sun_run_dt_>0 ? 45.f*sun_run_dt_ : 0.05f;
@@ -3385,15 +3518,18 @@ void look_shape_sun(const D3DVECTOR &d,bool own,uint64_t epoch,float keep,int bl
         if (swinging!=sun_swinging_ && look_used_.sun_horizon)
             log("native: sun: the hand-over's swing %s at frame %llu (the light %.2f degrees high)",swinging ? "begins" : "has settled",
                 static_cast<unsigned long long>(r_.frame),double(height));
-        sun_swinging_=swinging; sun_along_=along;
+        sun_swing_turned_=swinging ? sun_swing_turned_+turn : 0.f;
+        if (sun_swing_turned_>90.f) sun_swing_tick_=tick;   // (a hand-over: a slow frame of a sped-up day is no swing)
+        sun_swinging_=swinging; sun_along_=galong;
         if (look_used_.sun_horizon) {   // nothing at the horizon, everything from the height up, eased between
             const float t=(std::min)(1.f,height/look_used_.sun_horizon_height);
-            fade=swinging ? 0.f : t*t*(3.f-2.f*t);   // (and none of a light that is still swinging)
+            fade=swinging && !real ? 0.f : t*t*(3.f-2.f*t);   // (and none of the game's light while it still swings)
         }
         sun_along_frame_=r_.frame; sun_along_epoch_=epoch;
         // The path squeezed toward overhead (90 % of the game's swing) and the light never under 20 degrees high.
         float use=90.f+(along-90.f)*0.9f;
         if (90.f-fabsf(use-90.f)<20.f) use=use<90.f ? 20.f : 180.f-20.f;
+        shaped=real;
         if (use!=along) { ray[0]=cosf(use/degrees)*length; ray[1]=sinf(use/degrees)*length; shaped=true; }
         if (look_used_.sun_tilt!=0.f) {   // the path turned toward the south (-z): the light travels north as it comes down (below 0: north, mirrored)
             const float tilt=look_used_.sun_tilt/degrees,down=ray[1];
@@ -3419,6 +3555,7 @@ bool look_sun_frame(const SceneRegistry &scene,const DirectX::XMFLOAT3 &eye,cons
 bool look_sun_frame(const SceneRegistry &scene,const DirectX::XMFLOAT3 &eye,const ZoneLight &light,UINT width,UINT height,
                     LookSunTargets &into,D3D12_CPU_DESCRIPTOR_HANDLE (&targets)[4]) {
     LookLink &link=r_.look_link;
+    sky_tint_[0]=sky_tint_[1]=sky_tint_[2]=1.f;   // (until look_sky_tint: none without our own light this frame)
     if (!look_used_.look || !look_used_.sun) {   // off: kept for an instant toggle, let go in another zone
         if (sun_assets_ && scene.epoch!=sun_epoch_) {
             sun_assets_.reset();
@@ -3444,7 +3581,9 @@ bool look_sun_frame(const SceneRegistry &scene,const DirectX::XMFLOAT3 &eye,cons
         LARGE_INTEGER started,ended;
         QueryPerformanceCounter(&started);
         // The texture level's bias the helper takes for cut-outs: our cut-outs' own sampler, this frame's bias.
-        sun_assets_->ray_textures((look_traced_wanted() || look_rt_mirrors()) && look_used_.traced_shine>0);   // (the mirror ray reads textures)
+        // (the mirror ray reads textures: for the water's mirror too, with Reflection Strength at 0)
+        sun_assets_->ray_textures((look_traced_wanted() || look_rt_mirrors()) &&
+                                  (look_used_.traced_shine>0 || look_used_.traced_water>0));
         sun_stats_=sun_assets_->publish_sun(scene,sun_service_,eye,scenery_->color.base_sampler(false,look_main_shift().bias,false));   // (rays: no anisotropy)
         QueryPerformanceCounter(&ended);
         const double ms=double(ended.QuadPart-started.QuadPart)*tick_ms;
@@ -3462,7 +3601,7 @@ bool look_sun_frame(const SceneRegistry &scene,const DirectX::XMFLOAT3 &eye,cons
     sun_epoch_=scene.epoch;
     sun_eye_=eye;
     // The point the light's grids and lamps follow: the character where the game's position reader is found, while the
-    // eye is within 200 units of it (and until it is more than 250 away: no flapping at the limit; the coarsest grid
+    // eye is within 200 units of it (and until it is more than 250 away: no flapping at the limit; the third grid
     // reaches about that far, so a cutscene's camera farther off than that is better served from the eye). Never by a
     // play camera's own distance: 40 units, the first limit here, is within reach of a camera pulled far back.
     if (!light_centre_tried_) {
@@ -3499,7 +3638,7 @@ bool look_sun_frame(const SceneRegistry &scene,const DirectX::XMFLOAT3 &eye,cons
     // stays until then: our scenery drawn for our light with no light yet was a dull picture between the two. (The casters
     // above are sent meanwhile.)
     if (!link.acknowledged(helper_tex_.generation)) {
-        sun_state(sun_opened_link_!=link.serial() ? "waiting for the helper to open its first pictures" : "waiting for the helper to open new pictures");
+        sun_state(link.in_first_run() ? LookLink::first_run_why : sun_opened_link_!=link.serial() ? "waiting for the helper to open its first pictures" : "waiting for the helper to open new pictures");
         return false;
     }
     sun_opened_link_=link.serial();
@@ -3522,6 +3661,20 @@ bool look_sun_frame(const SceneRegistry &scene,const DirectX::XMFLOAT3 &eye,cons
     // them), or where its marker was not found, the light itself: on the game's arc or under its sky, the sun or moon.
     const bool arc=d.z==0.f;
     cave_kind_=environment_.zone_kind();
+    {   // (each frame: the record in use moves with the hour, and the weather can change the records)
+        light_day_ok_=environment_.zone_day(light_day_);
+        const ZoneLightDay &y=light_day_;
+        const uint32_t said=light_day_ok_ ? y.records*7919u+y.nested*131u+uint32_t(y.scenery[0]*1000)*31u+uint32_t(y.scenery[2]*1000) : 0u;
+        if (said!=light_day_said_) {
+            light_day_said_=said;
+            if (light_day_ok_)
+                log("native: the zone's light through the day: %u records (%u in folders), scenery ambient %.3f %.3f %.3f on average, "
+                    "%.3f %.3f %.3f now (%08X; the game's %08X), characters' %.3f %.3f %.3f on average, %.3f %.3f %.3f now",
+                    y.records,y.nested,y.scenery[0],y.scenery[1],y.scenery[2],y.scenery_now[0],y.scenery_now[1],y.scenery_now[2],
+                    y.raw_now,unsigned(light.ambient),y.actor[0],y.actor[1],y.actor[2],y.actor_now[0],y.actor_now[1],y.actor_now[2]);
+            else log("native: the zone's light through the day: not read here");
+        }
+    }
     const ZoneLightKind &kind=cave_kind_;
     const bool open_fixed=kind.known && kind.zone==cave_open_zone_,marked=kind.known && !open_fixed;
     {
@@ -3557,6 +3710,33 @@ bool look_sun_frame(const SceneRegistry &scene,const DirectX::XMFLOAT3 &eye,cons
             look_used_.night*look_night_share(float(night_clock_%5184000)/3600.f)*(1.f-cave_share_) : 0.f;
         night_ambient_=1.f-0.75f*dark; night_moon_=1.f-0.35f*dark;
     }
+    {   // the living sky (Sunlight Color): our sun's light coloured as through the air, gold to orange the lower it is (the
+        // air it crosses beyond the zenith's: Kasten and Young's air mass, Rayleigh's reddening, its brightness half kept),
+        // less so under a dull sky; the moon's cool. On the game's arc only (its light the sun's or the moon's).
+        // A zone whose sky and light are the same all day (one light record: Abyssea) keeps the game's colour.
+        float toward[3];
+        sun_tint_[0]=sun_tint_[1]=sun_tint_[2]=1.f;
+        moon_lit_=environment_.sun_toward(toward) && d.x*toward[0]+d.y*toward[1]+d.z*toward[2]>=0.f;   // (Sky Tint's)
+        const bool steady_sky=light_day_ok_ && light_day_.records<=1;
+        const float k=look_used_.sky_living && own_state==SunOwnOn && !steady_sky ? look_used_.sky_sunlight*(1.f-cave_share_) : 0.f;
+        if (k>0.f && environment_.sun_toward(toward)) {
+            const float length=sqrtf(d.x*d.x+d.y*d.y+d.z*d.z);
+            const bool sun=d.x*toward[0]+d.y*toward[1]+d.z*toward[2]<0.f;   // (its light travels away from the sun)
+            if (sun) {
+                const float e=(std::max)(0.02f,d.y/length),degrees=e*57.29578f;   // (+y is down: the light comes from above)
+                const float beyond=1.f/(e+0.15f*powf(degrees+3.885f,-1.253f))-1.f;
+                const float tau[3]{0.035f,0.09f,0.22f},clear=0.4f+0.6f*sky_clear_;
+                float t[3],peak=0.f;
+                for (int i=0;i<3;++i) peak=(std::max)(peak,t[i]=expf(-tau[i]*beyond*k*clear));
+                const float luminance=(0.2126f*t[0]+0.7152f*t[1]+0.0722f*t[2])/peak;
+                for (int i=0;i<3;++i) sun_tint_[i]=t[i]/peak/sqrtf(luminance);
+            } else {
+                const float cool[3]{0.82f,0.93f,1.18f};
+                for (int i=0;i<3;++i) sun_tint_[i]=(std::max)(0.f,1.f+(cool[i]-1.f)*k);
+            }
+        }
+    }
+    look_sky_tint(light,scene.epoch,own_state==SunOwnOn,moon_lit_);
     sun_celestial_=sunlike;
     // Without GI, a cave's light is kept as the game draws it from halfway through a blend toward it, and through all of a
     // blend back to the sun (which comes up at its end); with GI, the meters' fill takes it over smoothly.

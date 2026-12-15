@@ -15,37 +15,6 @@ using Microsoft::WRL::ComPtr;
 namespace {
 constexpr uint32_t kAllPoses = UINT32_MAX;   // the sun's key: one shape holds every pose of a model
 uint32_t model_poses(const SceneryAsset &asset) { return (std::max)(1u, uint32_t(asset.surfaces.front().poses.size())); }
-// The game's own light on a piece (Placement::fill and fill_light): what the game gives it where it invents light (a
-// closed room, a cave), for the light meters to carry instead of the game drawing it: its area's
-// flat fill, and its directional lights as one light (their colours summed, the way toward them weighted by brightness).
-void game_fill(const SceneObject &o, uint32_t &fill, uint32_t &fill_light) {
-    fill = fill_light = 0u;
-    if (!o.area_input || !o.area_input->ready) return;
-    const SceneryInputs &e = *o.area_input;
-    const float a[3]{float((e.ambient >> 16) & 255) / 255, float((e.ambient >> 8) & 255) / 255, float(e.ambient & 255) / 255};
-    for (unsigned k = 0; k < 3; ++k) fill |= uint32_t((std::min)((std::max)(a[k] * 127.5f + 0.5f, 0.f), 255.f)) << (8 * k);
-    float c[3]{}, way[3]{};
-    for (unsigned i = 0; i < e.light_count && i < 2; ++i) {
-        const D3DLIGHT8 &l = e.directional[i];
-        const float len = std::sqrt(l.Direction.x * l.Direction.x + l.Direction.y * l.Direction.y + l.Direction.z * l.Direction.z);
-        if (!(len > 0)) continue;
-        const float bright = 0.299f * l.Diffuse.r + 0.587f * l.Diffuse.g + 0.114f * l.Diffuse.b;
-        if (!(bright > 0)) continue;
-        c[0] += l.Diffuse.r; c[1] += l.Diffuse.g; c[2] += l.Diffuse.b;
-        way[0] -= bright * l.Direction.x / len; way[1] -= bright * l.Direction.y / len; way[2] -= bright * l.Direction.z / len;
-    }
-    const float sum = std::fabs(way[0]) + std::fabs(way[1]) + std::fabs(way[2]);
-    if (!(sum > 0)) return;
-    float ox = way[0] / sum, oy = way[1] / sum;   // octahedral, as look_bounce_read.hlsli's bounce_oct
-    if (way[2] < 0) {
-        const float x = ox, y = oy;
-        ox = (1 - std::fabs(y)) * (x >= 0 ? 1.f : -1.f);
-        oy = (1 - std::fabs(x)) * (y >= 0 ? 1.f : -1.f);
-    }
-    const auto unit = [](float v, float most) { return uint32_t((std::min)((std::max)(v + 0.5f, 0.f), most)); };
-    fill_light = unit((ox * 0.5f + 0.5f) * 255, 255) | unit((oy * 0.5f + 0.5f) * 255, 255) << 8 |
-                 unit(c[0] * 0.5f * 31, 31) << 16 | unit(c[1] * 0.5f * 63, 63) << 21 | unit(c[2] * 0.5f * 31, 31) << 27;
-}
 }
 void RtAssets::release(Shared &s) {
     if (s.buffer_handle)
@@ -258,89 +227,6 @@ RtAssets::Model &RtAssets::model(const std::shared_ptr<SceneryAsset> &asset, boo
     m.cast = true;
     return m;
 }
-namespace {
-// A solid piece of the camera lists' pool with its bounds known: one the stand-in rule looks at.
-bool listed_solid(const SceneObject &o, size_t places) {
-    return owned_scenery_geometry(o) && o.alpha_mode != 1 && o.view_pool == 0 && o.view_index < places && o.world_bounds_any;
-}
-// The share of the smaller box that the two boxes have in common (each padded by 0.025 a side, so a flat piece has a volume).
-float shared_share(const CasterBounds &a, const CasterBounds &b) {
-    constexpr float pad = 0.025f;
-    float common = 1, va = 1, vb = 1;
-    const float amin[3] = {a.min.x, a.min.y, a.min.z}, amax[3] = {a.max.x, a.max.y, a.max.z};
-    const float bmin[3] = {b.min.x, b.min.y, b.min.z}, bmax[3] = {b.max.x, b.max.y, b.max.z};
-    for (int k = 0; k < 3; ++k) {
-        const float c = (std::min)(amax[k], bmax[k]) - (std::max)(amin[k], bmin[k]) + 2 * pad;
-        if (c <= 0) return 0;
-        common *= c, va *= amax[k] - amin[k] + 2 * pad, vb *= bmax[k] - bmin[k] + 2 * pad;
-    }
-    return common / (std::min)(va, vb);
-}
-}
-// A zone keeps plainer stand-ins of some pieces (Eastern Adoulin's lowhouse03, lowalt01 for its winged statue, lowduct01),
-// which the game draws only from far parts of the zone, by its camera lists, and never together with the detailed pieces
-// they stand for. The rays met both: the stand-ins lie a hair over the detailed walls and statue, so those took no sun,
-// moon or ambient light and contact shading made them black. A piece the camera's list leaves out is a stand-in here when
-// it shares half the smaller box with a listed piece and no list holds the two together; it is left out of every ray.
-// Every other piece the list leaves out (interiors, the far sides of buildings) still casts: one hidden from here can
-// still shade what is seen.
-void RtAssets::find_stand_ins(const SceneRegistry &scene, uint32_t list, size_t pieces) {
-    LARGE_INTEGER started;
-    QueryPerformanceCounter(&started);
-    const uint32_t list_before = stand_in_list_;
-    const size_t found_before = size_t(std::count(stand_in_.begin(), stand_in_.end(), uint8_t(1)));
-    const auto &lists = scene.view_grid.lists;
-    const size_t places = lists.empty() ? 0 : lists[0].members.size();
-    // Which lists hold each placement: once a zone, and again should the lists be copied anew at another size.
-    if (lists_epoch_ != scene.epoch || list_words_ != (lists.size() + 63) / 64 || lists_of_.size() != places * list_words_) {
-        lists_epoch_ = scene.epoch;
-        list_words_ = (lists.size() + 63) / 64;
-        lists_of_.assign(places * list_words_, 0);
-        for (size_t k = 0; k < lists.size(); ++k)
-            for (size_t p = 0; p < places && p < lists[k].members.size(); ++p)
-                if (lists[k].members[p]) lists_of_[p * list_words_ + k / 64] |= 1ull << (k % 64);
-    }
-    stand_in_epoch_ = scene.epoch, stand_in_list_ = list, stand_in_pieces_ = pieces;
-    stand_in_.assign(places, 0);
-    if (!list || list > lists.size() || lists[list - 1].members.size() != places) return;
-    const auto &here = lists[list - 1].members;
-    const auto together = [&](uint32_t a, uint32_t b) {
-        for (size_t w = 0; w < list_words_; ++w)
-            if (lists_of_[a * list_words_ + w] & lists_of_[b * list_words_ + w]) return true;
-        return false;
-    };
-    // The listed pieces by 16-unit squares across x and z, each in every square its box touches.
-    constexpr float cell = 16;
-    const auto key = [](int x, int z) { return (int64_t(x) << 32) ^ uint32_t(z); };
-    std::unordered_map<int64_t, std::vector<const SceneObject *>> shown;
-    std::vector<const SceneObject *> hidden;
-    for (const auto &[identity, o] : scene.objects) {
-        if (!listed_solid(o, places)) continue;
-        if (!here[o.view_index]) { hidden.push_back(&o); continue; }
-        const auto &b = o.world_bounds;
-        for (int x = int(std::floor(b.min.x / cell)); x <= int(std::floor(b.max.x / cell)); ++x)
-            for (int z = int(std::floor(b.min.z / cell)); z <= int(std::floor(b.max.z / cell)); ++z) shown[key(x, z)].push_back(&o);
-    }
-    size_t found = 0;
-    for (const SceneObject *h : hidden) {
-        const auto &b = h->world_bounds;
-        bool stand_in = false;
-        for (int x = int(std::floor(b.min.x / cell)); x <= int(std::floor(b.max.x / cell)) && !stand_in; ++x)
-            for (int z = int(std::floor(b.min.z / cell)); z <= int(std::floor(b.max.z / cell)) && !stand_in; ++z) {
-                const auto at = shown.find(key(x, z));
-                if (at == shown.end()) continue;
-                for (const SceneObject *s : at->second)
-                    if (shared_share(b, s->world_bounds) >= 0.5f && !together(h->view_index, s->view_index)) { stand_in = true; break; }
-            }
-        if (stand_in) stand_in_[h->view_index] = 1, ++found;
-    }
-    if (list != list_before || found != found_before) {   // (not each time more of the zone has loaded with the same answer)
-        LARGE_INTEGER now, frequency;
-        QueryPerformanceCounter(&now), QueryPerformanceFrequency(&frequency);
-        log("native: ray scene: %zu stand-ins left out (of %zu pieces the game does not list here, list %u; %.2f ms)", found,
-            hidden.size(), list, 1000.0 * double(now.QuadPart - started.QuadPart) / double(frequency.QuadPart));
-    }
-}
 RtAssets::SunStats RtAssets::publish_sun(const SceneRegistry &scene, RtService &service, const DirectX::XMFLOAT3 &eye,
                                          const D3D12_SAMPLER_DESC &sampler) {
     SunStats stats{};
@@ -360,19 +246,13 @@ RtAssets::SunStats RtAssets::publish_sun(const SceneRegistry &scene, RtService &
     models_used_ = 0;
     casters_.clear();
     missing_.clear();
-    // The stand-ins for the camera's list, found again when the list changes or more pieces have their bounds (they load
-    // as the zone streams in). Without the game's lists (none copied, or a zone without them) nothing is left out.
+    // The stand-ins for the camera's list (SceneRegistry::stand_ins): left out of every ray.
     const bool lists = scene.view_requested && scene.view_ready && scene.view_has_lists && !scene.view_grid.lists.empty();
-    const uint32_t list = lists ? scene.camera_list(eye) : 0;
-    size_t pieces = 0;
-    if (lists)
-        for (const auto &[identity, o] : scene.objects) pieces += listed_solid(o, scene.view_grid.lists[0].members.size());
-    if (!lists) stand_in_.clear(), stand_in_epoch_ = UINT64_MAX;
-    else if (stand_in_epoch_ != scene.epoch || stand_in_list_ != list || stand_in_pieces_ != pieces) find_stand_ins(scene, list, pieces);
+    const auto &stand_in = scene.stand_ins(lists ? scene.camera_list(eye) : 0);
     for (const auto &[identity, o] : scene.objects) {
         if (!owned_scenery_geometry(o))
             continue;
-        if (o.view_pool == 0 && o.view_index < stand_in_.size() && stand_in_[o.view_index])
+        if (o.view_pool == 0 && o.view_index < stand_in.size() && stand_in[o.view_index])
             continue;
         // A cut-out casts, whole, where the game would draw it from here by its own distance rule (not the camera's list),
         // behind the camera too. (A fade over the last 15 % of that distance, by a pattern that changed every frame in
@@ -381,6 +261,11 @@ RtAssets::SunStats RtAssets::publish_sun(const SceneRegistry &scene, RtService &
         float limit = 0;
         if (cutout && !scene.view_admits_distance(o, eye, limit))
             continue;
+        if (cutout && scene.sun_reach > 0) {   // (Distant Lighting off: none past the shadows' reach)
+            const float dx = o.view_origin.x - eye.x, dy = o.view_origin.y - eye.y, dz = o.view_origin.z - eye.z;
+            if (dx * dx + dy * dy + dz * dz > scene.sun_reach * scene.sun_reach)
+                continue;
+        }
         const auto lod = scene.lod(o, eye);
         if (lod >= 3)
             continue;
@@ -395,7 +280,7 @@ RtAssets::SunStats RtAssets::publish_sun(const SceneRegistry &scene, RtService &
         if (!m.cast)
             continue;
         const float dx = o.origin.x - eye.x, dy = o.origin.y - eye.y, dz = o.origin.z - eye.z;
-        casters_.push_back({dx * dx + dy * dy + dz * dz, cutout, pose, m.shared, m.missing, identity, &o});
+        casters_.push_back({dx * dx + dy * dy + dz * dz, cutout, pose, m.shared, m.missing, &o});
         ++(cutout ? stats.cutouts : stats.opaque);
     }
     stats.overflow = unsigned(keep_sun_casters(casters_, rt::max_placements, select_scratch_));
@@ -473,16 +358,12 @@ RtAssets::SunStats RtAssets::publish_sun(const SceneRegistry &scene, RtService &
         const SceneObject &o = *c.object;
         auto &record = frame->placements[frame->count++];
         record = {};
-        record.identity = c.identity;
-        record.generation = o.generation;
-        record.asset_generation = o.asset_generation;
-        record.pose_generation = o.pose_version;
-        record.material_generation = o.material_version;
         record.flags = o.reverse_cull ? 1u : 0u;
         record.asset_serial = shared->serial;
         record.pose = c.pose;
         record.fade = 255;   // a cut-out's shadow strength: full
-        game_fill(o, record.fill, record.fill_light);
+        if (o.area_input)   // its area's light, packed when the area was read (scenery_assets.cpp pack_fill)
+            record.fill = o.area_input->fill, record.fill_light = o.area_input->fill_light;
         memcpy(record.world, &o.world, sizeof record.world);
         stats.sent_cutouts += c.cutout;
     }

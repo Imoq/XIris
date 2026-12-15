@@ -219,8 +219,10 @@ struct SunJob {
     float edge;
     float streaks;                      // screen streaks from the sun (its `shafts` program): 0 none
     float halos;                        // halos round lamps and torches (`shafts`): their strength, 0 none
+    float reach;                        // the shadows' reach (Slot::sun_reach; 0: no limit)
+    float walk_rays;                    // the walk's sun rays (`shafts`): 1 where shafts or mist can show them, 0 skipped
 };
-static_assert(sizeof(SunJob) == 188, "look_sun.hlsl's job; the root signature holds it as constants (64 values at most with its other parameters)");
+static_assert(sizeof(SunJob) == 196, "look_sun.hlsl's job; the root signature holds it as constants (64 values at most with its other parameters)");
 // Soft shadow edges' constants (look_soft.hlsl `job`).
 struct SoftJob {
     float depth_map[4], size[4], soft[4], pixel[4];
@@ -239,10 +241,11 @@ struct BounceJob {
                                         // marked pixels wrote the lamp surface; [3] (every program): bit 0 the picture before
                                         // effects is there
     float least[4];                     // the least light anywhere (minimum brightness); w: the dial on bounced light
+    float steady[4];                    // ... held steady in closed-in places (Slot::traced_steady; w 0: off)
     uint32_t traced[4];                 // path tracing: the bounces traced before the meters are read, a check view, the dial
                                         // on characters' light (a float's bits), lamps picked a pixel
     float traced_dials[4];              // contact shading's strength and reach on the light from all round; surface shine and its roughness
-    float traced_more[4];               // x unused; the areas' fog colours (bits)
+    float traced_more[4];               // x: the sun's shadows' reach (Slot::sun_reach; 0: no limit); the areas' fog colours (bits)
     float sky_ring[16][4];              // the game's sky by height: each ring's colour over the dome's mean; w: its elevation, 0 to 1
     float water_box[16][4];             // the water's surface: each piece's box on the ground; water_height: their
     float water_height[16];             // heights; water_set: how many, the mirror's strength
@@ -276,7 +279,7 @@ static_assert(sizeof(LampBlock) == 50496 && offsetof(LampBlock, at) == 64 && off
               kLampBlock % 256 == 0 && kLampBlock <= 65536 && max_lamps <= 65536 && kLampColumnsMost * kLampColumnsMost <= kLampCells,
               "look_lamps.hlsli's lamp_job");
 // A ring slot's block; where its second and third jobs start (VR: the check views' and path tracing's right eye).
-constexpr UINT64 kBounceBlock = 3072, kBounceSecond = 1024, kBounceThird = 2048;
+constexpr UINT64 kBounceBlock = 3840, kBounceSecond = 1280, kBounceThird = 2560;
 // `compose`'s constants (look_soft.hlsl's b1: four steps, then the mask), a block each of a ring slot's kComposeSlots.
 struct ComposeSteps {
     SoftJob sun, lamp, ao, shaft;
@@ -296,7 +299,7 @@ constexpr uint32_t kSunTable = 0, kLampTable = 12, kAoTable = 24, kRayTables = 3
 // and each pixel's own colour as layered (t10), then the game's sky round the eye (t11, a cube), then the sun pass's hard
 // shadow (t12: its soft edges' `shade`, read by ray tracing's reflections for the glint).
 constexpr uint32_t kTraceTable = kRayTables, kTraceViews = 11, kGenerationViews = kTraceTable + kTraceViews;
-static_assert(sizeof(BounceJob) == 1024 && sizeof(BounceJob) <= kBounceSecond && kBounceSecond + sizeof(BounceJob) <= kBounceThird &&
+static_assert(sizeof(BounceJob) == 1104 && sizeof(BounceJob) <= kBounceSecond && kBounceSecond + sizeof(BounceJob) <= kBounceThird &&
               kBounceThird + sizeof(BounceJob) <= kBounceBlock && kBounceBlock % 256 == 0 && kBounceSecond % 256 == 0 &&
               kBounceThird % 256 == 0, "look_bounce.hlsl's job (VR: a second at kBounceSecond, a third at kBounceThird)");
 constexpr uint32_t kBounceRays = 128;   // look_bounce.hlsl's RAYS
@@ -323,6 +326,12 @@ float hdr_dials(const Generation &g, const Slot &slot) {
 // ... as the compose steps' and path tracing's float4 (x the sun's, y the sky's).
 void hdr_dials(const Generation &g, const Slot &slot, float (&to)[4]) {
     to[0] = hdr_dial(g, slot.hdr_sun), to[1] = hdr_dial(g, slot.hdr_sky), to[2] = to[3] = 0.f;
+}
+// The walk's sun rays show only as shaft glow (the shafts' dial times their colour) or lit mist (its dial times that
+// colour): with halos or streaks alone (a cave: look_helper.inl sends shafts and mist at 0 there) nothing reads them.
+bool air_walk(const Slot &slot) {
+    const bool colour = (slot.shaft_colour[0] > 0.f || slot.shaft_colour[1] > 0.f || slot.shaft_colour[2] > 0.f);
+    return colour && (slot.shaft_strength > 0.f || slot.mist > 0.f);
 }
 void air_steps(const Slot &slot, const SunJob &j, const SoftJob &sj, ComposeSteps &steps) {
     SoftJob hj = sj;
@@ -354,6 +363,7 @@ constexpr uint32_t kBounceTurns = 8, kBounceSettle = 32;
 constexpr uint32_t kBounceMeters = bounce_meters;
 constexpr uint32_t kBounceLayers = bounce_count[0][2];   // the finest grid's z layers: a job's dispatch is that grid's size
 static_assert(bounce_count[0][2] % bounce_arrivals == 0 && bounce_count[1][2] % bounce_arrivals == 0 && bounce_count[2][2] % bounce_arrivals == 0 &&
+              bounce_count[3][2] % bounce_arrivals == 0 && bounce_count[4][2] % bounce_arrivals == 0 &&
               bounce_arrivals % kBounceTurns == 0 && kBounceSettle == kBounceTurns * 4 && kBounceRays % 64 == 0,
               "whole layers a turn and an arrival job; a settling job a quarter of its turn's layers (look_bounce.hlsl); whole rays a thread");
 // A sun pass's counts (look_sun.hlsl `counts`): rays, candidates (low, high), the bodies' rays; the turned faces'
@@ -363,6 +373,10 @@ static_assert(bounce_count[0][2] % bounce_arrivals == 0 && bounce_count[1][2] % 
 // counts would be the right eye's alone), of which a pass outside the view clears and reads back the first kSunPassCounts.
 constexpr UINT64 kSunPassCounts = 32, kSunCounts = kSunPassCounts + 4 * (sun_classes + 4);
 static_assert(kSunCounts == 96, "the counts of a pass in the check view");
+// Water's mirror is wanted: its dial up and water in reach (pieces, or our own water's depth). The dial alone draws nothing.
+bool water_mirror(const Slot &slot) {
+    return slot.water > 0.f && (slot.water_count || (slot.traced_flags & TracedWaterDepth));
+}
 // A 4 x 4 matrix's inverse (row-major), by cofactors, in double; false when it has none.
 bool invert4(const float *m, float *out) {
     double a[16], inv[16];
@@ -745,10 +759,13 @@ class Helper {
     bool traced_air(ID3D12GraphicsCommandList2 *list, Opened &g, const Slot &slot, uint32_t width, uint32_t height, unsigned r,
                     ID3D12DescriptorHeap *heap, ID3D12Resource *onto);
     void traced_said(const char *why, const Slot &slot);
-    // Ray tracing's reflections (look_bounce.hlsl's `mirrors`, on the bounce root): made at its first use, where the card
-    // reads the sun pass's picture back as it writes it.
+    // Ray tracing's reflections (look_bounce.hlsl's `mirrors`, on the bounce root): made for the first generation that asks
+    // for them (GenerationMirrors), before it is acknowledged, where the card reads the sun pass's picture back as it writes
+    // it. Never inside a hand-off: a card whose driver takes over a second to make it (AMD's, issue 248) would be stopped
+    // by the renderer's one-second stall clock on every try.
     ComPtr<ID3D12PipelineState> mirror_pso_;
     bool mirror_tried_ = false;
+    void open_mirrors();
     bool mirror_pass(ID3D12GraphicsCommandList2 *list, Opened &g, const Slot &slot, uint32_t width, uint32_t height, unsigned r,
                      bool apart);
     // Path tracing's own grain remover (look_clean.hlsl), for pictures whose upscaler is FSR (Ray Reconstruction is
@@ -786,6 +803,8 @@ class Helper {
     bool bounce_wiped_ = false;                // the pictures are empty (no scenery came yet)
     uint32_t bounce_turn_ = 0;                 // the jobs that lit a turn's rows so far
     int32_t bounce_first_[kBounceTurns][bounce_grids][3]{};   // per turn: the grids' first cells when its rows were last lit
+    uint32_t bounce_grids_lit_ = bounce_grids_least;          // the grids lit (Slot::bounce)
+    uint32_t bounce_grid_jobs_[bounce_grids]{};                // ... each one's jobs since it was turned on (kBounceTurns: whole)
     unsigned bounce_casters_ = 0, bounce_settle_ = 0;   // the scenery's size at the last job; jobs left measuring anew
     const char *bounce_why_ = "";              // the last pass's answer (one log line at each change)
     void open_bounce();
@@ -1916,6 +1935,8 @@ bool Helper::sun_pass(ID3D12GraphicsCommandList2 *list, Opened &g, const Slot &s
     const bool shafts = air_wanted && air;   // (else the caller lays them on: traced_air)
     j.streaks = shafts && slot.streaks > 0.f ? 1.f : 0.f;
     j.halos = shafts && halos ? (slot.halos < 1.f ? slot.halos : 1.f) : 0.f;
+    j.reach = slot.sun_reach > 0.f ? slot.sun_reach : 0.f;
+    j.walk_rays = shafts && air_walk(slot) ? 1.f : 0.f;
     if (air_wanted != shaft_said_ && (shaft_said_ = air_wanted, log())) {
         fprintf(log_, "sun: the air's walk (light shafts %.2f, ground mist %.2f, thickness %.2f) %s from hand-off %llu\n",
                 double(slot.shaft_strength), double(slot.mist), double(slot.air_thick), air_wanted ? "on" : "off",
@@ -2602,11 +2623,27 @@ bool Helper::bounce_pass(ID3D12GraphicsCommandList2 *list, const Slot &slot, uns
     }
     if (!tlas && bounce_wiped_)
         return false;   // already empty
+    // The grids lit (Slot::bounce: as far as the land drawn reaches). One turned on is measured anew, every meter at its
+    // turn (its rows' first cells far away, so all are new), and read from no one until all its meters are (kBounceTurns
+    // jobs; while arriving, every meter is new in any case).
+    const uint32_t grids = slot.bounce < bounce_grids_least ? bounce_grids_least : slot.bounce < bounce_grids ? slot.bounce : bounce_grids;
+    if (grids != bounce_grids_lit_) {
+        for (uint32_t g = bounce_grids_lit_; g < grids; ++g) {
+            for (auto &turn : bounce_first_)
+                turn[g][0] = turn[g][1] = turn[g][2] = INT32_MIN / 2;
+            bounce_grid_jobs_[g] = 0;
+        }
+        if (grids > bounce_grids_lit_ && !bounce_lit_)
+            bounce_arrived_ = 0;   // (arriving: its earlier jobs left the new grid out)
+        if (log())
+            fprintf(log_, "bounce: %u grids lit (hand-off %llu)\n", grids, static_cast<unsigned long long>(slot.n)), fflush(log_);
+        bounce_grids_lit_ = grids;
+    }
     float grid_spacing = spacing;
     for (unsigned g = 0; g < bounce_grids; ++g, grid_spacing *= float(bounce_step)) {
         for (unsigned k = 0; k < 3; ++k)
             j.grid[g][k] = float(slot.bounce_first[g][k]);
-        j.grid[g][3] = grid_spacing;
+        j.grid[g][3] = g < grids && (!bounce_lit_ || bounce_grid_jobs_[g] >= kBounceTurns) ? grid_spacing : 0.f;
     }
     std::memcpy(j.middle, slot.bounce_middle, sizeof j.middle);
     const bool lit = len > 1e-6f && (slot.bounce_sun[0] > 0 || slot.bounce_sun[1] > 0 || slot.bounce_sun[2] > 0);
@@ -2703,17 +2740,20 @@ bool Helper::bounce_pass(ID3D12GraphicsCommandList2 *list, const Slot &slot, uns
     for (unsigned k = 0; k < 3; ++k)
         j.least[k] = slot.traced_least[k] > 0.f ? (slot.traced_least[k] < 8.f ? slot.traced_least[k] : 8.f) : 0.f;
     j.least[3] = 1.f;
+    for (unsigned k = 0; k < 4; ++k)
+        j.steady[k] = slot.traced_steady[k] > 0.f ? (slot.traced_steady[k] < 8.f ? slot.traced_steady[k] : 8.f) : 0.f;
     j.traced[0] = 1;
     // (contact shading's own dials shape the corners of the light from all round, in the true picture too)
     j.traced_dials[0] = slot.ao_strength > 0.f ? (slot.ao_strength < 1.f ? slot.ao_strength : 1.f) : 0.f;
     j.traced_dials[1] = slot.ao_radius >= 0.25f && slot.ao_radius <= 4.f ? slot.ao_radius : 1.5f;
     memcpy(&j.traced_more[1], slot.traced_fog, sizeof slot.traced_fog);   // (each area's fog colour, as bits)
+    j.traced_more[0] = slot.sun_reach > 0.f ? slot.sun_reach : 0.f;
     {   // surface shine and its roughness (path tracing's dials; the true picture shows them too)
         const float shine = slot.traced_set[TracedShine], rough = slot.traced_set[TracedRough];
         j.traced_dials[2] = shine > 0.f ? (shine < 1.f ? shine : 1.f) : 0.f;
         j.traced_dials[3] = rough >= 0.05f && rough <= 1.f ? rough : 0.35f;
     }
-    if (slot.water > 0.f && (slot.water_count || (slot.traced_flags & TracedWaterDepth))) {   // water's mirror: on the pieces, on our own water
+    if (water_mirror(slot)) {   // water's mirror: on the pieces, on our own water
         const uint32_t count = slot.water_count < 16 ? slot.water_count : 16;
         std::memcpy(j.water_box, slot.water_box, sizeof j.water_box);
         std::memcpy(j.water_height, slot.water_height, sizeof j.water_height);
@@ -2735,15 +2775,20 @@ bool Helper::bounce_pass(ID3D12GraphicsCommandList2 *list, const Slot &slot, uns
     if (tlas) {
         list->SetPipelineState(bounce_pso_.Get());
         list->SetComputeRootUnorderedAccessView(3, bounce_spots_->GetGPUVirtualAddress());
-        list->Dispatch(bounce_count[0][0] * bounce_count[0][1], kBounceLayers / step, bounce_grids);
+        list->Dispatch(bounce_count[0][0] * bounce_count[0][1], kBounceLayers / step, grids);
         std::memcpy(bounce_first_[first_layer % kBounceTurns], slot.bounce_first, sizeof bounce_first_[0]);
         if (arriving) {
             if (++bounce_arrived_ == bounce_arrivals) {   // every meter lit: the renderer may read them from this hand-off on
                 bounce_lit_ = true;
+                for (auto &jobs : bounce_grid_jobs_)
+                    jobs = kBounceTurns;   // (every lit grid's meters measured)
                 InterlockedExchange(&c_->bounce_ready, LONG(uint32_t(slot.n) ? uint32_t(slot.n) : 1u));
             }
         } else {
             ++bounce_turn_;
+            for (uint32_t g = 0; g < grids; ++g)
+                if (bounce_grid_jobs_[g] < kBounceTurns)
+                    ++bounce_grid_jobs_[g];
             if (bounce_settle_)
                 --bounce_settle_;
         }
@@ -2771,7 +2816,7 @@ bool Helper::bounce_pass(ID3D12GraphicsCommandList2 *list, const Slot &slot, uns
             to.pResource = res[2 + picture];
             from.pResource = res[picture];
             to.Type = from.Type = D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX;
-            for (unsigned g = 0; g < bounce_grids; ++g)
+            for (unsigned g = 0; g < grids; ++g)
                 for (unsigned z = first_layer; z < bounce_count[g][2]; z += step) {
                     const UINT y = (bounce_row_base[g] + z * bounce_rows_per_z(g)) * tile;
                     const D3D12_BOX box{0, y, 0, width, y + bounce_rows_per_z(g) * tile, 1};
@@ -2964,19 +3009,24 @@ bool Helper::traced_pass(ID3D12GraphicsCommandList2 *list, Opened &g, const Slot
 
 // Ray tracing's reflections (look_bounce.hlsl's `mirrors`) over the sun pass's picture, before the air is laid on
 // (view_job): path tracing's water and surface shine, with path tracing's constants (traced_pass's) in this view's block.
+void Helper::open_mirrors() {
+    mirror_tried_ = true;
+    const ULONGLONG began = GetTickCount64();
+    D3D12_FEATURE_DATA_D3D12_OPTIONS options{};
+    if (bounce_root_ && SUCCEEDED(dev_->CheckFeatureSupport(D3D12_FEATURE_D3D12_OPTIONS, &options, sizeof options)) &&
+        options.TypedUAVLoadAdditionalFormats &&
+        FAILED(make_pipeline(dev_.Get(), bounce_root_.Get(), {kLookBounce_mirrors, sizeof kLookBounce_mirrors}, mirror_pso_)))
+        mirror_pso_.Reset();
+    if (log())
+        fprintf(log_, mirror_pso_ ? "mirrors: its program made (%llu ms)\n" : "mirrors: its program could not be made; no reflections in ray tracing (%llu ms)\n",
+                static_cast<unsigned long long>(GetTickCount64() - began)),
+            fflush(log_);
+}
+
 bool Helper::mirror_pass(ID3D12GraphicsCommandList2 *list, Opened &g, const Slot &slot, uint32_t width, uint32_t height, unsigned r,
                          bool apart) {
-    if (!mirror_tried_) {
-        mirror_tried_ = true;
-        D3D12_FEATURE_DATA_D3D12_OPTIONS options{};
-        if (bounce_root_ && SUCCEEDED(dev_->CheckFeatureSupport(D3D12_FEATURE_D3D12_OPTIONS, &options, sizeof options)) &&
-            options.TypedUAVLoadAdditionalFormats &&
-            FAILED(make_pipeline(dev_.Get(), bounce_root_.Get(), {kLookBounce_mirrors, sizeof kLookBounce_mirrors}, mirror_pso_)))
-            mirror_pso_.Reset();
-        if (log())
-            fprintf(log_, mirror_pso_ ? "mirrors: its program made\n" : "mirrors: its program could not be made; no reflections in ray tracing\n"),
-                fflush(log_);
-    }
+    if (!mirror_tried_)   // (made with the pictures that ask for them, open_mirrors; never here, inside a hand-off)
+        return false;
     float mip_bias = 0;
     const D3D12_GPU_VIRTUAL_ADDRESS tlas = scene_.tlas(slot.scene_frame, mip_bias);
     BounceJob j;
@@ -3052,6 +3102,7 @@ bool Helper::traced_air(ID3D12GraphicsCommandList2 *list, Opened &g, const Slot 
     j.casters[0] = tlas != 0, j.casters[1] = bodies != 0;
     j.casters[3] = slot.sun_own != 0;
     j.streaks = slot.streaks > 0.f ? 1.f : 0.f;
+    j.walk_rays = air_walk(slot) ? 1.f : 0.f;
     if (halos) {   // (the sun pass, which copies the job's lamps to its block, does not run under path tracing)
         j.halos = slot.halos < 1.f ? slot.halos : 1.f;
         std::memcpy(lamp_constant_values_ + r * kLampBlock, &lamp_block_, sizeof lamp_block_);
@@ -3119,8 +3170,7 @@ bool Helper::clean_pass(ID3D12GraphicsCommandList2 *list, Opened &g, const Slot 
     j.step[1] = fresh;
     ++g.clean_frames;
     // (as the job's constants switch them on: surface shine's dial, or water's mirror where the frame has water)
-    const bool mirrors = slot.traced_set[TracedShine] > 0.f ||
-                         (slot.water > 0.f && (slot.water_count || (slot.traced_flags & TracedWaterDepth)));
+    const bool mirrors = slot.traced_set[TracedShine] > 0.f || water_mirror(slot);
     const uint32_t mirror_fresh = fresh || !g.clean_mirror ? 1u : 0u;
     g.clean_mirror = mirrors;
     const uint32_t effects = g.before && (slot.traced_flags & TracedBefore) ? 2u : 0u;
@@ -3849,6 +3899,8 @@ bool Helper::generations() {
     open_parts(g.sun != 0, (g.before & GenerationBounce) != 0, (g.before & (2 | GenerationMirrors)) != 0, (g.before & GenerationViews) != 0);
     if (between_pq(g.before) && !pq_tried_)
         open_pq();
+    if ((g.before & GenerationMirrors) && !mirror_tried_ && bounce_pso_)   // (on bounce light's root, as path tracing)
+        open_mirrors();
 #endif
 #ifdef XI12_NGX
     if ((g.before & GenerationNr) && !nr_tried_)
@@ -4166,7 +4218,7 @@ void Helper::view_job(ID3D12GraphicsCommandList2 *list, Opened &g, const Slot *s
     if (!traced && slot && slot->sun && g.desc.sun) {
         // Ray tracing's reflections (Slot::water and surface shine: look_helper.inl sends them where they are wanted) over the sun pass's
         // picture, under the air, which traced_air then lays on as path tracing's.
-        const char *why = !(slot->water > 0.f || slot->traced_set[TracedShine] > 0.f) ? "off" : slot->sun_maps ? "not under shadow maps" : slot->sun_view || slot->bounce_view ?
+        const char *why = !(water_mirror(*slot) || slot->traced_set[TracedShine] > 0.f) ? "off" : slot->sun_maps ? "not under shadow maps" : slot->sun_view || slot->bounce_view ?
                           "not in a check view" : !bounce_done ? "waiting: the light meters did not run" : !g.soft_heap ? "waiting: no table for the air" : "on";
         if (strcmp(why, mirror_why_) && (mirror_why_ = why, log()))
             fprintf(log_, "mirrors: %s (hand-off %llu)\n", why, static_cast<unsigned long long>(slot->n)), fflush(log_);

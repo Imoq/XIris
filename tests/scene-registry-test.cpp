@@ -774,6 +774,13 @@ int main(int argc,char **argv) {
             CHECK(overlay.advance(.5f) && overlay.inputs().nodes.empty());
             put(model,0x64,uint32_t(0)); put(model,0x28,addr(node));
         }
+        {   // A motion of two steps goes on by the pair step (an insect's wing beat at the game's 30 frames a second), not the tick.
+            put(clip,0x34,uint16_t(2)); put(clip,0x36,1.f); put(node,8,uint8_t(0)); put(node,0x10,1.f); put(node,0x24,0.f);
+            put(node,0x28,1.f); put(node,0x2c,int32_t(0));
+            OwnedActorAnimation wings; CHECK(wings.capture(addr(actor),addr(model),addr(manager),0x123456));
+            CHECK(wings.advance(.5f,.25f) && wings.inputs().nodes[0].state.time==.25f);
+            CHECK(wings.advance(.5f) && wings.inputs().nodes[0].state.time==1.25f);   // (the game's own: one a drawn frame)
+        }
         put(clip,0x34,uint16_t(2)); put(clip,0x36,0.f);
         put(node,8,uint8_t(0)); put(node,0xc,0.f); put(node,0x10,1.f); put(node,0x14,0.f);
         put(node,0x18,0.f); put(node,0x24,0.f); put(node,0x28,0.f);
@@ -1224,6 +1231,15 @@ int main(int argc,char **argv) {
             selected.view_own_distance=false;CHECK(audit.view_admits_distance(selected,audit.view_main_eye,limit) && limit==100);
             selected.view_pool=UINT32_MAX;CHECK(audit.view_admits_distance(selected,audit.view_main_eye,limit) && limit==FLT_MAX);
             selected.view_pool=0;selected.view_own_distance=true;selected.view_distance_squared=200;selected.admission=SceneryAdmission::Fixed;
+        }
+        {   // Draw Distance (Trial): a piece list 1 leaves out, beyond its own limit, is admitted between kFarNear and far_distance.
+            SceneObject away{};away.admission=SceneryAdmission::Ordinary;away.view_pool=0;away.view_own_distance=true;away.view_index=1;away.view_distance_squared=1;away.view_origin={0,-2,150};
+            CHECK(!audit.view_admits(away,1,audit.view_main_eye));
+            audit.far_distance=200;CHECK(audit.view_admits(away,1,audit.view_main_eye) && audit.view_radius()>=200);
+            away.view_origin={0,-2,250};CHECK(!audit.view_admits(away,1,audit.view_main_eye));   // beyond the draw distance
+            away.view_origin={0,-2,50};CHECK(!audit.view_admits(away,1,audit.view_main_eye));    // near: the game's rules alone
+            away.view_origin={0,-2,150};away.admission=SceneryAdmission::Fixed;CHECK(!audit.view_admits(away,1,audit.view_main_eye));   // doors keep theirs
+            audit.far_distance=0;
         }
         selected.view_index=2;CHECK(!audit.selected_for_view(selected,0));audit.record_view_selection(selected,1);
         CHECK(audit.selected_for_view(selected,1) && !audit.selected_for_view(selected,0));
@@ -1916,6 +1932,7 @@ int main(int argc,char **argv) {
             // ambiguous image: refused (caves judged by the light, as before).
             ZoneLightSets sets{}; reason=discover_zone_light_sets(t,clock,sets); if(reason) printf("cave marker: %s\n",reason);
             CHECK(!reason && sets.zone==clock.zone && sets.number==0x1b4);   // (the zone's number, from the game's own read of it)
+            CHECK(sets.day);   // (the weather's records through the day: the search, the hour's reader and the walk's next step)
             for (const uintptr_t site : { clock.update+0x2b+2, t.find("8B 4E 10 85 C9 74 05 E8 ?? ?? ?? ?? 8B 46 10 85 C0 74 14 8B 40 20 8B CE 50 E8")+21 }) {
                 auto *b=reinterpret_cast<uint8_t *>(site); const auto saved=*b; *b^=4;
                 ZoneLightSets refused{}; CHECK(discover_zone_light_sets(t,clock,refused)!=nullptr && !refused.zone); *b=saved;
@@ -1927,6 +1944,13 @@ int main(int argc,char **argv) {
                     auto *b=reinterpret_cast<uint8_t *>(site); const auto saved=*b; *b^=8;
                     ZoneLightSets refused{}; CHECK(discover_zone_light_sets(t,clock,refused)!=nullptr); *b=saved;
                 }
+            }
+            // The sun's way: the arc routine's writes of its x, z and y on the zone object, one offset; a changed write refused.
+            uint32_t sun_way=0; reason=discover_sun_way(t,clock,sun_way); if(reason) printf("sun way: %s\n",reason);
+            CHECK(!reason && sun_way==0xa4);
+            for (const uintptr_t site : { clock.update+0x2b3+2, clock.update+0x2d4+2 }) {
+                auto *b=reinterpret_cast<uint8_t *>(site); const auto saved=*b; *b^=4;
+                uint32_t refused=1; CHECK(discover_sun_way(t,clock,refused)!=nullptr && !refused); *b=saved;
             }
             CelestialClockHooks moved=clock; moved.update+=4; ZoneLightSets no_sets{};
             CHECK(discover_zone_light_sets(t,moved,no_sets)!=nullptr);
@@ -1960,6 +1984,29 @@ int main(int argc,char **argv) {
             weight(-1.f); k=zone_light_kind(uintptr_t(object)); CHECK(k.weight==0.f && k.fixed==1.f);
             weight(std::numeric_limits<float>::quiet_NaN()); k=zone_light_kind(uintptr_t(object)); CHECK(k.weight==0.f && k.fixed==1.f);
             put(object,0x18,nullptr); CHECK(!zone_light_kind(uintptr_t(object)).known);
+        }
+        {   // The zone's light through the day (zone_light_day) over a made-up weather folder: three records (00:00 black,
+            // 06:00 red 255, 12:00 black: a quarter of the day's red on average, blending between them by the hour), one in
+            // a nested folder and one after the folder's end (neither counted), and the record in use now.
+            struct Node { uint8_t b[0x68]; uint32_t cell; } nodes[9]{};
+            enum { F, R0, R1, R2, N, RN, NE, E, RX };
+            const uint32_t kinds[9]={1,0x2f,0x2f,0x2f,1,0x2f,0,0,0x2f};
+            const char *hours[9]={"","0000","0600","1200","","0600","","","0600"};
+            for (int i=0;i<9;++i) {
+                memcpy(nodes[i].b+0x24,&kinds[i],4);
+                if (*hours[i]) memcpy(nodes[i].b+0x20,hours[i],4);
+                if (i<8) { nodes[i].cell=uint32_t(reinterpret_cast<uintptr_t>(&nodes[i+1])); const uint32_t c=uint32_t(reinterpret_cast<uintptr_t>(&nodes[i].cell)); memcpy(nodes[i].b+8,&c,4); }
+            }
+            nodes[R1].b[0x30+0x34]=255; nodes[R1].b[0x30+0x14+1]=255;   // (red first: the scenery's red, the characters' green)
+            nodes[RN].b[0x30+0x34]=255; nodes[RX].b[0x30+0x34]=255;
+            alignas(4) uint8_t object[0x20]{}, blender[0x10]{}, now[0x40]{};
+            const auto put=[](uint8_t *at,size_t off,const void *p) { const uint32_t v=uint32_t(reinterpret_cast<uintptr_t>(p)); memcpy(at+off,&v,4); };
+            ZoneLightDay y{};
+            CHECK(!zone_light_day(0,y) && !zone_light_day(uintptr_t(object),y));
+            put(object,0x18,now); put(object,0x10,blender); put(blender,0x0c,&nodes[F]); now[0x34+2]=51;
+            CHECK(zone_light_day(uintptr_t(object),y) && y.records==3 && y.nested==1);
+            CHECK(fabsf(y.scenery[0]-0.25f)<1e-5f && y.scenery[1]==0.f && y.scenery[2]==0.f && fabsf(y.actor[1]-0.25f)<1e-5f && y.actor[0]==0.f);
+            CHECK(fabsf(y.scenery_now[2]-0.2f)<1e-6f && y.scenery_now[0]==0.f);
         }
         {
             // R2's contract: the only writers of a placement's state are the state pass and the marker toggle.

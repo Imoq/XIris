@@ -19,6 +19,7 @@ namespace xi12
 	const char *backend_name();
 	void log(const char *fmt, ...);
 	std::wstring dll_dir();
+	std::string dll_version();   // "1.0.15", from our version resource
 
 	// ---- back end ---------------------------------------------------------------------------------------------
 	// Returns Windows' own IDirect3D8 for Backend::Native, else nullptr with the IDirect3D9 to wrap in *out9 (our own

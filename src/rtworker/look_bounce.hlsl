@@ -51,8 +51,8 @@ RWTexture2D<float4> lit : register(u0, space3);       // the sun pass's picture,
 SamplerState wrap : register(s0);                     // linear, wrapped
 SamplerState bounce_linear : register(s1);            // linear, clamped
 cbuffer job : register(b0) {
-    float4 bounce_grid[3];   // each grid's first cell and its meter spacing
-    int4 before[3];          // each grid's first cell when this job's rows were last lit
+    float4 bounce_grid[5];   // each grid's first cell and its meter spacing
+    int4 before[5];          // each grid's first cell when this job's rows were last lit
     float4 sun;              // toward the light (world, unit); w: there is a sun or moon
     float4 sun_colour;       // its colour as the game lights with it; w: the further bounces, 0 to 1
     float4 sky;              // the open sky's light; w: coloured bounce, 0 grey to 1 full
@@ -78,13 +78,15 @@ cbuffer job : register(b0) {
                              // surface (truth_shine)
     float4 least;            // the true picture and path tracing: the least light anywhere (minimum brightness), a colour;
                              // w: the dial on the light that comes by a bounce (the true picture: 1)
+    float4 steady;           // ... held steady where the meters see no open sky: each colour's factor there; w the open
+                             // sky's share at which none of it (0: off; Slot::traced_steady)
     uint4 traced_job;        // path tracing: x the bounces traced before the light meters are read (1 to 3; bit 8, the true
                              // picture's too: each pixel's own colour as layered is there, view_paint); y a check view
                              // (look_protocol.hpp's TracedView...); z the dial on characters' light (a float's bits); w how
                              // many lamps a pixel picks at random (0: a ray to every lamp in reach, as the true picture)
     float4 traced_dials;     // x, y: contact shading's strength and reach on the least light (the picture's own dials);
                              // z: surface shine on our scenery (0: matte, as the game draws it; to 1); w: its roughness
-    float4 traced_more;      // x: unused; y to w: the frame's first three fog colours (as bits, 0x00RRGGBB; Slot::traced_fog)
+    float4 traced_more;      // x: the sun's shadows' reach in units (Distant Lighting off; 0: no limit); y to w: the frame's first three fog colours (as bits, 0x00RRGGBB; Slot::traced_fog)
     float4 sky_rings[16];    // the game's own sky by height (true_job.w's bits 2 to 6: how many; under 2: none): each ring
                              // of its dome from the horizon up, its colour over the dome's mean as a level floor takes it;
                              // w: its elevation, 0 the horizon to 1 overhead
@@ -394,7 +396,7 @@ void meters(uint3 group : SV_GroupID, uint thread : SV_GroupIndex) {
     // The world cell this place holds now: the one within the grid that wraps to it.
     const int3 first = int3(bounce_grid[g].xyz);
     const int3 cell = first + ((place - first) & (count - 1));
-    const float spacing = bounce_grid[g].w;
+    const float spacing = bounce_grid[0].w * float(1u << (2u * uint(g)));   // (bounce_step 4; bounce_grid[g].w is 0 until the grid may be read)
     const float3 at = bounce_meter(cell, spacing);
     uint meter = uint(place.z * count.x * count.y) + group.x;   // after the finer grids' meters (bounce_meter_base)
     for (int k = 0; k < g; ++k)
@@ -852,6 +854,10 @@ bool truth_shown(float3 at, out int2 px, bool figure) {
 // textures, its gear, the glows on it), and a piece of scenery takes what the game's effects laid over it there (a
 // lantern's flare, a spell's light). Out of the picture, or hidden from the eye: as above.
 // `unlit`: only how far it goes is wanted (its light would not be used): 0, and no light sought at what it meets.
+// The least light at a spot whose meters read `met` and `sky`: held steady where no open sky is seen (Slot::traced_steady).
+float3 least_at(float4 met, float sky) {
+    return least.rgb * (steady.w > 0 ? lerp(1, steady.rgb, bounce_closed(met, sky, steady.w)) : 1);
+}
 float3 truth_seen(float3 from, float3 way, inout uint rng, out float far, float spread, float lead, bool unlit = false) {
     const Spot s = nearest(from, way, 4000, PICTURE_RAYS, spread, lead);
     far = s.met ? s.t : 65504.0;
@@ -863,7 +869,9 @@ float3 truth_seen(float3 from, float3 way, inout uint rng, out float far, float 
         if (unlit) return 0;
         const float3 at = from + way * far;
         if ((true_job.w & 2) && truth_shown(at, shown, true)) return view_colour[shown].rgb;
-        return tint * max(least.w * bounce_read(at, -way, -way).rgb, least.rgb);
+        float sky;
+        const float4 met = bounce_read(at, -way, -way, sky);
+        return tint * max(least.w * met.rgb, least_at(met, sky));
     }
     if (unlit) return 0;
     if (!s.met)   // (the game's water, a trial; a mirror's sky as bright as the sky itself, at an HDR world's dial)
@@ -871,8 +879,10 @@ float3 truth_seen(float3 from, float3 way, inout uint rng, out float far, float 
     if (s.back) return 0;
     const float3 at = from + way * s.t;
     const float off = 0.02 + 0.002 * s.t;
+    float sky;
+    const float4 met = bounce_read(at, s.facing, s.facing, sky);
     float3 c = s.colour * (truth_direct(at, s.facing, s.facing, off, false, 0, false, rng) +
-                           max(least.w * sun_colour.w * bounce_read(at, s.facing, s.facing).rgb, least.rgb));
+                           max(least.w * sun_colour.w * met.rgb, least_at(met, sky)));
     if ((true_job.w & 3) == 3 && truth_shown(at, shown, false)) c += max(view_colour[shown].rgb - view_before[shown].rgb, 0);
     return c;
 }
@@ -1097,7 +1107,10 @@ float3 truth_sunlit(uint2 px, Look s, float pixel, inout uint rng) {
         const bool turned = !s.marked && dot(s.face, l) <= 0;
         // (the pixel's width across the light, as the sun pass's: on our scenery stretched by how it slants to the eye)
         if (!s.marked) shadow_footprint = pixel * saturate(abs(dot(s.face, l))) / max(dot(s.face, normalize(inverse_view[3].xyz - s.p)), 0.05);
-        if (!truth_blocked(s.p + (turned ? -s.face : truth_off(s.face, l, s.marked)) * s.lift, l, 4000, s.marked ? 0.25 : 0, rng, turned))
+        // (Distant Lighting off: past the reach, lit without a ray; over its last 15 % a growing share of the rays left out)
+        const float reach = traced_more.x, far = reach > 0 ? saturate((view_w(s.d) - 0.85 * reach) / (0.15 * reach)) : 0;
+        if ((far > 0 && truth_random(rng) < far) ||
+            !truth_blocked(s.p + (turned ? -s.face : truth_off(s.face, l, s.marked)) * s.lift, l, 4000, s.marked ? 0.25 : 0, rng, turned))
             sunlit = term;
     }
     truth_card = 0;
@@ -1127,11 +1140,17 @@ Shine truth_shine_at(Look s, float3 toward) {
     h.face = card_metal ? h.n : s.face;
     // With a roughness of its own (its material's, or the material maps' texel), the dial is the roughness of the pack's
     // typical texel (0.42, its median) and the surface's own makes it blurrier or sharper, and a smoother surface mirrors
-    // more than a rougher one (as much as the dial at the median, none at 1): worn stone against its cracks.
+    // more than a rougher one (as much as the dial at the median, none at 1): worn stone against its cracks. By surface, a
+    // smooth one (metal, ice, ceramic, a character's shiny gear as metal: under stone's 0.42, fading in from 0.40 to
+    // 0.33) takes the dial at most at 15 %, so it stays sharp however blurred the rest: metal at the sharpest (0.05), ice
+    // 0.07, ceramic 0.11.
     h.rough = clamp(traced_dials.w, 0.05, 1);
     float gloss = 1;
+    const bool by_surface = (true_job.w & 128) != 0;
+    if (by_surface && s.gear > 0) s.map_rough = kCharacterRough[3] / 255.0;
     if (s.map_rough > 0) {
-        h.rough = clamp(h.rough * s.map_rough / 0.42, 0.05, 1);
+        const float dial = by_surface ? min(h.rough, lerp(0.15, 1, smoothstep(0.33, 0.40, s.map_rough))) : h.rough;
+        h.rough = clamp(dial * s.map_rough / 0.42, 0.05, 1);
         gloss = saturate((1 - s.map_rough) / 0.58);
     }
     // (a character's gear: four times the game's strength, its usual 32 of 255 half the dial; a cut-out only as metal)
@@ -1209,6 +1228,7 @@ bool truth_pixel(uint2 px, inout uint rng, uint bounces, bool cached, out float3
     float sky;
     const float4 met = bounce_read(p, n, face, sky);
     const float3 held = least.w * met.rgb;   // the meters' light here, as today's picture takes it
+    const float3 least_here = least_at(met, sky);
     const float edge = (true_job.w >> 16) * 1e-5;
     const float inside = edge > 0 ? bounce_closed(met, sky, edge) : 0;
     const bool closed = inside >= 1 && !traced_job.y;
@@ -1241,7 +1261,7 @@ bool truth_pixel(uint2 px, inout uint rng, uint bounces, bool cached, out float3
     const bool ao_ray = ao_strength > 0 && traced_dials.y > 0 && !steady && !closed;
     // (A pixel that picked its mirror runs no bounces: the answer would only scale the least light's lift, `lifted`.
     // With nothing to lift, no ray; its way is drawn all the same, so the mirror's random numbers stay as they were.)
-    if (ao_ray && mirror_only && all(least.rgb <= held)) truth_cosine(face, rng);
+    if (ao_ray && mirror_only && all(least_here <= held)) truth_cosine(face, rng);
     else if (ao_ray) {
         const float3 way = truth_cosine(face, rng);
         const float3 from = p + (marked ? way : face) * lift;
@@ -1326,13 +1346,13 @@ bool truth_pixel(uint2 px, inout uint rng, uint bounces, bool cached, out float3
     bounced = least.w * min(open * bounced, 8);   // (a rare ray that finds a lamp at arm's length must not blind)
     if (bounces_only) bounced /= 1 - mirror_odds;
     if (steady) bounced = held;
-    const float3 lifted = open * max(least.rgb - held, 0);
+    const float3 lifted = open * max(least_here - held, 0);
     float3 light = direct + bounced + lifted;
     switch (traced_job.y) {   // the check views (look_protocol.hpp's TracedView...)
     case 1: light = direct; break;
     case 2: light = bounced; break;
     case 3: light = lifted; break;
-    case 4: light = max(held, least.rgb); break;
+    case 4: light = max(held, least_here); break;
     }
     // A character's pixel (marked, and no card of its own stored at its depth: look_sun.hlsl's card_at) at the
     // characters' dial, the sun's or moon's share below too. Its traced light at 1.3 times the dial: the game lights a
