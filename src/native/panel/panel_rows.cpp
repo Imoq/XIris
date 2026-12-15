@@ -225,7 +225,7 @@ std::vector<Row> display(const C &c) {
             "The size of this panel and the FPS counter. 100% is as big as Windows' display scaling for this screen makes "
             "other programs (Windows' Settings, Display, Scale)."),
         choice("panel_lang", "Language", { { 0, "Auto (System)" }, { 1, "English" }, { 2, "Chinese (Simplified)" }, { 3, "Japanese" } },
-            "Panel display language (saved per PC, kept across characters and Reset to Defaults). Auto follows Windows' "
+            "Panel display language (saved per PC, kept across characters and Reset All Settings). Auto follows Windows' "
             "display language. Custom overrides can be placed in xiris\\settings\\lang\\<code>.txt (also /xiris lang auto|en|zh|ja)."),
         toggle("texture_memory", "Expanded Texture Memory", "Gives the game 320 MB for its textures and models instead of its own "
             "192 MB, so HD texture packs have more room before the game runs out and crashes. For every character, from the "
@@ -656,7 +656,6 @@ std::vector<Row> experimental(const C &c) {
 std::vector<Row> effects(const C &c) {
     const bool sun = c.on("sun");
     return {
-        state(sun || c.is("state_rt", "no") ? "" : "Volumetric Lighting, Ground Mist, Weather-Based Fog and God Rays need a lighting mode (Lighting, at the top)."),
         toggle("shafts", "Volumetric Lighting", "The air glows where the sun or moon reaches it and stays dark behind what "
             "blocks it: light shafts through trees, arches and gaps. Not in caves or rooms with fixed light.").off(!sun),
         slider("shaft_strength", "Volumetric Intensity", 0, 200, PCT, 100, "How much the lit air glows.").indent(1).off(!sun || !c.on("shafts")),
@@ -885,7 +884,7 @@ const std::vector<Page> &layout() {
             { "Range & Limit", nullptr, { "spell_reach", "spell_most" } } } },
         { "sky", "Sky & Air", nullptr, {
             { "Sky", "sky_living", { "sky_colour", "sky_glow", "sky_sunlight", "sky_tint" } },
-            { "Light in the Air", nullptr, { "@effects", "shafts", ">shaft_strength", "mist", "air_fog", "streaks" } } } },
+            { "Light in the Air", nullptr, { "shafts", ">shaft_strength", "mist", "air_fog", "streaks" } } } },
         { "surfaces", "Surfaces & Water", nullptr, {
             { "Materials", nullptr, { "material_maps" } },
             { "Reflections", nullptr, { "traced_shine", ">traced_rough", ">traced_surfaces", "traced_screen" } },
@@ -999,6 +998,7 @@ std::vector<std::vector<Row>> all_rows(const Values &v) {
             e.from = from, e.rows.push_back(std::move(r));
         }
     }
+    const bool other_card = c.is("state_dlss5_why", "not an NVIDIA graphics card");   // (no DLSS 5 page there at all)
     // What the lighting chosen has no switch for: it is always on there.
     const auto fixed = [&](const std::string &key) {
         return (key == "sun_own" && mode >= 2) || (mode == 3 && (key == "sun_bounce" || key == "lamps_own"));
@@ -1055,7 +1055,6 @@ std::vector<std::vector<Row>> all_rows(const Values &v) {
     std::vector<std::vector<Row>> out;
     for (const Page &p : layout()) {
         std::vector<Row> page;
-        if (!c.vr && !std::strcmp(p.word, "vr")) page.push_back(state("VR only: start XIris VR to use these."));
         for (const Section &s : p.sections) {
             const size_t first = page.size();
             page.push_back(heading(s.title));
@@ -1066,7 +1065,7 @@ std::vector<std::vector<Row>> all_rows(const Values &v) {
                 const bool own = key[0] != '@' && !fixed(key);
                 under.resize((std::min)(under.size(), size_t(depth)));
                 for (Row &r : e->second.rows) {
-                    if (r.kind == Kind::State && r.label.empty()) continue;
+                    if (r.kind == Kind::State && (r.label.empty() || (head && key == "dlss5" && other_card))) continue;
                     if (!r.key.empty() && !own) continue;   // (always on here: its lines alone)
                     r.indent = head ? 0 : depth - (s.head != nullptr);
                     if (r.kind != Kind::State) settle(r, e->second.from, under.empty() || under.back().key.empty() ? nullptr : &under.back());
@@ -1130,9 +1129,6 @@ std::vector<Row> usable(const std::vector<Row> &page) {
         i = end;
     }
     return out;
-}
-bool in_use(const std::vector<Row> &page) {
-    return std::any_of(page.begin(), page.end(), [](const Row &r) { return !r.off && r.kind != Kind::State && r.kind != Kind::Heading; });
 }
 
 namespace {

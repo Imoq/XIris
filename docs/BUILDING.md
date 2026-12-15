@@ -69,7 +69,7 @@ failed, so the shader translator's and the Windower add-on's tests run on every 
 | `src/rtworker` | The 64-bit helper: ray-traced lighting, DLSS and FSR |
 | `src/scene` | Model and animation formats |
 | `src/vr` | What the renderer and a headset program share |
-| `src/native/panel` | The settings panel, drawn by the renderer with Dear ImGui: its tabs and rows (`panel_rows.cpp`), saving and input (`panel.cpp`), and localization (`panel_i18n.cpp`) |
+| `src/native/panel` | The settings panel, drawn by the renderer with Dear ImGui: its pages and rows (`panel_rows.cpp`), saving and drawing (`panel.cpp`), typing (`panel_keys.cpp`) and localization (`panel_i18n.cpp`) |
 | `lang` | Panel translation files (`zh-CN.txt`, `ja.txt`), packaged into `xiris\lang` |
 | `addons/xiris` | The Ashita add-on: passes `/xiris` to the panel and says which character is logged in |
 | `addons/windower/xiris` | The same under Windower 4, through the command file |

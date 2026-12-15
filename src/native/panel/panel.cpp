@@ -586,6 +586,9 @@ void scale_to(unsigned height) {
     colour({ ImGuiCol_ButtonActive, ImGuiCol_Header, ImGuiCol_HeaderActive }, 0x4753A8, 1);
     colour({ ImGuiCol_SliderGrab, ImGuiCol_CheckMark, ImGuiCol_ResizeGripHovered, ImGuiCol_ResizeGripActive, ImGuiCol_SeparatorHovered, ImGuiCol_SeparatorActive }, ACCENT, 1);
     colour({ ImGuiCol_ResizeGrip }, ACCENT, 0.35f);
+    colour({ ImGuiCol_ScrollbarBg }, 0, 0);
+    colour({ ImGuiCol_ScrollbarGrab }, 0x2A2F4C, 1);
+    colour({ ImGuiCol_ScrollbarGrabHovered, ImGuiCol_ScrollbarGrabActive }, 0x4753A8, 1);
     colour({ ImGuiCol_PlotLines }, 0xC5CCFF, 1);   // (the headings)
     colour({ ImGuiCol_TextSelectedBg }, 0x4753A8, 0.8f);
     style.WindowRounding = 10, style.PopupRounding = style.FrameRounding = 6, style.ScrollbarRounding = 6;
@@ -1145,15 +1148,22 @@ void side(const Shown &s) {
     std::string group;
     for (int i = 0; i < int(list.size()); ++i) {
         if (!list[i].group.empty()) group = list[i].group;
-        if (!in_use(s.all[i]) && i != page) continue;
+        if (s.use[i].empty() && i != page) continue;
         if (!group.empty()) {
             ImGui::Dummy(ImVec2(0, 2 * scale_now));
             ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * 0.8f);
+            ImGui::SetCursorPosX(ImGui::GetStyle().FramePadding.x);
             ImGui::TextDisabled("%s", group.c_str());
             ImGui::PopFont();
             group.clear();
         }
-        if (ImGui::Selectable(list[i].title.c_str(), i == page && !query[0])) page = i, query[0] = 0;
+        const ImVec2 at = ImGui::GetCursorScreenPos();
+        const float wide = ImGui::GetContentRegionAvail().x, high = ImGui::GetFrameHeight();
+        const bool here = i == page && !query[0];
+        if (ImGui::InvisibleButton(("##page_" + list[i].word).c_str(), ImVec2(wide, high))) page = i, query[0] = 0;
+        if (here || ImGui::IsItemHovered())
+            ImGui::GetWindowDrawList()->AddRectFilled(at, ImVec2(at.x + wide, at.y + high), ImGui::GetColorU32(here ? ImGuiCol_Header : ImGuiCol_FrameBgHovered), ImGui::GetStyle().FrameRounding);
+        text_cut(list[i].title, at.x + ImGui::GetStyle().FramePadding.x, at.x + wide - 14 * scale_now, at.y);
         if (std::any_of(s.all[i].begin(), s.all[i].end(), [](const Row &r) { return r.reset; })) {   // a dot: something on it is changed
             const ImVec2 lo = ImGui::GetItemRectMin(), hi = ImGui::GetItemRectMax();
             ImGui::GetWindowDrawList()->AddCircleFilled(ImVec2(hi.x - 8 * scale_now, (lo.y + hi.y) * 0.5f), 2.5f * scale_now, ImGui::GetColorU32(ImGuiCol_SliderGrab));
@@ -1189,7 +1199,7 @@ void page_now(const Shown &s, ULONGLONG now) {
     }
     if (shown_page.word == "checks") start_settings();
     for (const Row &r : use) row(r, all);
-    if (!in_use(all))   // (what the page waits for)
+    if (use.empty())   // (what the page waits for)
         for (const Row &r : all) if (!r.needs.empty()) { dim_line(r.needs); break; }
     if (shown_page.word == "preferences") your_settings(now);
 }
@@ -1247,10 +1257,12 @@ void panel_window(ULONGLONG now) {
             float left = 0;
             for (const Tab &t : pages()) left = (std::max)(left, ImGui::CalcTextSize(t.title.c_str()).x);
             left = (std::min)((std::max)(left + 24 * scale_now, 150 * scale_now), wide * 0.35f);
+            ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(ImGui::GetStyle().ItemSpacing.x, 2 * scale_now));   // (every page in view)
             if (ImGui::BeginChild("##xiris_side", ImVec2(left, high))) side(s);
             ImGui::EndChild();
+            ImGui::PopStyleVar();
             ImGui::SameLine(0, 18 * scale_now);
-            if (ImGui::BeginChild("##xiris_page", ImVec2(0, high))) page_now(s, now);
+            if (ImGui::BeginChild("##xiris_page", ImVec2(0, high), ImGuiChildFlags_None, ImGuiWindowFlags_AlwaysVerticalScrollbar)) page_now(s, now);   // (its room always there: nothing moves when a page grows)
             ImGui::EndChild();
             ImGui::Separator();
             strip(help);

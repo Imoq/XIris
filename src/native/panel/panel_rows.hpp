@@ -56,8 +56,7 @@ int page_of(const std::string &word);     // -1: no page opens by that word
 // what it needs. "top": the line over the pages (XIris Graphics, Lighting, Quality Preset).
 std::vector<Row> rows(const std::string &page, const Values &v);
 std::vector<std::vector<Row>> all_rows(const Values &v);   // every page's, in pages()' order
-std::vector<Row> usable(const std::vector<Row> &page);     // what the panel shows of them: nothing that cannot act now
-bool in_use(const std::vector<Row> &page);                 // any setting on it can act now
+std::vector<Row> usable(const std::vector<Row> &page);     // what the panel shows of them: nothing that cannot act now (none: no such page in the sidebar)
 // The settings every word of a search is in, those named so first: the label (in English too), section, page and help.
 struct Found { int page; Row row; };
 std::vector<Found> search(const std::string &words, const std::vector<std::vector<Row>> &all);
