@@ -11,6 +11,24 @@ namespace xi12::native {
 namespace {
 // First-use driver compilation can take as long as opening a new set of pictures. The game can still draw while either is pending.
 constexpr ULONGLONG kSetupTimeoutMs = 60000;
+// How long a hand-off our queue waits for may stay unanswered before the helper is ended. The game stands still meanwhile:
+// a second, or kSettleMs for the first kSettleHandOffs after a first run (a shape or a body it did not have yet can still
+// make the driver compile).
+constexpr ULONGLONG kStallMs = 1000, kSettleMs = 5000;
+constexpr uint64_t kSettleHandOffs = 120;
+// The parts of the helper's job a hand-off asks for, each with shaders of its own.
+struct Part {
+    const char *name;
+    bool used;
+};
+constexpr unsigned kParts = 13;
+void parts_of(const look::Slot &s, Part (&parts)[kParts]) {
+    const Part all[kParts] = {{"upscaling", s.sr != 0}, {"shadow maps", s.sun && s.sun_maps}, {"traced shadows", s.sun && !s.sun_maps},
+                              {"our sunlight", s.sun_own != 0}, {"lamps", s.lamp_direct > 0}, {"light shafts", s.shaft_strength > 0},
+                              {"bounce light", s.bounce != 0}, {"path tracing", s.traced != 0}, {"water", s.water > 0},
+                              {"frame generation", s.between != 0}, {"DLSS 5", s.nr != 0}, {"bodies", s.bodies != 0}, {"ground mist", s.mist > 0}};
+    std::memcpy(parts, all, sizeof all);
+}
 // The helper's clocks (its start, new pictures, the stall): milliseconds the PC was awake. GetTickCount64 counts a sleep,
 // so a hand-off owed as the PC went to sleep ended the helper at once on waking, and the lighting was off for a minute.
 ULONGLONG awake_ms() {
@@ -275,6 +293,11 @@ void LookLink::poll() {
     } else if (state_ == Ready || record_) {
         check(own_->GetCompletedValue());
     }
+    // (Cleared here alone, once a frame: opened() and usable() never change their answer to it inside a frame.)
+    if (state_ == Ready && first_run_ && answered(first_run_)) {
+        log("native: look helper: the first run took %llu ms; the game went on without it", awake_ms() - first_run_since_);
+        first_run_ = 0;
+    }
     if (cpu_fences_ && scene_)   // shapes' uploads go by it (rt::AssetSlot::ready_after)
         InterlockedExchange64(&scene_->owner_done, LONG64(own_->GetCompletedValue()));
     if (control_) {
@@ -368,11 +391,16 @@ void LookLink::check(uint64_t own_done) {
     // The stall clock counts only work the helper owes: inputs given, no answer yet. It resets whenever done moves.
     if (inputs_->GetCompletedValue() > done) {
         const ULONGLONG now = awake_ms();
+        const ULONGLONG limit = first_run_ ? kSetupTimeoutMs : done + 1 < settled_ ? kSettleMs : kStallMs;   // (nothing waits for a first run)
         if (!stall_since_ || done != stall_done_) {
             stall_since_ = now;
             stall_done_ = done;
-        } else if (now - stall_since_ >= 1000) {
-            fail("no answer from the helper for a second (hand-off %llu)", static_cast<unsigned long long>(done + 1));
+        } else if (now - stall_since_ >= limit) {
+            if (limit == kStallMs)
+                fail("no answer from the helper for a second (hand-off %llu)", static_cast<unsigned long long>(done + 1));
+            else
+                fail("no answer from the helper for %llu seconds %s (hand-off %llu)", limit / 1000, first_run_ ? "in a first run" : "soon after a first run",
+                     static_cast<unsigned long long>(done + 1));
         }
     } else {
         stall_since_ = 0;
@@ -401,8 +429,9 @@ void LookLink::fail(const char *fmt, ...) {
         record_ = own_ ? own_->GetCompletedValue() < after_ : false;
     }
     state_ = Dead;
-    log("native: look helper stopped: %s (pid %lu, hand-off %llu, %s); the plain resize until %s",
-        why_text_, pid_, static_cast<unsigned long long>(last_n_), release, other_version_ ? "the game restarts" : "`/look helper on`");
+    log("native: look helper stopped: %s (pid %lu, hand-off %llu, %s); the game's own picture until %s",
+        why_text_, pid_, static_cast<unsigned long long>(last_n_), release, other_version_ ? "the game restarts" :
+        "a new try (Restart Lighting & Upscaling in the XIris panel)");
 }
 
 void LookLink::wait(LookLink *link, ID3D12Fence *own, HANDLE event, uint64_t value) {
@@ -581,8 +610,16 @@ bool LookLink::usable(uint64_t generation, const char *&why) {
         why = "the helper is opening new pictures";
         return false;
     }
+    if (first_run_) {
+        why = first_run_why;
+        return false;
+    }
     why = "in use";
     return true;
+}
+
+bool LookLink::answered(uint64_t n) const {
+    return (std::min)(done_->GetCompletedValue(), between_->GetCompletedValue()) >= n;
 }
 
 bool LookLink::hand_off(ID3D12CommandQueue *queue, look::Slot &slot, uint64_t after) {
@@ -600,16 +637,47 @@ bool LookLink::hand_off(ID3D12CommandQueue *queue, look::Slot &slot, uint64_t af
     look::write64(control_->written, n);
     if (FAILED(queue->Signal(inputs_.Get(), n)))
         return false;
+    last_n_ = n;
+    SetEvent(wake_);
+    // A first run: new pictures, or a part not used with them before. The driver may compile that part's shaders inside it
+    // (some only as they first run, so making them ahead is not enough), seconds when its own cache is empty. Answered
+    // within a moment it is a hand-off like any other; else our queue never waits for it, and the game draws its own
+    // picture until it is over (usable, opened).
+    Part parts[kParts];
+    parts_of(slot, parts);
+    uint32_t asked = 0;
+    for (unsigned i = 0; i < kParts; ++i)
+        asked |= parts[i].used ? 1u << i : 0u;
+    if (slot.generation != used_generation_) {
+        used_generation_ = slot.generation;
+        used_parts_ = 0;
+        settled_ = 0;
+    }
+    if (const uint32_t fresh = asked & ~used_parts_; fresh || !settled_) {
+        used_parts_ |= asked;
+        settled_ = n + kSettleHandOffs;
+        const ULONGLONG since = awake_ms();
+        while (!answered(n) && awake_ms() - since < first_run_wait_ms_ && WaitForSingleObject(process_, 1) == WAIT_TIMEOUT) {}
+        if (!answered(n)) {
+            first_run_ = n;
+            first_run_since_ = since;
+            std::string names;
+            for (unsigned i = 0; i < kParts; ++i)
+                if (fresh >> i & 1)
+                    names += (names.empty() ? "" : ", ") + std::string(parts[i].name);
+            log("native: look helper: a first run (hand-off %llu: %s); the game's own picture until it is over",
+                static_cast<unsigned long long>(n), names.empty() ? "new pictures" : names.c_str());
+            return false;
+        }
+    }
     queued_ = n;
     after_ = after;
     queue->Wait(done_.Get(), n);
-    last_n_ = n;
-    SetEvent(wake_);
     return true;
 }
 
 bool LookLink::opened(uint64_t generation) const {
-    return state_ == Ready && generation && look::read64(control_->acknowledged) == generation;
+    return state_ == Ready && acknowledged(generation);
 }
 
 void LookLink::sr_status(long &state, unsigned &result) const {
@@ -775,6 +843,8 @@ void LookLink::release() {
     pid_ = 0;
     started_ = stall_since_ = opening_since_ = 0;
     last_n_ = queued_ = after_ = stall_done_ = opening_ = 0;
+    first_run_ = first_run_since_ = used_generation_ = settled_ = 0;
+    used_parts_ = 0;
     logged_errors_ = 0;
     record_ = false;
 }
