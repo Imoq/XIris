@@ -440,8 +440,8 @@ std::vector<uint32_t> crystal_lamps_;   // glowing crystals of a kind the game l
 // out anew when the flames change; and per flame of the zone, whatever it shows, the lamp whose first flame stands
 // within 2 units of it (-1: none), so that the rules above give way to a lamp lit this way. A lamp is lit so once the
 // game has drawn one of its pictures in this zone (effect_flame_note), and from then on, in view or not. Before that, one
-// with a holder's kind (below) is too, on the schedule of the light the rules above go by for it (`scheduled`); else it
-// stays with those rules. One the server switches: once the game has run it, until the zone is left (as those rules).
+// with a holder's kind (below) is too; else it stays with those rules. One
+// the server switches: once the game has run it, until the zone is left (as those rules).
 // Each kind of such flame (what it shows, sheet or flat, and its folder): the brightest the game has drawn one, and its
 // share of that now, which is its lamps' share of full strength (the game dims and hides a lamp's picture by its own
 // schedule), as kind_gain_ is for the game's lights; 1 until there is a reading. A frame's reading of a kind, the
@@ -478,11 +478,14 @@ std::vector<uint32_t> crystal_lamps_;   // glowing crystals of a kind the game l
 // strength is the game's schedule for its kind's lights in this zone where there is a reading (kind_gain_), else its
 // picture's.
 // Its kind (lamp_kind_of, by the model that holds its first flame: `holder`, 0 none): where it has one, its light's reach
-// and full strength are its kind's (lamp_of_kind), whether the light is the game's, its twin's or its own; colour and
-// schedule stay as above.
+// and full strength are its kind's (lamp_of_kind), whether the light is the game's, its twin's or its own; its colour stays
+// as above, and its schedule is that of the light the rules above go by for it (`schedule`, a light of zone_lights_, where
+// `scheduled`), whatever the camera sees: its picture's share only where those give it no light.
 struct FlameLamp { uint32_t first=0; std::vector<uint32_t> flames; float tint[3]{}; DirectX::XMFLOAT3 at{},from{};
                    float width=0,kind_reach=0,kind_power=0,kind_colour[3]{}; bool placed=false;
-                   const LampKindRow *holder=nullptr; float table_reach=0,table_power=0; };
+                   const LampKindRow *holder=nullptr; float table_reach=0,table_power=0;
+                   uint32_t schedule=0; bool looked_up=false,scheduled=false; };
+uint64_t flame_schedules_frame_=UINT64_MAX;   // (the pairing their schedules were looked up by: lamp_pairing_frame_)
 std::vector<FlameLamp> flame_lamps_;
 std::string lamp_kinds_said_="-";   // (what the log last said of the lamps' kinds: once a zone, and again when it changes)
 std::vector<int32_t> flame_lamp_of_;
@@ -1324,14 +1327,26 @@ void look_lamps_frame(bool own) {
             // it), 1 for a light with no schedule.
             const auto share=[&](uint64_t kind,float fallback) { const auto g=kind_gain_.find(kind); return g!=kind_gain_.end() ? g->second : fallback; };
             const auto share_of=[&](const LampLight &t) { return t.always ? 1.f : t.flame>=0 && size_t(t.flame)<flames.size() ? share(kind_of(flames[size_t(t.flame)]),t.gain) : t.gain; };
-            // The light whose schedule a lamp here follows by the rules above: the game's nearest within 4 units, else the
-            // twin of the light they add for it; null: they give it none.
-            const auto scheduled=[&](const DirectX::XMFLOAT3 &at) {
-                const LampLight *best=nullptr; float least=4.f*4.f;
-                for (const auto &[key,z]:zone_lights_) if (z.scenery && z.lit) if (const float d=d2(z.at,at); d<=least) { best=&z; least=d; }
-                if (!best) for (const AddedLamp &a:added_lamps_) if (d2(flames[a.flame].at,at)<=kSame)
-                    if (const auto twin=zone_lights_.find(a.twin); twin!=zone_lights_.end() && twin->second.lit) { best=&twin->second; break; }
-                return best;
+            // The light whose schedule a lamp here follows by the rules above: the game's nearest within 4 units that is no
+            // other lamp's, else the twin of the light they add for it; null: they give it none. (Looked up anew as the
+            // lights are paired, twice a second at 60 frames a second, and once its light is gone.)
+            const bool look_up=flame_schedules_frame_!=lamp_pairing_frame_ || r_.frame%30==0;
+            const auto schedule_of=[&](FlameLamp &l) {
+                auto light=l.scheduled ? zone_lights_.find(l.schedule) : zone_lights_.end();
+                if (look_up || !l.looked_up || (l.scheduled && light==zone_lights_.end())) {
+                    const DirectX::XMFLOAT3 &at=flames[l.first].at;
+                    light=zone_lights_.end(); float least=4.f*4.f;
+                    for (auto z=zone_lights_.begin();z!=zone_lights_.end();++z) {
+                        const LampLight &t=z->second;
+                        if (!t.scenery || !t.lit || (t.flame>=0 && size_t(t.flame)<flames.size() && d2(flames[size_t(t.flame)].at,at)>kSame)) continue;
+                        if (const float d=d2(t.at,at); d<=least) { light=z; least=d; }
+                    }
+                    if (light==zone_lights_.end()) for (const AddedLamp &a:added_lamps_) if (d2(flames[a.flame].at,at)<=kSame)
+                        if (const auto twin=zone_lights_.find(a.twin); twin!=zone_lights_.end() && twin->second.lit) { light=twin; break; }
+                    l.looked_up=true; l.scheduled=light!=zone_lights_.end();
+                    if (l.scheduled) l.schedule=light->first;
+                }
+                return l.scheduled ? &light->second : nullptr;
             };
             // Flame-first lamps (lamps_flames): this frame's, each with its light, and which lamps they are.
             // (`glow`: its largest painted glow as drawn, which its light is held to, lamp_cap; `held`: it was)
@@ -1515,14 +1530,16 @@ void look_lamps_frame(bool own) {
                     }
                     if (const bool had=l.tint[0]+l.tint[1]+l.tint[2]>0; brightest>0 && (first_now || !had))   // (eased: a fire's frames differ)
                         for (int c=0;c<3;++c) l.tint[c]=had ? l.tint[c]+(now[c]-l.tint[c])*0.05f : now[c];
-                    if (const auto g=kind_gain_.find(kind_of(first)); g!=kind_gain_.end()) share=g->second;   // (see FlameLamp)
-                    if (!drawn_once) {   // (see FlameLamp: as its kind's drawn copies, and one with a holder's kind by the game's schedule)
+                    // (see FlameLamp: one with a holder's kind by the game's schedule, seen or not)
+                    const LampLight *light=l.holder ? schedule_of(l) : nullptr;
+                    const auto gain=kind_gain_.find(kind_of(first));
+                    if (light) share=share_of(*light); else if (gain!=kind_gain_.end()) share=gain->second;
+                    if (!drawn_once) {   // (as its kind's drawn copies, where there is one)
                         const auto kind=flame_kinds_.find(flame_kind(first));
                         const FlameKind *k=kind!=flame_kinds_.end() && kind->second.drawn ? &kind->second : nullptr;
-                        const LampLight *light=l.holder ? scheduled(first.at) : nullptr;
                         if (!undrawn_lamp_lights(fabsf(first.at.x)<0.5f && fabsf(first.at.z)<0.5f,first.ran,first.switched,k!=nullptr,light!=nullptr)) continue;
                         if (k) { size=k->size; own.y=first.at.y-k->rise; if (flame_glow_[l.first]) glow=k->size; }
-                        if (!kind_gain_.count(kind_of(first))) share=k ? k->share : share_of(*light);
+                        if (!light && gain==kind_gain_.end()) share=k->share;
                         if (!(l.tint[0]+l.tint[1]+l.tint[2]>0)) memcpy(l.tint,k ? k->tint : light->colour,sizeof l.tint);
                     }
                     if (!(l.tint[0]+l.tint[1]+l.tint[2]>0)) continue;
@@ -1544,6 +1561,7 @@ void look_lamps_frame(bool own) {
                     flame_lit.push_back({k,size,share,reach,power,0.f,0.f,power>0.05f*full,false,false,glow,held});
                 }
             }
+            flame_schedules_frame_=lamp_pairing_frame_;
             // (A glowing crystal's light, the game's or ours, is as wide as the crystal: nothing inside it blocks it.)
             const auto width_of=[](const LampFlame &f) { return f.glow==GlowCrystal ? kCrystalWidth : 0.f; };
             for (Near &e:nearest) for (const LampLight *z:lights_with_flame_) if (d2(z->at,e.point)<=kMoved) {
