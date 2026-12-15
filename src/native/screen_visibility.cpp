@@ -35,11 +35,11 @@ constexpr unsigned slot_capacity = 512;     // tests per frame copied for later;
 constexpr unsigned texel_bytes = 16 * 16 * 4;   // the game's 16 x 16 result picture (four bytes a pixel)
 constexpr UINT64 copy_stride = 4096;        // one test's copy: 16 rows at the 256-byte row pitch of buffer copies
 constexpr uint64_t max_age = 3;             // frames; an older result is not used
-// A jump: the camera turned or moved more than this between two consecutive tested frames. Set from the audit's joint
-// table (step2-v5): the slowest change at which a door went missing for a frame was 5-10 degrees with 1-3 units, so by
-// the design's rule each limit is half that bin's lower edge.
-constexpr float jump_cos = 0.9990482f;      // 2.5 degrees
-constexpr float jump_move_sq = 0.25f;       // 0.5 units
+// A jump: the camera moved more than 10 units between two consecutive tested frames: a cut, a teleport or a zone change.
+// A turn is none, however fast: up to 1.0.17 one of over 2.5 degrees in a frame was, and every character and door in view
+// then waited for the graphics card in turn, in every frame of the turn. With other games on the card that froze
+// the picture for up to 350 ms, and a slow frame turns further, so it kept itself going.
+constexpr float jump_move_sq = 100.f;
 
 using Texels = std::array<uint8_t, texel_bytes>;
 struct Pending {
@@ -378,7 +378,7 @@ Camera camera_of(const D3DMATRIX &v) {
     return c;
 }
 // Audit: the camera's change between two consecutive tested frames, in bins, and per bin how often the previous
-// frame's answer differed from this frame's (the jump threshold is set from these).
+// frame's answer differed from this frame's.
 constexpr float angle_bins[] = {0.25f, 0.5f, 1, 2, 5, 10, 20};   // degrees; the last bin is everything above
 constexpr float move_bins[] = {0.02f, 0.05f, 0.1f, 0.2f, 0.5f, 1, 3};   // units (yalms)
 constexpr unsigned bin_count = 8;
@@ -407,13 +407,12 @@ void camera_change(const Camera &a, const Camera &b) {
 }
 
 bool same_view(const Camera &a, const Camera &b) {
-    float dot = 0, move = 0;
+    float move = 0;
     for (int i = 0; i < 3; ++i) {
-        dot += a.forward[i] * b.forward[i];
         const float d = a.position[i] - b.position[i];
         move += d * d;
     }
-    return dot >= jump_cos && move <= jump_move_sq;
+    return move <= jump_move_sq;
 }
 
 // The unchanged game's character cadence (discovered with hooks.character_gate; offsets fixed by the matched code).
@@ -880,7 +879,7 @@ uint32_t __fastcall test(void *self, void *, const float *rect, uint32_t z, uint
     // No earlier result the rule allows. The game's own test would now wait for the graphics card, and in D3D12 that
     // is a wait for the whole of the previous frame's work: about 8 ms at 5 120 x 2 160 with the light on, a hitch
     // each time, and walking through a town it came many times a minute. Outside a camera
-    // jump (where every asker takes the game's own test, so that nothing goes missing for a frame in a fast turn) the
+    // jump (a cut, where every asker takes the game's own test: no earlier result is of this view) the
     // test is answered at once, and its own result follows from its copy one to three frames later:
     //   an asker tested the frame before whose result is late: its last known result;
     //   a character: its last known result, else visible (the game's own start value for a character, which the
@@ -945,7 +944,10 @@ uint32_t __fastcall test(void *self, void *, const float *rect, uint32_t z, uint
         c.frame = frame;
         c.usable = answer == 0;
         c.made = 0;
-        c.texels = {};
+        // Off the screen says nothing about a wall in front: a character or door coming into view is shown until its own
+        // result is back. Both are drawn depth-tested, so a wall still hides them; a name can show over low cover its
+        // character is behind for those frames, which is better than a character missing.
+        c.texels = kind == Character || kind == Door ? all_visible : all_hidden;
     } else if (ctx.served && !ctx.have_now) {
         ++ks.served;
         if (usable) ++ks.age[(std::min)(age, max_age)];

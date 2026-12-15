@@ -983,7 +983,8 @@ bool truth_water(float3 eye, float3 p, out float3 at) {
 //   mirror ray leaves along the view's reflection, spread by the roughness; the surface shows what it sees by `mirror`
 //   (a quarter of the dial looking straight at it, all of it at a grazing look) and its own colour by the rest.
 //   `rough`, `specular`, `far`: what the grain remover is told of it (matte: 1, a plain non-metal's, 65504).
-//   `mirrored`: the share of `colour` that is the water's mirror (0 off water): the game's water effects lie under it.
+//   `over`: water whose mirror lies over the game's effects there (its moving water), not under them: 1 over our own light,
+//   2 over the game's own picture (its sea), else 0.
 //   `mirror_light`: what the mirror ray saw, and its share of `colour` (a): our own grain remover smooths it apart from
 //   the matte light, each without the surface's own colour (look_clean.hlsl).
 // The water's mirror's share of a pixel's light (water_set.y, its dial): a tenth of it looking straight down, half at a
@@ -1220,8 +1221,9 @@ float3 truth_shine_seen(Look s, Shine h, float3 toward, inout uint rng, out floa
     return seen * h.tint;
 }
 bool truth_pixel(uint2 px, inout uint rng, uint bounces, bool cached, out float3 colour, out float3 albedo, out float3 normal,
-                 out float rough, out float3 specular, out float far, out float3 mirrored, out float4 mirror_light) {
-    colour = albedo = normal = mirrored = 0;
+                 out float rough, out float3 specular, out float far, out uint over, out float4 mirror_light) {
+    colour = albedo = normal = 0;
+    over = 0;
     mirror_light = 0;
     rough = 1;
     specular = 0;
@@ -1237,7 +1239,7 @@ bool truth_pixel(uint2 px, inout uint rng, uint bounces, bool cached, out float3
         albedo = 0.5 * (1 - mirror);
         normal = float3(0, -1, 0);
         specular = mirror;
-        mirrored = mirror * seen;
+        over = 2;
         mirror_light = float4(seen, mirror);
         return true;
     }
@@ -1449,7 +1451,7 @@ bool truth_pixel(uint2 px, inout uint rng, uint bounces, bool cached, out float3
     specular = mirror > 0 ? mirror * keep * tint : truth_specular(0.04, 1, dot(n, toward));
     if (own_water) { albedo = lerp(0.5, sea ? 0.5 : 0.5 * own, keep) * (1 - mirror); specular = mirror; }   // (the sea's: even, or the grain remover put each bed's own colour back)
     mirror_light = float4(seen, (own_water ? mirror : mirror * keep) * (traced_job.y ? 1 : (1 - inside) * (1 - glowing)));
-    if (wet && (traced_job.x & 512)) mirrored = mirror_light.a * seen;
+    over = !(wet && (traced_job.x & 512)) ? 0 : sea ? 2 : 1;
     // The target's flash: its light from all round (not the sun's) that much brighter, the added light white, as the game
     // pulls its flat light toward grey (on its own colour: the texture keeps its hue); the colour the grain remover
     // divides by goes up with it, so the flash is not smoothed over frames as light is (it lagged on the way up and fell
@@ -1468,10 +1470,11 @@ void truth(uint3 id : SV_DispatchThreadID) {
     if (id.x >= (uint)size.x || id.y >= (uint)size.y) return;
     const uint2 px = id.xy;
     uint rng = hash(px.x | (px.y << 16)) ^ hash(show.z * 0x9e3779b9u + 0x632be5abu);
-    float3 colour, albedo, normal, specular, mirrored;   // (the water's mirror stays under the effects in this view)
+    float3 colour, albedo, normal, specular;
+    uint over;   // (the water's mirror stays under the effects in this view)
     float4 mirror_light;
     float rough, far;
-    const bool ours = truth_pixel(px, rng, kTruthBounces, false, colour, albedo, normal, rough, specular, far, mirrored, mirror_light);
+    const bool ours = truth_pixel(px, rng, kTruthBounces, false, colour, albedo, normal, rough, specular, far, over, mirror_light);
     if (!ours) colour = view_colour[px].rgb;   // the game's picture, its effects in it
     const uint i = px.y * uint(size.x) + px.x;
     const float4 total = (show.y ? truth_sum[i] : float4(0, 0, 0, 0)) + float4(colour, 1);
@@ -1569,7 +1572,8 @@ void traced(uint3 id : SV_DispatchThreadID) {
     if (id.x >= (uint)size.x || id.y >= (uint)size.y) return;
     const uint2 px = id.xy;
     uint rng = hash(px.x | (px.y << 16)) ^ hash(show.z * 0x9e3779b9u + 0x632be5abu);
-    float3 colour, albedo, normal, specular, mirrored = 0;
+    float3 colour, albedo, normal, specular;
+    uint over = 0;
     float4 mirror_light = 0;
     float rough, far;
     // The lamp checks (look_lamps.hlsli; as the lamp pass's): in this pixel's place, a pixel not ours.
@@ -1577,11 +1581,11 @@ void traced(uint3 id : SV_DispatchThreadID) {
     bool balled = false;
     if (lamp_more.x & 4) ball = lamp_heat(px, truth_base(px)), balled = true;
     if ((lamp_more.x & 1) && lamp_ball(px, c)) ball = c, balled = true;
-    if (!balled && truth_pixel(px, rng, clamp(traced_job.x & 255, 1, kTruthBounces), true, colour, albedo, normal, rough, specular, far, mirrored, mirror_light)) {
+    if (!balled && truth_pixel(px, rng, clamp(traced_job.x & 255, 1, kTruthBounces), true, colour, albedo, normal, rough, specular, far, over, mirror_light)) {
         if (traced_job.y == 5) colour = albedo;
         if (traced_job.y == 6) colour = normal * 0.5 + 0.5;
         if (traced_job.y == 5 || traced_job.y == 6) mirror_light = 0;   // (these check views hold no light)
-        trace_albedo[px] = float4(saturate(albedo), 1);
+        trace_albedo[px] = float4(saturate(albedo), 1 - 0.5 * over);   // (a: for our own grain remover, look_clean.hlsl)
         trace_normal[px] = float4(normal, rough);
         trace_specular[px] = float4(saturate(specular), 1);
         trace_far[px] = far;
@@ -1597,6 +1601,7 @@ void traced(uint3 id : SV_DispatchThreadID) {
     trace_mirror[px] = mirror_light;
     // (The water's mirror lies on the water the game draws as an effect, not under it: darkened by the sea's sheet, the
     // open sea mirrored nothing beside a lagoon that did.)
-    if ((true_job.w & 1) && !balled) colour = effects(colour - mirrored, view_colour, view_before, px) + mirrored;
+    if ((true_job.w & 1) && !balled)
+        colour = over ? effects_under(colour, mirror_light, view_colour, view_before, px) : effects(colour, view_colour, view_before, px);
     trace_colour[px] = float4(colour, 1);
 }
