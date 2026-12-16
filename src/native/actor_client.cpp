@@ -33,7 +33,7 @@ void __fastcall model(uint32_t self, uint32_t, uint32_t actor, uint32_t body,
         }
         ~BodyScope() { scene_actor_body_scope(actor_device(),0); }
     } scope(actor, position, angle, body, look, color);
-    if (scene_actor_replace_body(actor_device(),self,actor,body,look)) return;
+    if (scene_actor_replace_body(actor_device(),self,actor,body,look,reinterpret_cast<const float *>(position))) return;
     stock_model(self, actor, body, scale, position, angle, look, color);
     if (scene_registry) scene_registry->actor_native_pose(actor, self);
 }

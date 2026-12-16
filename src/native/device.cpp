@@ -1032,7 +1032,7 @@ namespace xi12::native
 		}
 
         void disable_owned_actor_color() { if(scenery_)scenery_->actor_color.init(*this,r_,0); }
-        bool scene_actor_replace_body(uint32_t self,uint32_t actor,uint32_t body,uint32_t look) {
+        bool scene_actor_replace_body(uint32_t self,uint32_t actor,uint32_t body,uint32_t look,const float *position) {
             if(!scenery_)return false;
             auto &s=*scenery_;bool main_displayed=s.enabled && s.rendered_frame==r_.frame;
 #ifdef XI12_SCENE_DEBUG
@@ -1050,7 +1050,77 @@ namespace xi12::native
             if(result==1)s.registry.actor_native_pose(actor,self);
             // The game's body draw is skipped: turn the body's aura outline as that draw would have.
             if(result)ActorHandoff::scene_aura_step(actor);
+            if(result==1)draw_game_shadow(self,actor,position);
             return result!=0;
+        }
+        // The game's own shadow of a body we drew: its body draw ends by laying it on the ground, and we skip that draw.
+        // The step is the game's (it decides by its mode, off while our own shadows are drawn: set_legacy_shadows); the
+        // silhouette it lays down comes from our mesh. Not in the headset.
+        void draw_game_shadow(uint32_t self,uint32_t actor,const float *position) {
+            if(!game_shadow_.paint || stereo_.mode || !position || !owned_actor_alpha(actor))return;
+            const auto mode=*reinterpret_cast<const uint16_t *>(game_shadow_.mode);
+            const auto object=self+game_shadow_.object;
+            if(mode>=3 || (mode==1 && !draw_shadow_silhouette(object)))return;
+            // The states the game's body draw leaves before the step (the step sets the rest itself).
+            constexpr DWORD render[][2]{{D3DRS_CULLMODE,D3DCULL_NONE},{D3DRS_ALPHAFUNC,D3DCMP_ALWAYS},{D3DRS_ALPHAREF,0x60},
+                {D3DRS_SHADEMODE,D3DSHADE_GOURAUD},{D3DRS_NORMALIZENORMALS,FALSE},{D3DRS_RANGEFOGENABLE,FALSE},{D3DRS_SPECULARENABLE,FALSE},
+                {D3DRS_ZENABLE,D3DZB_TRUE},{D3DRS_ZFUNC,D3DCMP_LESSEQUAL}};
+            constexpr DWORD stages[][3]{{0,D3DTSS_COLOROP,D3DTOP_MODULATE2X},{0,D3DTSS_COLORARG1,D3DTA_TEXTURE},{0,D3DTSS_COLORARG2,D3DTA_CURRENT},
+                {0,D3DTSS_ALPHAOP,D3DTOP_MODULATE2X},{0,D3DTSS_ALPHAARG1,D3DTA_TEXTURE},{0,D3DTSS_ALPHAARG2,D3DTA_CURRENT},
+                {0,D3DTSS_ADDRESSU,D3DTADDRESS_CLAMP},{0,D3DTSS_ADDRESSV,D3DTADDRESS_CLAMP},{0,D3DTSS_MAGFILTER,D3DTEXF_LINEAR},{0,D3DTSS_MINFILTER,D3DTEXF_LINEAR},
+                {0,D3DTSS_TEXCOORDINDEX,0},{0,D3DTSS_TEXTURETRANSFORMFLAGS,D3DTTFF_DISABLE},{1,D3DTSS_COLOROP,D3DTOP_DISABLE},{1,D3DTSS_ALPHAOP,D3DTOP_DISABLE},
+                {1,D3DTSS_TEXCOORDINDEX,0},{1,D3DTSS_TEXTURETRANSFORMFLAGS,D3DTTFF_DISABLE}};
+            for(const auto &s:render)SetRenderState(D3DRENDERSTATETYPE(s[0]),s[1]);
+            for(const auto &s:stages)SetTextureStageState(s[0],D3DTEXTURESTAGESTATETYPE(s[1]),s[2]);
+            // Ground, not the body: it goes into the picture (the covered body's own draws are kept out), with no sun share.
+            const auto scope=body_scope_actor_; body_scope_actor_=0;
+            auto &s=*scenery_; const bool covered=s.original_actor_covered,in_picture=s.original_actor_in_picture;
+            s.original_actor_covered=s.original_actor_in_picture=false;
+            reinterpret_cast<bool(__thiscall *)(uint32_t,const float *)>(game_shadow_.paint)(object,position);
+            s.original_actor_covered=covered; s.original_actor_in_picture=in_picture; body_scope_actor_=scope;
+        }
+        // The body from the light, one flat colour into the game's shadow picture, as its body draw makes it piece by piece.
+        bool draw_shadow_silhouette(uint32_t object) {
+            Image *image=image_of(*reinterpret_cast<IDirect3DTexture8 **>(object+8));
+            if(!image || !image->res || !image->rt)return false;
+            flush_ui();
+            r_.ensure_open();
+            r_.transition(image->res,image->state,D3D12_RESOURCE_STATE_RENDER_TARGET);
+            SceneryTarget target; target.width=image->width; target.height=image->height;
+            target.color=image->res->GetDesc().Format; target.rtv=image->rtv_handle(this,0);
+            const float clear[4]{};
+            r_.list->ClearRenderTargetView(target.rtv,clear,0,nullptr);
+            DWORD render[std::size(rs_)],stages[3][32];
+            memcpy(render,rs_,sizeof render); memcpy(stages,tss_,sizeof stages);
+            const auto old_view=xf_[0],old_projection=xf_[1],old_world=xf_[10]; const auto old_vp=vp_;
+            const auto old_vs=vs_,old_ps=ps_; const auto old_uv=streams_[2]; const auto old_index=ib_;
+            const auto *old_target=independent_view_target_;
+            IDirect3DBaseTexture8 *old_textures[std::size(tex_)]; memcpy(old_textures,tex_,sizeof old_textures);
+            for(auto &t:tex_)t=nullptr;   // (the last shadow laid down left this picture bound)
+            memcpy(&xf_[0],reinterpret_cast<const void *>(game_shadow_.view),64);
+            DirectX::XMFLOAT4X4 projection;   // (the game's: right-handed, 11.25 degrees, 0.1 to 65535)
+            DirectX::XMStoreFloat4x4(&projection,DirectX::XMMatrixPerspectiveFovRH(0.19634955f,1.f,.1f,65535.f));
+            memcpy(&xf_[1],&projection,64); identity(xf_[10]);
+            vp_={0,0,target.width,target.height,0,1}; independent_view_target_=&target; ps_=0;
+            rs_[D3DRS_ZENABLE]=rs_[D3DRS_ZWRITEENABLE]=rs_[D3DRS_ALPHATESTENABLE]=rs_[D3DRS_ALPHABLENDENABLE]=rs_[D3DRS_STENCILENABLE]=FALSE;
+            rs_[D3DRS_LIGHTING]=rs_[D3DRS_FOGENABLE]=rs_[D3DRS_SPECULARENABLE]=FALSE;
+            rs_[D3DRS_CULLMODE]=D3DCULL_NONE; rs_[D3DRS_FILLMODE]=D3DFILL_SOLID; rs_[D3DRS_COLORWRITEENABLE]=15; rs_[D3DRS_TEXTUREFACTOR]=0x80ffffff;
+            tss_[0][D3DTSS_COLOROP]=tss_[0][D3DTSS_ALPHAOP]=D3DTOP_SELECTARG1;
+            tss_[0][D3DTSS_COLORARG1]=tss_[0][D3DTSS_ALPHAARG1]=D3DTA_TFACTOR; tss_[0][D3DTSS_RESULTARG]=D3DTA_CURRENT;
+            tss_[1][D3DTSS_COLOROP]=tss_[1][D3DTSS_ALPHAOP]=D3DTOP_DISABLE;
+            invalidate_owned_state();
+            bool drawn=false;
+            for(const auto &part:scenery_->actor_color.body_parts()) {
+                vs_=part.declaration; streams_[2]={part.uv,8}; ib_=part.indices; dirty_=DIRTY_ALL;
+                for(const auto &pass:part.passes)
+                    if(!pass.environment && prepare(pass.type,0,part.streams[pass.mirror])) { draw_indexed(pass.count,pass.first,0); drawn=true; }
+            }
+            memcpy(rs_,render,sizeof render); memcpy(tss_,stages,sizeof stages);
+            xf_[0]=old_view; xf_[1]=old_projection; xf_[10]=old_world; vp_=old_vp; vs_=old_vs; ps_=old_ps;
+            streams_[2]=old_uv; ib_=old_index; independent_view_target_=old_target; memcpy(tex_,old_textures,sizeof old_textures);
+            invalidate_owned_state();
+            if(drawn)*reinterpret_cast<uint8_t *>(object+4)=1;   // drawn: the step lays it down and clears this
+            return drawn;
         }
 #ifdef XI12_SCENE_DEBUG
         // Row-10 cause (debug only): on a pair frame, the environment-pass state of one body, the game's draw and ours.
@@ -5867,6 +5937,8 @@ namespace xi12::native
 			const auto *code = reinterpret_cast<const uint8_t *>(branch);
 			legacy_shadow_ = {module, {branch, branch + 1}, {code[0], code[1]}, {0x90, 0xe9}};   // (a nop, and the branch's jump always taken)
 			log("native: the game's character shadow branch found (FFXiMain+0x%X)", unsigned(branch - base));
+			if (const auto *reason = discover_game_shadow(ClientText::loaded(base), game_shadow_))
+				log("native: the game's shadows of characters XIris draws are left out (%s)", reason);
 		}
 
 		void set_legacy_shadows(bool on)
@@ -6674,6 +6746,7 @@ namespace xi12::native
 		uint64_t stereo_eye_start_ = 0;
 		uint64_t stereo_label_scope_ = 0, vr_ui_unsupported_blends_ = 0;
 		std::unordered_set<uint32_t> vr_ui_blends_logged_;   // (the blends turned away from the panel, logged once each)
+		GameShadow game_shadow_;   // its painting step, for the bodies we draw (draw_game_shadow)
 		game::CodeSwitch legacy_shadow_;   // the game's character-shadow branch (discover_legacy_shadows)
 		bool legacy_shadows_asked_ = true;   // the game's own state until set_legacy_shadows runs
 		game::CodeSwitch detail_;            // the game's scenery detail choice (discover_scenery_detail)
@@ -6846,7 +6919,7 @@ namespace xi12::native
         memcpy(data,indices,size_t(count)*2);index_buffer->Unlock();
         return true;
     }
-    bool scene_actor_replace_body(Device *d,uint32_t self,uint32_t actor,uint32_t body,uint32_t look) {return d && d->scene_actor_replace_body(self,actor,body,look);}
+    bool scene_actor_replace_body(Device *d,uint32_t self,uint32_t actor,uint32_t body,uint32_t look,const float *position) {return d && d->scene_actor_replace_body(self,actor,body,look,position);}
 	bool actor_declaration(Device *d, DWORD handle) { return d->actor_declaration(handle); }
 	bool draw_actor(Device *d, const scene::Material &material, const std::vector<ActorPartDraw> &parts, ActorLightTint tint, uint32_t game_device, bool write_depth, const ActorEnvironment *environment_transform, const ActorView *view, const ActorMaterialEffects *effects)
 	{
