@@ -76,5 +76,4 @@ static void open_page(const wchar_t *url) {
     }).detach();
 }
 void open_download() { open_page(L"https://github.com/KraturLabs/XIris/releases/latest"); }
-void open_issues() { open_page(L"https://github.com/KraturLabs/XIris/issues"); }
 }

@@ -37,8 +37,6 @@ std::string this_version() { return "1.0.15"; }
 void check_for_update() {}
 std::string newer_release() { return {}; }
 void open_download() {}
-static int issues_opened = 0;
-void open_issues() { ++issues_opened; }
 }
 
 // The stand-in renderer: its values, and every line it is sent ("defaults" puts the start values back). Of the quality
@@ -892,9 +890,6 @@ int main() {
                 frame(), frame(), frame();
                 CHECK(clip.find("1.0.15") != std::string::npos && box->ScrollMax.y > 0);
                 CHECK(on->ContentSize.y == whole.y && box->Size.y == size.y);
-                ImGui::ActivateItemByID(ImHashStr("##xiris_github", 0, on->GetID("##support")));
-                frame(), frame(), frame();
-                CHECK(issues_opened == 1);
             }
         }
         clip = "nothing for XIris";

@@ -56,8 +56,6 @@ Copies what a report needs: your XIris, graphics card and driver, changed settin
 Copy Report Info=复制报告信息
 Copied:=已复制：
 What is copied shows here.=复制的内容会显示在这里。
-Report on GitHub=在 GitHub 上报告
-Opens XIris's issues page in your browser. Copy the report info first, then paste it into a new issue.=在浏览器中打开 XIris 的 Issues 页面。请先复制报告信息，再粘贴到新的 Issue 中。
 Settings for Problem Solving=问题排查设置
 Type a setting, or paste one from a reply to your report. It is kept in xiris.ini for every character, and counts from the game's next start.=可自行输入设置，或粘贴问题反馈回复中的设置。设置保存在 xiris.ini 中，对所有角色有效，下次启动游戏时生效。
 One setting a line: its name, an equals sign and its value. Ctrl+V pastes, and so does the Paste button.=每行一项，格式为“名称 = 值”。可按 Ctrl+V 或点击“粘贴”按钮粘贴。
