@@ -227,6 +227,23 @@ int main(int argc,char **argv) {
             CHECK(0.f-two.at(5,0.f,5)<0 && -5.f-two.at(5,-5.f,5)<0);                   // (over the water it belongs to: dry)
             const WaterMap close_by=water_map_build(with(bed(1.f,2.f,0),bed(1.5f,2.f,0)));
             CHECK(close_by.stacked==0 && close_by.upper.empty() && close_by.at(5,2.f,5)==1.5f);
+            // Water the file gives no height, its bed far under 0 (Kamihr Drifts: 22.5): none until the game's sheet over it
+            // shows its height, then at the sheet's, its shore and its inside with it, and nothing round it changed.
+            WaterMap deep=water_map_build(with(bed(0.f,22.5f,0),bed(2.f,3.f,40)));
+            const auto shore_of=[](const WaterMap &m,float x,float z) { const size_t i=size_t(std::floor(z-m.origin_z))*m.width+size_t(std::floor(x-m.origin_x)); return m.shore_far[i]<255 ? m.shore[i] : WaterMap::kNone; };
+            CHECK(deep.unlevelled.size()==1 && deep.at(5,5)==WaterMap::kNone && deep.at(45,5)==2.f && shore_of(deep,14.5f,5)==WaterMap::kNone);
+            CHECK(!water_body_sheet(deep,{22.f,100,100,140,140}) && !water_body_sheet(deep,{22.f,.5f,.5f,1,1}));   // (beside it; on a fourteenth of it)
+            CHECK(water_body_sheet(deep,{22.4f,-4,-4,16,16}) && deep.at(5,5)==22.4f && deep.at(45,5)==2.f && shore_of(deep,14.5f,5)==22.4f);
+            CHECK(deep.inside[size_t(std::floor(5-deep.origin_z))*deep.width+size_t(std::floor(5-deep.origin_x))]==WaterMap::kInside);
+            CHECK(!water_body_sheet(deep,{22.4f,-4,-4,16,16}) && !water_body_sheet(deep,{15.f,-4,-4,16,16}) && !water_body_sheet(deep,{40.f,-4,-4,16,16}));   // (the nearest to its bed stays)
+            const WaterMap fresh=water_map_build(with(bed(22.4f,22.5f,0),bed(2.f,3.f,40)));
+            CHECK(deep.level==fresh.level && deep.shore_far==fresh.shore_far && deep.shore==fresh.shore && deep.inside==fresh.inside);   // (as if the file had said so)
+            // A pond with its bed at 3 is water at 0 (Windurst's), and a sheet there settles it, whatever else lies over it.
+            WaterMap pond=water_map_build(bed(0.f,3.f,0));
+            CHECK(pond.at(5,5)==0.f && !water_body_sheet(pond,{-.1f,-4,-4,16,16}) && !water_body_sheet(pond,{2.5f,-4,-4,16,16}) && pond.at(5,5)==0.f);
+            WaterMap dock=water_map_build(bed(0.f,3.36f,0));   // ... and Nashmau's, whose sheet lies at 3.4
+            CHECK(water_body_sheet(dock,{3.4f,-40,-40,80,80}) && dock.at(5,5)==3.4f && dock.marked.back()==3.4f);
+            CHECK(water_map_build(bed(0.f,.5f,0)).unlevelled.empty());   // (a shore of its own at 0)
         }
         // The sea the game draws past the water it marks (Kazham): each sheet's box at its height, the highest where two lie
         // over one square, none beyond them; and the levels the faces gave, for which sheets count.
@@ -236,6 +253,13 @@ int main(int argc,char **argv) {
             CHECK(!sea.empty() && sea.at(10,10)==-0.02f && sea.at(35,4)==-0.5f && sea.at(50,15)==WaterMap::kNone && sea.at(-10,0)==WaterMap::kNone);
             CHECK(water_sheets_build({{0,0,0,1e6f,10}}).empty());                       // wider than the limit: none
             CHECK(water_map_build(square(0.f)).marked.size()==1);
+            // A sheet by its own shape: a triangle that fades out from its corner at 0, 0 (Ceizak's fade toward the beach).
+            WaterSheet fading{3.9f,0,0,40,40};
+            CHECK(fading.shown(0,0)==255 && fading.shown(9,9)==255 && fading.shown(-1,0)==0 && fading.shown(11,0)==0);   // (no shape: its box)
+            water_sheet_shape(fading,{{0,0,.5f},{40,0,0},{0,40,0}},1,[](size_t i) { return i; });
+            CHECK(fading.shown(0,0)>220 && fading.shown(5,0)>90 && fading.shown(5,0)<140 && fading.shown(9,9)==0 && fading.shown(9,0)<20);
+            const WaterSheets faded=water_sheets_build({fading});
+            CHECK(faded.at(2,2)==3.9f && faded.at(38,38)==WaterMap::kNone && faded.share[0]>.85f);
             // A sheet counts only when most of its points lie past the marked water (a wave strip along the shore does not).
             const WaterMap marked=water_map_build(square(0.f));
             const float shore[4][2]{{1,1},{9,1},{9,9},{40,9}}, open[4][2]{{1,1},{40,1},{40,40},{1,40}};

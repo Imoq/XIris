@@ -3973,7 +3973,10 @@ namespace xi12::native
 #endif
 			if (suppress_scenery_color()) return D3D_OK;
 			effect_light_corners_stream(base_vertex_+min_vertex,vertices);   // (the corners its indices use, not its primitives + 2)
-			if (!prepare(type,prims))
+			effect_sea_indexed(start,min_vertex);
+			const bool drawn=prepare(type,prims);
+			effect_sea_indices_={};
+			if (!drawn)
 				return D3D_OK;
 			effect_light_vertices_=nullptr;
 			if (type == D3DPT_TRIANGLEFAN)
@@ -4073,7 +4076,9 @@ namespace xi12::native
 			const UINT n = fan ? 0 : index_count(type, prims);
 			UploadAlloc va, ia;
 			effect_light_corners(static_cast<const uint8_t *>(data)+size_t(min_index)*stride,stride,num_vertices);
+			effect_sea_indices_={true,isz==4,static_cast<const uint8_t *>(idx),index_count(type,prims),min_index};
 			const bool ok = prepare(type,prims) && upload_prepared(type, prims, va, UINT64(verts) * stride, fan ? nullptr : &ia, UINT64(n) * isz);
+			effect_sea_indices_={};
 			effect_light_vertices_=nullptr;
 			up_ = false;
             vr_cursor_draw_=false;
@@ -4915,7 +4920,7 @@ namespace xi12::native
 			if (effect_flame_ >= 0 && !independent_view_target_ && !ui_count_ && rt_->img == world_picture_)
 				effect_flame_note();   // (a flame or lamp as the game draws it, for its light: lamps_flames)
 			if (effect_sea_ && !independent_view_target_ && !ui_count_ && rt_->img == world_picture_)
-				effect_sea_note();   // (the sea the game draws past the water it marks: effect_lights.inl)
+				effect_sea_note(type, primitive_count);   // (the sea the game draws past the water it marks: effect_lights.inl)
 
 			// vertex input and shaders
 			const VertexDecl *decl = nullptr;

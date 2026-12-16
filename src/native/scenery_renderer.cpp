@@ -101,11 +101,11 @@ float water_deep(float3 view_at) {   // how far under the water's level a point 
  return deep;
 }
 // The sea the game draws past the water it marks (water_sheets, WaterSheets: the height of its sheet over each 4 units'
-// square, 1e30 none): how much of the four squares round a point (by nearness to their middles) have a sheet, and how
-// far over the highest of those sheets the point lies (+y is down; under it: below 0). A point under such a sheet, or
-// within 2 hundredths over it (Kazham's mud lies 0.02 under its sea's sheet), where over half the squares round it have
-// one, is the sea's.
-Texture2D<float> sea_sheets : register(t39);
+// square, 1e30 none, and how much of it shows there): how much of a sheet shows over the four squares round a point (by
+// nearness to their middles), and how far over the highest of those sheets the point lies (+y is down; under it: below 0). A point under such a sheet, or
+// within 2 hundredths over it (Kazham's mud lies 0.02 under its sea's sheet), where over half of one shows, is
+// the sea's.
+Texture2D<float2> sea_sheets : register(t39);
 float sea_sheet_near(float3 view_at, out float over) {
  const float3 at=mul(float4(view_at,1),view_to_world).xyz;
  over=1e30;
@@ -115,9 +115,9 @@ float sea_sheet_near(float3 view_at, out float over) {
  [unroll] for(int i=0;i<4;++i) {
   const int2 cell=int2(c0)+int2(i&1,i>>1);
   if(any(cell<0) || any(cell>=int2(water_sheets.zw))) continue;
-  const float l=sea_sheets.Load(int3(cell,0));
-  if(l>1e29) continue;
-  share+=(i&1 ? f.x : 1-f.x)*(i>>1 ? f.y : 1-f.y); level=min(level,l);
+  const float2 l=sea_sheets.Load(int3(cell,0));
+  if(l.x>1e29) continue;
+  share+=(i&1 ? f.x : 1-f.x)*(i>>1 ? f.y : 1-f.y)*l.y; level=min(level,l.x);
  }
  over=level-at.y;
  return share;
@@ -386,7 +386,8 @@ OwnOut ps_sun_own(OwnVertex o) {
   // The sea's level is its sheet's: a point far under it is that deep. Taken as 0 deep, its mirror lay at the point
   // itself, so a gully under the sheet's box below the sea's level (Qufim's) mirrored up to the eye's height, a line.
   if(sea) deep=max(deep,-over);
-  else if(deep>0) deep=max(deep,.4*saturate(2*share)*(1-smoothstep(.02,.22,over)));
+  // (so too where no water is marked and the sheet fades out over a bed under it: Ceizak's beach)
+  else if(deep>0 || (share>0 && over<0)) deep=max(deep,.4*saturate(2*share)*(1-smoothstep(.02,.22,over)));
  }
  // It receives the light where the game's own light here is the zone's (plain: either directional light; bump: its one).
  const bool receives=shadow_flags.y>.5 && (shadow_flags.z>.5 || (!bump && shadow_flags.w>.5));
@@ -1010,7 +1011,7 @@ bool SceneryRenderer::render(const SceneRegistry &scene,const SceneryTarget &tar
     // The zone's water (with our own light, where the zone has a water map): its map as a texture, made anew when the
     // zone's changes (before the pass's state is set: a large upload may end the command list).
     // Our own water's: two 32 bits a unit square (the level's bits, and the upper water's or, off the water, the shore's). The game's sea sheets': the
-    // height of each 4 units' square (WaterSheets).
+    // height over each 4 units' square, and how much of the sheet shows there (WaterSheets).
     const WaterMap &map=scene.water_map; const WaterSheets &sheets=scene.water_sheets;
     const bool wet=sun_own_ && water_on_ && !map.empty() && map_upload(water_tex_,scene.water_generation,map.width,map.height,DXGI_FORMAT_R32G32_UINT,[&](uint32_t *row,UINT y) {
         for(size_t x=0,i=size_t(y)*map.width;x<size_t(map.width);++x,++i) {
@@ -1018,8 +1019,8 @@ bool SceneryRenderer::render(const SceneRegistry &scene,const SceneryTarget &tar
             row[2*x+1]=map.level[i]!=WaterMap::kNone ? (map.upper.empty() ? 0 : map.upper[i]) : water_shore_packed(map,i);
         }
     });
-    const bool seas=wet && !sheets.empty() && map_upload(sheets_tex_,scene.water_sheets_generation,sheets.width,sheets.height,DXGI_FORMAT_R32_FLOAT,[&](uint32_t *row,UINT y) {
-        memcpy(row,&sheets.level[size_t(y)*sheets.width],size_t(sheets.width)*4);
+    const bool seas=wet && !sheets.empty() && map_upload(sheets_tex_,scene.water_sheets_generation,sheets.width,sheets.height,DXGI_FORMAT_R32G32_FLOAT,[&](uint32_t *row,UINT y) {
+        for(size_t x=0,i=size_t(y)*sheets.width;x<size_t(sheets.width);++x,++i) memcpy(row+2*x,&sheets.level[i],4),memcpy(row+2*x+1,&sheets.share[i],4);
     });
     const bool inside=wet && map.inside.size()==map.level.size() && map_upload(inside_tex_,scene.water_generation,map.width,map.height,DXGI_FORMAT_R8_UNORM,[&](uint32_t *row,UINT y) {
         memcpy(row,&map.inside[size_t(y)*map.width],size_t(map.width));
