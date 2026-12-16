@@ -659,6 +659,19 @@ bool LampRegistry::zone_lamp(uintptr_t generator) {
     }
     return m.lamp>0;
 }
+bool LampRegistry::zone_picture(uintptr_t generator) {
+    const auto *self=active_;
+    if(!self || !generator) return false;
+    HitchScope hitch(g_hitch.lamps);
+    Reader &readable=frame_reader(self->renderer_ ? self->renderer_->frame : 0);Setup setup{};uint32_t tags[8]{};uintptr_t root=0;
+    if(!read_setup(readable,generator,self->layout_.stream,setup) || !placed(setup)) return false;
+    const unsigned levels=chain(readable,generator,tags,root);
+    for(unsigned i=0;i<levels;++i) if(!printable(tags[i])) return false;
+    if(!picture_tags(tags,levels)) return false;
+    const auto letter=[&](unsigned i) { return char((tags[levels-1]>>(8*i))&255); };
+    const auto lower=[&](unsigned i) { return letter(i)>='a' && letter(i)<='z'; };
+    return lower(0) && (letter(1)=='_' || (lower(1) && letter(2)=='_'));
+}
 void __fastcall LampRegistry::retire(uintptr_t object,void *) {
     if(active_) { active_->sources_.erase(object);++active_->retirements_; }
     g_frame_reader_frame=~0ull;   // (memory the game frees is not taken as readable afterwards)

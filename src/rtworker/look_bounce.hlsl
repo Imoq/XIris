@@ -1039,7 +1039,11 @@ void truth_look(uint2 px, out Look s) {
     const float under_code = view_paint[uint3(px, 0)].a;
     const bool ours_under = (traced_job.x & 768) == 768 && view_sun_depth[uint3(px, 0)] < 1 && !marked && under_code > 0 && under_code < 0.998;
     const bool sheet_shown = truth_sheet(int2(px), sheet);
-    if (sheet_shown && !ours_under) {   // the game's own water: its picture, and the water's mirror on it
+    // (but a sheet more than a unit over the water our scenery knows there is another water over it, and the one seen:
+    // off Bibiki's west shore one sea lies 1.2 over the other)
+    const bool sheet_over = sheet_shown && ours_under &&
+        point_at(int2(px), asfloat(view_surface[uint3(px, 0)].x)).y - water_code_deep(under_code) - sheet.y > 1;   // (+y is down)
+    if (sheet_shown && (!ours_under || sheet_over)) {   // the game's own water: its picture, and the water's mirror on it
         s.kind = 1, s.at = sheet;
         return;
     }

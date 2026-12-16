@@ -418,24 +418,35 @@ int32_t effect_flame_=-1;
 // zone's own placed picture being drawn, while it is one whose draws are still looked at (0: none), and each such
 // generator's draws looked at in its first three frames drawn (for the zone's water map's generation).
 uintptr_t effect_sea_=0;
-struct SeaSeen { uint64_t frame=0; uint8_t frames=0; };
+struct SeaSeen { uint64_t frame=0,again=0; uint8_t frames=0; };   // (again: not looked at before this frame)
+// An indexed draw's indices, from its first (null where they are not in memory we read), and what its first corner is
+// called there; set round prepare() while such a picture draws.
+struct SeaIndices { bool indexed=false,wide=false; const uint8_t *at=nullptr; size_t count=0; UINT first=0; } effect_sea_indices_;
+void effect_sea_indexed(UINT start,UINT first) {
+    if(!effect_sea_) return;
+    const auto &b=ib_->buf; const bool wide=ib_->format==D3DFMT_INDEX32; const size_t size=wide ? 4 : 2,whole=b.dynamic ? 0 : b.shadow.size()/size;
+    effect_sea_indices_={true,wide,start<whole ? b.shadow.data()+start*size : nullptr,start<whole ? whole-start : 0,first};
+}
 std::unordered_map<uintptr_t,SeaSeen> effect_sea_seen_; uint64_t effect_sea_zone_=UINT64_MAX; unsigned effect_sea_said_=0;
 uintptr_t effect_sea_enter(uintptr_t element) {
     const uintptr_t prior=effect_sea_;
     effect_sea_=0;
     if(!look_used_.water || !scenery_ || scenery_->registry.water_map.empty()) return prior;
-    if(effect_sea_zone_!=scenery_->registry.water_generation) { effect_sea_seen_.clear(); effect_sea_zone_=scenery_->registry.water_generation; effect_sea_said_=0; }
+    if(effect_sea_zone_!=scenery_->registry.water_generation) { effect_sea_seen_.clear(); effect_sea_zone_=scenery_->registry.water_generation; if(scenery_->registry.water_sheet_list.empty()) effect_sea_said_=0; }
     const uintptr_t g=effect_generator(element);
     if(!g) return prior;
     const auto found=effect_sea_seen_.find(g);
     if(found!=effect_sea_seen_.end() && found->second.frames>=3 && found->second.frame!=r_.frame) return prior;
-    if(LampRegistry::zone_lamp(g)) effect_sea_=g;
+    if(found!=effect_sea_seen_.end() && r_.frame<found->second.again) return prior;
+    if(LampRegistry::zone_picture(g)) effect_sea_=g;
     else effect_sea_seen_[g].frames=3;   // (not one: never looked at again)
     return prior;
 }
 // One draw of such a picture into the world picture (Device::prepare): a sheet lying level (its corners within 0.05 of
-// one height), at least 32 units each way, within a unit of a level the zone's water gives, is the sea there.
-void effect_sea_note() {
+// one height), at least 32 units each way, within a unit of a level the zone's water gives, is the sea there. One of any
+// size over water the zone's file gives no height gives it its own (SceneRegistry::note_water_body), level to half a unit:
+// the steam and rings on a spring lie over it.
+void effect_sea_note(D3DPRIMITIVETYPE type,UINT primitives) {
     SeaSeen &seen=effect_sea_seen_[effect_sea_];
     if(seen.frame!=r_.frame) { seen.frame=r_.frame; ++seen.frames; }
     if(glow_view_frame_!=r_.frame || !effect_light_vertices_ || effect_light_vertex_count_<3 || (vs_&0x80000000) ||
@@ -456,13 +467,49 @@ void effect_sea_note() {
         s.x0=(std::min)(s.x0,w.x); s.z0=(std::min)(s.z0,w.z); s.x1=(std::max)(s.x1,w.x); s.z1=(std::max)(s.z1,w.z);
         points[count][0]=w.x; points[count][1]=w.z; ++count;
     }
-    // (a strip narrower than 32 units is a wave along a shore, not the sea: Valkurm's at 3.87, 24 wide, lay on its beach)
-    if(!(high-low<0.05f) || s.x1-s.x0<32 || s.z1-s.z0<32) return;
-    s.height=0.5f*(low+high);
     auto &scene=scenery_->registry;
+    s.height=0.5f*(low+high);
+    if(!(high-low<0.5f) || s.x1-s.x0<4 || s.z1-s.z0<4) return;
+    // Its shape: its triangles by its corners' alpha. (Corners past the first 16,384, or indices we cannot read: its box.)
+    const bool sea=high-low<0.05f && s.x1-s.x0>=32 && s.z1-s.z0>=32;
+    if(scene.water_map.unlevelled.empty() && (!sea || scene.water_sheet_keys.count(scene.water_sheet_key(s)))) return;   // (nothing new in it)
+    const UINT triangles=type==D3DPT_TRIANGLELIST || type==D3DPT_TRIANGLESTRIP || type==D3DPT_TRIANGLEFAN ? primitives : 0;
+    if(triangles && effect_light_vertex_count_<=16384 && (!effect_sea_indices_.indexed || (effect_sea_indices_.at && index_count(type,primitives)<=effect_sea_indices_.count))) {
+        const UINT colour=(vs_&D3DFVF_POSITION_MASK)==D3DFVF_XYZ && (vs_&D3DFVF_DIFFUSE) ? 12u+((vs_&D3DFVF_NORMAL) ? 12u : 0u)+((vs_&D3DFVF_PSIZE) ? 4u : 0u) : 0u;
+        std::vector<WaterSheetCorner> corners(effect_light_vertex_count_);
+        for(UINT v=0;v<effect_light_vertex_count_;++v) {
+            XMFLOAT3 p; effect_light_corner(v,0,&p,12);
+            XMFLOAT3 w; XMStoreFloat3(&w,XMVector3TransformCoord(XMLoadFloat3(&p),to));
+            uint32_t c=0xFF000000u; if(colour && colour+4<=effect_light_stride_) effect_light_corner(v,colour,&c,4);
+            corners[v]={w.x,w.z,float(c>>24)/255};
+        }
+        water_sheet_shape(s,corners,triangles,[&](size_t i) {
+            const size_t t=i/3,k=i%3,n=type==D3DPT_TRIANGLELIST ? i : type==D3DPT_TRIANGLESTRIP ? t+k : k ? t+k : 0;
+            const auto &from=effect_sea_indices_;
+            if(!from.indexed) return n;
+            uint32_t at=0; memcpy(&at,from.at+n*(from.wide ? 4 : 2),from.wide ? 4 : 2);
+            return size_t(at)-from.first;
+        });
+    }
+    // (its colour factor's alpha, which each of the game's sheets fades by: an eighth and more on those that show; one that
+    // does not is looked at again every 64 frames, as it may come up: Ro'Maeve's water by the moon)
+    const bool shown=(rs_[D3DRS_TEXTUREFACTOR]>>24)>=32;
+    const auto water=scene.note_water_body(s,shown);
+    if(water.changed && effect_sea_said_<16)
+        log("native: water: the game's sheet at %.2f over %.0f %.0f to %.0f %.0f %s%s",s.height,s.x0,s.z0,s.x1,s.z1,
+            shown ? "gives the water under it its height (the zone's file gives none)" : "does not show: no water under it now",
+            ++effect_sea_said_==16 ? "; no more said this zone" : "");
+    if(!shown && !scene.water_map.unlevelled.empty()) seen.frames=0,seen.again=r_.frame+64;
+    // (a strip narrower than 32 units is a wave along a shore, not the sea: Valkurm's at 3.87, 24 wide, lay on its beach;
+    // the surface of a body that has its height from it is the water there at any size, its mirror whole over a bed a hair
+    // under it: the Chocobo Circuit's sea)
+    if(water.body) { if(!(high-low<0.05f)) return; }
+    else if(!sea) return;
     bool near_level=false;
     for(const float l:scene.water_map.marked) near_level=near_level || std::fabs(l-s.height)<=1.f;
-    if(!near_level || !water_sheet_past_marked(scene.water_map,points,count,s.height) || !scene.note_water_sheet(s)) return;
+    if(!water.body && (!near_level || !water_sheet_past_marked(scene.water_map,points,count,s.height))) return;
+    if(!water.body) water_sheet_open(s);
+    if(!scene.note_water_sheet(s)) return;
     if(effect_sea_said_<16) log("native: water: the game's sea sheet at %.2f over %.0f %.0f to %.0f %.0f taken as water (%zu sheets, the map %d x %d squares of %.0f units)%s",
         s.height,s.x0,s.z0,s.x1,s.z1,scene.water_sheet_list.size(),scene.water_sheets.width,scene.water_sheets.height,WaterSheets::kCell,++effect_sea_said_==16 ? "; no more said this zone" : "");
 }

@@ -298,15 +298,22 @@ struct SceneRegistry {
     WaterMap water_map{}; uint64_t water_generation=0;
     bool water_wanted=false, water_read=false;   // (water_read: this snapshot's faces were made into the map)
     // ... and the sea the game draws past it (water_map.hpp's WaterSheets), from the sheets' draws as Device notes them;
-    // its generation tells a new one. Each sheet once (its box rounded to a tenth).
+    // its generation tells a new one. Each sheet once (its box rounded to a tenth). A sheet over water the zone's file
+    // gives no height gives it its own (water_body_sheet): the water map changes, and its generation.
     std::vector<WaterSheet> water_sheet_list; WaterSheets water_sheets{}; uint64_t water_sheets_generation=0;
     std::unordered_set<uint64_t> water_sheet_keys;
-    bool note_water_sheet(const WaterSheet &sheet) {
+    static uint64_t water_sheet_key(const WaterSheet &sheet) {
         const auto r=[](float v) { return uint64_t(int64_t(std::lround(v*10))&0xFFFF); };
-        const uint64_t key=r(sheet.height)|r(sheet.x0)<<16|r(sheet.z0)<<32|r(sheet.x1)<<48^r(sheet.z1)*0x9E3779B97F4A7C15ull;
-        if(water_sheet_list.size()>=4096 || !water_sheet_keys.insert(key).second) return false;
+        return r(sheet.height)|r(sheet.x0)<<16|r(sheet.z0)<<32|r(sheet.x1)<<48^r(sheet.z1)*0x9E3779B97F4A7C15ull;
+    }
+    bool note_water_sheet(const WaterSheet &sheet) {
+        if(water_sheet_list.size()>=4096 || !water_sheet_keys.insert(water_sheet_key(sheet)).second) return false;
         water_sheet_list.push_back(sheet); water_sheets=water_sheets_build(water_sheet_list); ++water_sheets_generation;
         return true;
+    }
+    WaterBodySheet note_water_body(const WaterSheet &sheet,bool shown) {
+        const auto said=water_body_sheet(water_map,sheet,shown);
+        water_generation+=said.changed; return said;
     }
     bool view_requested=false, view_ready=false;
 #ifdef XI12_SCENE_DEBUG

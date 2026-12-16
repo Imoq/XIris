@@ -110,6 +110,10 @@ public:
     // Whether a generator is such a lamp's, run or not (the game's emitter range, Device's lamp_emitter_distance).
     // Lists and marks nothing.
     static bool zone_lamp(uintptr_t generator);
+    // Whether a generator is a placed picture of a zone's data file (the zone's own, or a town's part), known by the
+    // file's name alone (one or two letters and an underscore: `f_ya`, `t_ju`, `wt_b`; a spell's, a body's and an
+    // event's are others), so it needs no light of that file first: Yahse's and Cape Teriggan's have none.
+    static bool zone_picture(uintptr_t generator);
     // The listed flame a generator the game ran is (its index in flames(); -1: none, or not met yet). Lists nothing.
     static int32_t flame_of(uintptr_t generator);
 private:
