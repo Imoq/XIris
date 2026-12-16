@@ -164,11 +164,20 @@ void effect_groups(Saved &s) {
     if (const auto it = s.find("spell_light"); it != s.end())
         for (const char *k : { "ability_light", "skill_light", "monster_light", "pet_light", "craft_light" }) s.emplace(k, it->second);
 }
+// A file from before Volumetric Lighting's 0 % was its off (format 4 or older): it had a switch beside how strong it was
+// (`shafts`; below 0: not in the file, so the preset's, on from High).
+void volumetric_switch(Saved &s, double shafts) {
+    if (shafts < 0) { if (num(s, "preset") < 3) s.erase("shaft_strength"); }
+    else if (shafts == 0) s["shaft_strength"] = "0";
+    else s.emplace("shaft_strength", "0.5");
+}
+constexpr int SAVED_FORMAT = 5;   // what a file or a settings code of this XIris means (read_text: what an older one meant)
 // Settings as key=value lines (a file's, or a settings code's), into `into`: only remembered keys with numbers.
 void read_text(const std::string &lines, Saved &into) {
     int format = 1;
     bool lamps_gi_off = false;   // the switch Lamps & Torches in GI, now Lamp GI Intensity's 0 %
     double traced_dlss = 0;      // path tracing's own upscaling mode, before format 3
+    double shafts = -1;          // Volumetric Lighting's switch, before format 5
     for (size_t at = 0; at < lines.size();) {
         size_t end = lines.find('\n', at);
         if (end == std::string::npos) end = lines.size();
@@ -185,12 +194,14 @@ void read_text(const std::string &lines, Saved &into) {
         if (key == "traced_characters" && number(v, n)) key = "traced_bodies", v = text(std::clamp(n / 1.3, 0.5, 3.0));
         if (key == "bounce_lamps" && number(v, n) && n == 0) lamps_gi_off = true;
         if (key == "traced_dlss" && number(v, n)) traced_dlss = n;
+        if (key == "shafts" && number(v, n)) shafts = n;
         if (remembered(key) && number(v, n)) into[key] = v;
     }
     if (lamps_gi_off) into["bounce_lamp_strength"] = "0";
     if (format < 2) from_older(into);
     if (format < 3) one_upscaling_mode(into, traced_dlss);
     if (format < 4) effect_groups(into);
+    if (format < 5) volumetric_switch(into, shafts);
 }
 bool read_into(const std::wstring &path, Saved &into) {
     FILE *f = _wfopen(path.c_str(), L"r");
@@ -208,7 +219,7 @@ void write_saved() {
     FILE *f = _wfopen(aside.c_str(), L"w");
     save_failed = !f;   // said in the panel
     if (!f) return;
-    fprintf(f, "format=4\n");   // (read_into: what an older file meant)
+    fprintf(f, "format=%d\n", SAVED_FORMAT);
     for (const auto &k : order())
         if (auto it = saved.find(k); it != saved.end()) fprintf(f, "%s=%s\n", k.c_str(), it->second.c_str());
     // written aside, then put in place: a game stopped halfway never leaves half a file
@@ -853,11 +864,11 @@ float name_cut(const Row &r, float from, float to, float y, ImGuiCol colour = Im
     text_cut(name, from, room, y, colour);
     const float end = (std::min)(from + ImGui::CalcTextSize(name.c_str()).x, room);
     if (tag.empty()) return end;
-    const float top = y + ImGui::GetStyle().FramePadding.y;
+    const float left = end + pad, top = y + ImGui::GetStyle().FramePadding.y;
     ImDrawList *d = ImGui::GetWindowDrawList();
-    d->AddRectFilled(ImVec2(end + pad, top - scale_now), ImVec2(end + pad + tag_wide, top + ImGui::GetTextLineHeight() + scale_now), ImGui::GetColorU32(AMBER), 4 * scale_now);
-    d->AddText(ImVec2(end + 2 * pad, top), ImGui::GetColorU32(IM_COL32(0x20, 0x18, 0x06, 0xFF)), tag.c_str());
-    return end + pad + tag_wide;
+    d->AddRectFilled(ImVec2(left, top - scale_now), ImVec2(left + tag_wide, top + ImGui::GetTextLineHeight() + scale_now), ImGui::GetColorU32(AMBER), 4 * scale_now);
+    d->AddText(ImVec2(left + pad, top), ImGui::GetColorU32(IM_COL32(0x20, 0x18, 0x06, 0xFF)), tag.c_str());
+    return left + tag_wide;
 }
 // The cursor put at a place and left there (ImGui wants an item after it, or the window would not grow to it).
 void go_to(const ImVec2 &at) {
@@ -1018,9 +1029,13 @@ void row(const Row &r, const std::vector<Row> &page_rows, int where = -1, bool a
     }
     const Shown &s = pages_shown;
     const float number = (std::min)(r.number_width + style.ItemSpacing.x, wide * .28f);
-    const float column = (std::min)((std::max)({ s.list, number + 130 * scale_now, (std::min)(wide * 0.38f, 480 * scale_now) }), wide * (r.kind == Kind::Slider ? .53f : .48f)), taken = r.kind == Kind::Toggle ? high * 2 : column + style.ItemSpacing.x;
+    float column = (std::min)((std::max)({ s.list, number + 130 * scale_now, (std::min)(wide * 0.38f, 480 * scale_now) }), wide * (r.kind == Kind::Slider ? .53f : .48f));
+    const bool trial = trial_at(r) != std::string::npos;
+    if (trial && r.kind == Kind::Slider)   // (a shorter slider, so the tag stays beside the name)
+        column = (std::max)(number + 60 * scale_now, (std::min)(column, edge - space - style.ItemSpacing.x - at.x - in - ImGui::CalcTextSize(r.label.c_str()).x - 18 * scale_now));
+    const float taken = r.kind == Kind::Toggle ? high * 2 : column + style.ItemSpacing.x;
     const float label_width = edge - taken - space - at.x - in;
-    const bool wrap = where < 0 && label_width > mark * 3 && ImGui::CalcTextSize(r.label.c_str()).x > label_width;
+    const bool wrap = !trial && where < 0 && label_width > mark * 3 && ImGui::CalcTextSize(r.label.c_str()).x > label_width;
     const float row_height = wrap ? ImGui::CalcTextSize(r.label.c_str(), nullptr, false, label_width).y + 2 * style.FramePadding.y : high;
     next.y = at.y + row_height + style.ItemSpacing.y;
     const bool hot = ImGui::IsWindowHovered(ImGuiHoveredFlags_AllowWhenBlockedByActiveItem) && ImGui::IsMouseHoveringRect(at, ImVec2(at.x + wide, at.y + row_height));
@@ -1093,8 +1108,18 @@ bool change_ini(const Lines &lines) {   // each key to its value, "" to take its
     return false;
 }
 void frame_times(bool bar);
+// What a button put on the clipboard, in a box that is always there and scrolls: nothing moves.
+void copied_box(const char *id, const std::string &copied, float height) {
+    ImGui::PushStyleColor(ImGuiCol_ScrollbarGrab, ImGui::GetStyleColorVec4(ImGuiCol_SliderGrab));   // (the usual one is lost on the box's colour)
+    if (ImGui::BeginChild(id, ImVec2(0, height), ImGuiChildFlags_FrameStyle)) {
+        if (copied.empty()) dim_line(tr("What is copied shows here."));
+        else dim_line(tr("Copied:")), dim_line(copied);
+    }
+    ImGui::EndChild();
+    ImGui::PopStyleColor();
+}
 // At the top of the Diagnostics page: what a report needs, onto the clipboard. Shown once copied, so it is seen before it is
-// posted, in a box that is always there and scrolls: nothing moves. It ends at `bottom` (the Frame Time beside it); 0: none beside.
+// posted. The box ends at `bottom` (the Frame Time beside it); 0: none beside.
 void report_info(float bottom) {
     static std::string copied;
     heading(tr("Report a Problem"));
@@ -1106,13 +1131,7 @@ void report_info(float bottom) {
         ImGui::SetNextWindowScroll(ImVec2(0, 0));
     }
     const float line = ImGui::GetTextLineHeight(), least = 3 * line + 2 * ImGui::GetStyle().FramePadding.y;
-    ImGui::PushStyleColor(ImGuiCol_ScrollbarGrab, ImGui::GetStyleColorVec4(ImGuiCol_SliderGrab));   // (the usual one is lost on the box's colour)
-    if (ImGui::BeginChild("##xiris_copied", ImVec2(0, bottom ? (std::max)(least, bottom - ImGui::GetCursorScreenPos().y) : least + 3 * line), ImGuiChildFlags_FrameStyle)) {
-        if (copied.empty()) dim_line(tr("What is copied shows here."));
-        else dim_line(tr("Copied:")), dim_line(copied);
-    }
-    ImGui::EndChild();
-    ImGui::PopStyleColor();
+    copied_box("##xiris_copied", copied, bottom ? (std::max)(least, bottom - ImGui::GetCursorScreenPos().y) : least + 3 * line);
 }
 // Under that, over the page's rows: the lines of xiris.ini a reply to a report asks for, and any of them at will, typed
 // or pasted here rather than into the file. What they do is shown before anything is saved. The renderer reads the file
@@ -1139,7 +1158,7 @@ void start_settings() {
     static char wanted[2048] = "";
     const bool keys = follow_game_keyboard();
     ImGui::InputTextMultiline("##xiris_start", wanted, sizeof wanted, ImVec2(-FLT_MIN, ImGui::GetTextLineHeight() * 3 + 2 * ImGui::GetStyle().FramePadding.y),
-                              keys ? 0 : ImGuiInputTextFlags_ReadOnly);
+                              ImGuiInputTextFlags_WordWrap | (keys ? 0 : ImGuiInputTextFlags_ReadOnly));
     tell_item(tr("Settings for Problem Solving"), tr("One setting a line: its name, an equals sign and its value. Ctrl+V pastes, and so does the Paste button."));
     std::string text = wanted;
     text.erase(std::remove(text.begin(), text.end(), '`'), text.end());   // (a post's marks round a line of code)
@@ -1189,42 +1208,52 @@ void start_settings() {
 
 // Under the Preferences page's rows: the character's settings as a whole.
 void your_settings(ULONGLONG now) {
-    heading(tr("Your Settings"));
     if (!character.empty()) {
-        // A settings code to post online, and one from someone else: through the clipboard.
-        if (ImGui::Button((std::string(tr("Share")) + "##xiris_share").c_str())) ImGui::SetClipboardText(to_code(saved, 3).c_str());
+        // A settings code to post online, and one from someone else.
+        static std::string copied;
+        heading(tr("Share Your Look"));
+        if (ImGui::Button((std::string(tr("Share")) + "##xiris_share").c_str())) {
+            copied = to_code(saved, SAVED_FORMAT);
+            ImGui::SetClipboardText(copied.c_str());
+            ImGui::SetNextWindowScroll(ImVec2(0, 0));
+        }
         tell_item(tr("Share"), tr("Puts a settings code for your look on the clipboard, to post for others. Frame rate, upscaling, DLSS, frame generation and VR settings are left out, and so are HDR's switch and its two brightness values, which are your screen's."));
-        ImGui::SameLine();
-        // Import reads the clipboard only when Paste is pressed, keeps only the code's own settings (never other text that was
-        // copied), and shows them before anything changes.
-        static std::string pasted;
-        static bool no_code = false;
-        if (ImGui::Button((std::string(tr("Import")) + "##xiris_import").c_str())) pasted.clear(), no_code = false, ImGui::OpenPopup("##xiris_import");
-        tell_item(tr("Import"), tr("Takes a settings code someone posted: copy it, press Import, then Paste. Your frame rate, upscaling, DLSS, frame generation and VR settings are kept, and so are HDR's switch and its two brightness values."));
+        const float box = ImGui::GetTextLineHeight() * 3 + 2 * ImGui::GetStyle().FramePadding.y;
+        copied_box("##xiris_shared", copied, box);
+        // Only the code's own settings are kept, never other text, and nothing changes before Import is confirmed.
+        heading(tr("Import a Look"));
+        dim_line(tr("Paste a settings code someone shared, or type one."));
+        static char wanted[16384] = "";
+        ImGui::InputTextMultiline("##xiris_code", wanted, sizeof wanted, ImVec2(-FLT_MIN, box),
+                                  ImGuiInputTextFlags_WordWrap | (follow_game_keyboard() ? 0 : ImGuiInputTextFlags_ReadOnly));
+        const char *const help = tr("Takes a settings code someone posted. Your frame rate, upscaling, DLSS, frame generation and VR settings are kept, and so are HDR's switch and its two brightness values.");
+        tell_item(tr("Import"), help);
+        const bool code = !from_code(wanted).empty();
+        ImGui::BeginDisabled(!code);
+        if (ImGui::Button((std::string(tr("Import")) + "##xiris_import").c_str())) ImGui::OpenPopup("##xiris_import");
+        ImGui::EndDisabled();
+        tell_item(tr("Import"), help);
         if (ImGui::BeginPopup("##xiris_import")) {
-            if (pasted.empty()) {
-                ImGui::TextUnformatted(no_code ? tr("No XIris settings code on the clipboard.") : tr("Copy a settings code, then press Paste."));
-                if (ImGui::Button((std::string(tr("Paste")) + "##xiris_import").c_str())) {
-                    const char *clip = ImGui::GetClipboardText();
-                    const std::string lines = from_code(clip ? clip : "");
-                    pasted.clear(), no_code = lines.empty();
-                    if (!no_code) {
-                        pasted = "XIris:" + lines;
-                        std::replace(pasted.begin(), pasted.end(), '\n', ';');
-                        pasted.pop_back();   // (the last line's)
-                    }
-                }
-            } else {
-                ImGui::PushTextWrapPos(ImGui::GetFontSize() * 30);
-                ImGui::TextUnformatted(pasted.c_str());
-                ImGui::PopTextWrapPos();
-                ImGui::Text(tr("Replace %s's settings with this code?"), character.c_str());
-                if (ImGui::Button((std::string(tr("Apply")) + "##xiris_import").c_str())) { import_code(pasted); ImGui::CloseCurrentPopup(); }
+            ImGui::Text(tr("Replace %s's settings with this code?"), character.c_str());
+            if (ImGui::Button((std::string(tr("Apply")) + "##xiris_import").c_str())) {
+                import_code(wanted);
+                wanted[0] = 0;
+                ImGui::CloseCurrentPopup();
             }
             ImGui::SameLine();
             if (ImGui::Button((std::string(tr("Cancel")) + "##xiris_import").c_str())) ImGui::CloseCurrentPopup();
             ImGui::EndPopup();
         }
+        ImGui::SameLine();
+        if (ImGui::Button((std::string(tr("Paste")) + "##xiris_code").c_str())) {
+            const char *clip = ImGui::GetClipboardText();
+            snprintf(wanted, sizeof wanted, "%s", clip ? clip : "");
+            ImGui::ClearActiveID();   // (the box, if it has the keyboard, would put its own text back)
+        }
+        if (!code && std::strspn(wanted, " \t\r\n") != std::strlen(wanted)) dim_line(tr("This is not an XIris settings code."));
+    }
+    heading(tr("Your Settings"));
+    if (!character.empty()) {
         const auto &list = others(now);
         if (!list.empty()) {
             if (std::find(list.begin(), list.end(), copy_from) == list.end()) copy_from = list[0];
@@ -1357,7 +1386,7 @@ void side(const Shown &s) {
         ImGui::InputTextWithHint("##xiris_find", tr("Search settings"), query, sizeof query, ImGuiInputTextFlags_EscapeClearsAll);
         tell_item(tr("Search settings"), tr("Finds a setting by its name or by what it does. Enter, or a click outside the box, gives the keys back to the game."));
     }
-    const auto entry = [](int i, const std::string &title) {
+    const auto entry = [](int i, const std::string &title, bool waits = false) {
         ImGui::PushID(i);
         const ImVec2 at = ImGui::GetCursorScreenPos();
         const float wide = ImGui::GetContentRegionAvail().x, high = ImGui::GetFrameHeight();
@@ -1365,7 +1394,7 @@ void side(const Shown &s) {
         if (ImGui::InvisibleButton("##page", ImVec2(wide, high))) page = i, query[0] = 0;
         if (here || ImGui::IsItemHovered())
             ImGui::GetWindowDrawList()->AddRectFilled(at, ImVec2(at.x + wide, at.y + high), ImGui::GetColorU32(here ? ImGuiCol_Header : ImGuiCol_FrameBgHovered), ImGui::GetStyle().FrameRounding);
-        text_cut(title, at.x + ImGui::GetStyle().FramePadding.x, at.x + wide - ImGui::GetStyle().FramePadding.x, at.y);
+        text_cut(title, at.x + ImGui::GetStyle().FramePadding.x, at.x + wide - ImGui::GetStyle().FramePadding.x, at.y, waits ? ImGuiCol_TextDisabled : ImGuiCol_Text);
         ImGui::PopID();
     };
     entry(-1, tr("Home"));
@@ -1377,7 +1406,8 @@ void side(const Shown &s) {
         const int i = n == prefs ? vr : n == vr ? prefs : n;
         if (n == prefs) group = list[prefs].group;
         else if (i != prefs && !list[i].group.empty()) group = list[i].group;
-        if (s.use[i].empty() && i != page) continue;
+        // A page with nothing to set now is dimmed and says what it needs; one that can have nothing here is not there.
+        if (s.use[i].empty() && i != page && (i == vr || s.all[i].empty())) continue;
         if (!group.empty()) {
             ImGui::Dummy(ImVec2(0, 2 * scale_now));
             ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * 0.8f);
@@ -1386,7 +1416,7 @@ void side(const Shown &s) {
             ImGui::PopFont();
             group.clear();
         }
-        entry(i, list[i].word == "checks" ? tr("Help & Diagnostics") : list[i].title);
+        entry(i, list[i].word == "checks" ? tr("Help & Diagnostics") : list[i].title, s.use[i].empty());
     }
 }
 void page_title(const std::string &title) {

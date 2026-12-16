@@ -571,11 +571,11 @@ std::array<float,3> crystal_colour(uint64_t kind) const {
     if (most>0) for (int i=0;i<3;++i) c[i]=s[i]/most;
     return c;
 }
-bool lamp_halo_hidden_=false;   // this effect draw is a lamp's glow card, not drawn (lamp_halos off; effect_order_dispatch)
-// A lamp's glow card (lamp_halos off): a card kept turned to the screen whose generator is a placed flat picture of a kind
+bool lamp_halo_hidden_=false;   // this effect draw is a lamp's glow card, not drawn (effect_order_dispatch)
+// A lamp's glow card, never drawn beside our own lamps (their light is in its place): a card kept turned to the screen whose generator is a placed flat picture of a kind
 // that is a light source's (flame_by_ bit 4, from the lamp pairing), so a fountain's spray, smoke or a spell keeps its own.
 bool lamp_halo_card(uintptr_t element) const {
-    if (look_used_.lamp_halos || !look_used_.look || !look_used_.lamps_own || flame_by_.empty() || !scenery_ || !scenery_->registry.lamps) return false;
+    if (!look_used_.look || !look_used_.lamps_own || flame_by_.empty() || !scenery_ || !scenery_->registry.lamps) return false;
     const int32_t f=LampRegistry::flame_of(effect_card_generator(element));
     const auto &flames=scenery_->registry.lamps->flames();
     return f>=0 && size_t(f)<flames.size() && size_t(f)<flame_by_.size() && !flames[size_t(f)].sheet && (flame_by_[size_t(f)]&4);
@@ -2518,7 +2518,7 @@ void helper_slot_fill(look::Slot &slot,UINT w,UINT h,const float (&jitter)[2],bo
     // Light shafts: the sun's or moon's light in the air, in its colour as we shade with it (a cave's fixed light casts
     // none; during a weather blend toward one, they fade with it).
     const float open=1.f-cave_share_;
-    slot.shaft_strength=slot.sun && sun_celestial_ && look_used_.shafts ? look_used_.shaft_strength*open : 0.f;
+    slot.shaft_strength=slot.sun && sun_celestial_ ? look_used_.shaft_strength*open : 0.f;
     for (unsigned i=0;i<3;++i) slot.shaft_colour[i]=sun_light_diffuse_[i]*sun_fade_*night_moon_*sun_tint_[i];
     // The air: ground mist in the shafts' walk (so it needs the same light: a zone lit by the sun or moon), and how thick
     // the air is: by the dial, the game's own fog range against kAirFogEnd (a clear day's), between a third and four times.
