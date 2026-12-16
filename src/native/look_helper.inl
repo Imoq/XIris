@@ -3580,14 +3580,9 @@ void look_shape_sun(const D3DVECTOR &game,bool own,uint64_t epoch,float keep,int
         sun_swing_turned_=swinging ? sun_swing_turned_+turn : 0.f;
         if (sun_swing_turned_>90.f) sun_swing_tick_=tick;   // (a hand-over: a slow frame of a sped-up day is no swing)
         sun_swinging_=swinging; sun_along_=galong;
-        if (look_used_.sun_horizon) {   // nothing at the horizon, everything from the height up, eased between
-            const float t=(std::min)(1.f,height/look_used_.sun_horizon_height);
-            fade=swinging && !real ? 0.f : t*t*(3.f-2.f*t);   // (and none of the game's light while it still swings)
-        }
+        if (look_used_.sun_horizon) fade=swinging && !real ? 0.f : look_horizon_fade(height);   // (none of the game's light while it still swings)
         sun_along_frame_=r_.frame; sun_along_epoch_=epoch;
-        // The path squeezed toward overhead (90 % of the game's swing) and the light never under 20 degrees high.
-        float use=90.f+(along-90.f)*0.9f;
-        if (90.f-fabsf(use-90.f)<20.f) use=use<90.f ? 20.f : 180.f-20.f;
+        const float used=look_light_height(height),use=along<90.f ? used : 180.f-used;
         shaped=real;
         if (use!=along) { ray[0]=cosf(use/degrees)*length; ray[1]=sinf(use/degrees)*length; shaped=true; }
         if (look_used_.sun_tilt!=0.f) {   // the path turned toward the south (-z): the light travels north as it comes down (below 0: north, mirrored)

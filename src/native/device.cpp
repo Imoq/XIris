@@ -6340,11 +6340,12 @@ namespace xi12::native
 			const float hours = environment_.zone_day(day) && day.records <= 1 ? 0.f : 1.f;
 			float c[3];
 			const float peak = sky_glow_colour(sun_glow_, sun_glow_frame_, c);
-			// How clear the sky round the sun is: the noon glow, 0x60, whole; half that still whole, less only as a weather
-			// fades it. Read while the sun is up; held through twilight, when the game draws no glow.
+			// How clear the sky round the sun is (look_sky_clear): read while the sun is up; held through twilight, when the
+			// game draws no glow.
 			if (height > 0.02f && hours > 0.f)
 			{
-				sky_clear_ = peak > 0.01f ? (std::min)(1.f, 2.f * peak / 0.376f) : 0.f;
+				sky_clear_ = look_sky_clear(peak, f.sun[0] * camera_view_._13 + f.sun[1] * camera_view_._23 +
+					f.sun[2] * camera_view_._33, sky_clear_);   // (the game's view looks along -z: above 0 is behind it)
 				if (peak > 0.01f) for (int i = 0; i < 3; ++i) sky_clear_hue_[i] = c[i] / peak;
 			}
 			auto clamp01 = [](float v) { return v < 0.f ? 0.f : v > 1.f ? 1.f : v; };

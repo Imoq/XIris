@@ -3942,6 +3942,15 @@ void whole_look_test(Gpu &gpu) {
         printf("whole look: %s: %u and %u pixels differ from everything's (left, right eye)\n", cases[k].name, left, right);
         check(left > 0 && right > 0 && left != ~0u && right != ~0u, (std::string("whole look: the case changes the picture: ") + covers[k]).c_str());
     }
+    // The shafts' haze leans toward the light, which is behind this camera: over the open sky it adds only its faint side
+    // (about 10 of 255; taken as ahead, about 29).
+    for (unsigned e = 0; e < 2; ++e) {
+        double haze = 0;
+        for (uint32_t x = kLookW / 2 - 20; x < kLookW / 2 + 20; ++x)
+            haze += (double(pictures[e][0][(size_t(4) * kLookW + x) * 4]) - double(pictures[e][6][(size_t(4) * kLookW + x) * 4])) / 40;
+        printf("whole look: light shafts add %.1f of 255 over the sky, the light behind the camera (eye %u)\n", haze, e);
+        check(haze > 2 && haze < 18, "whole look: light shafts are faint with the light behind the camera");
+    }
     // What the water mirrors with Water (Trial) (ray tracing's mirrors): marked water 3 units over the eye
     // (the game's up is -y, this scene's +y: its water hangs, and mirrors what is below it), the wall mirrored in it, and a board hung before the wall. The board shown by the view is mirrored; the same board the view leaves out
     // (Placement::flags bit 1) is not, nor one whose back it sees, where the wall behind it is; under whole fog the water

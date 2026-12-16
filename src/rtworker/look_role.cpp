@@ -287,8 +287,9 @@ struct ComposeSteps {
     uint32_t mask[4];                   // x: the steps; y, z (look_soft.hlsl's `air`): the result's size
     float air_fog[4], air_up[4], air_sun[4];   // the air (look_soft.hlsl's air_light)
     float hdr[4];                       // an HDR world's dials: the sun's share, the open sky (hdr_dial; 1: as drawn)
+    float air_lens[4];                  // the air's view ray: the frustum's skew, the way the camera looks along z
 };
-static_assert(sizeof(ComposeSteps) == 336, "look_soft.hlsl's steps");
+static_assert(sizeof(ComposeSteps) == 352, "look_soft.hlsl's steps");
 constexpr UINT64 kComposeBlock = 512;
 constexpr unsigned kComposeSlots = 6;   // each eye's, its step before lamps that write the picture, and traced_air's
 enum : uint32_t { ComposeOnLit = 1, ComposeSun = 2, ComposeLamps = 4, ComposeAo = 8, ComposeShafts = 16 };
@@ -346,6 +347,7 @@ void air_steps(const Slot &slot, const SunJob &j, const SoftJob &sj, ComposeStep
         hj.pixel[k] = slot.shaft_colour[k] > 0.f && std::isfinite(slot.shaft_colour[k]) ? slot.shaft_colour[k] * dial * 0.4f : 0.f;   // (100 %: 0.2 of the light's colour toward it)
     hj.pixel[3] = 0.f;
     steps.shaft = hj;
+    steps.air_lens[0] = j.depth_map[2] * j.projection[2], steps.air_lens[1] = j.depth_map[2] * j.projection[3], steps.air_lens[2] = j.depth_map[2];
     for (int k = 0; k < 3; ++k) {
         steps.air_fog[k] = float((slot.fog_colour >> (16 - 8 * k)) & 255) / 255.f;   // (D3DCOLOR: red, green, blue)
         steps.air_up[k] = -slot.view[4 + k];
