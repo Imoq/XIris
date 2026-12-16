@@ -122,6 +122,9 @@ class LookLink {
 
     // The helper's own GPU time per job.
     void job_stats(uint64_t &count, double &mean_ms, double &max_ms) const;
+    // Its passes' times (look::Cost), taken while wanted: the jobs timed and each kind's milliseconds, running totals.
+    void want_cost(bool want);
+    void cost(uint64_t &jobs, double (&ms)[look::cost_kinds]) const;
     // The helper's DLSS: look::PartOff / PartReady / PartFailed / PartStalled, and NVIDIA's last result code.
     void sr_status(long &state, unsigned &result) const;
     // Its frame generation's: look::PartOff / PartReady / PartFailed / PartStalled, and NVIDIA's last result code.

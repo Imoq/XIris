@@ -491,6 +491,7 @@ namespace xi12::native
 		if (!value || fence_->GetCompletedValue() >= value)
 			return;
 		HitchScope hitch(into);   // (the recorder on: the time this wait took)
+		FrameCost::Wait cost(frame_cost);
 		if (spin && spin_us > 0)
 		{
 			// Short GPU round trips (readbacks): polling avoids the event's wake-up latency.
@@ -547,6 +548,7 @@ namespace xi12::native
 		++epoch;
 		// The frame's first list: FrameBegin on the pre list, which runs first in a submission (the game's buffer copies)
 		if (frame_times && frame_times->gpu_unbegun()) frame_times->gpu_mark(pre(), FrameTimes::FrameBegin);
+		if (frame_cost.timing()) frame_cost.begin(pre());
 	}
 
 	ID3D12GraphicsCommandList *Renderer::eye()
@@ -623,6 +625,7 @@ namespace xi12::native
 	{
 		if (!open_)
 			return fence_value;
+		if (frame_cost.begun()) frame_cost.end(last_list());
 		list->Close();
 		ID3D12CommandList *lists[3];
 		UINT count = 0;
@@ -1121,6 +1124,7 @@ namespace xi12::native
 			frame_times->gpu_mark(last, FrameTimes::FrameEnd);
 			frame_times->gpu_resolve(last, fence_->GetCompletedValue(), fence_value + 1);
 		}
+		if (frame_cost.timing()) frame_cost.finish(last_list(), fence_value + 1);
 		submit();
 		if (producer)
 			producer->publish_copy();
@@ -1147,6 +1151,7 @@ namespace xi12::native
 		drain_debug_messages();
 		++frame;   // (the frame limit: game_time.cpp, at the end of the device's Present)
 		if (frame_times) frame_times->gpu_frame(frame);
+		frame_cost.next_frame(dev, queue, frame, fence_->GetCompletedValue());
 		// Keep the CPU at most two frames ahead of the GPU: two submissions back, plus the extra submission of each
 		// hand-off to the look helper in those two frames (none with the helper off: today's wait).
 		const uint64_t extra = handoffs_ + handoffs_last_;

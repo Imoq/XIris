@@ -48,6 +48,33 @@ Loaded loaded_now() {
     return out;
 }
 
+std::vector<Cost> frame_costs(const Values &v) {
+    static const struct { const char *key; Cost cost; } kinds[] = {
+        { "state_cost_light", { "Lighting", 0, 0xFFFF9BA7,
+            "Sun and moon, lamps, spells, global illumination, ambient occlusion and path tracing." } }, { "state_cost_reflect", { "Reflections", 0, 0xFFC9B64F,
+            "Ray-traced reflections on water and surfaces." } },
+        { "state_cost_upscale", { "Upscaling", 0, 0xFF5BB8F2,
+            "DLSS or FSR, with the grain remover where it is theirs." } }, { "state_cost_dlss5", { "DLSS 5", 0, 0xFF7BC96F,
+            "DLSS 5's own pass." } },
+        { "state_cost_framegen", { "Frame Generation", 0, 0xFFB48CE8,
+            "Making the frames between the game's own." } }, { "state_cost_world", { "The Game", 0, 0xFFD0AA86,
+            "Drawing the game itself: scenery, characters, effects, menus and text. XIris does not change the menus, but the graphics card still draws them." } },
+        { "state_cost_other", { "Other", 0, 0xFF8A8A8A,
+            "Small steps between the rest." } } };
+    std::vector<Cost> out;
+    for (const auto &k : kinds)
+        if (const double ms = num(v, k.key); ms >= 0.05) out.push_back(k.cost), out.back().ms = ms;
+    std::stable_sort(out.begin(), out.end(), [](const Cost &a, const Cost &b) { return a.ms > b.ms; });
+    return out;
+}
+const char *frame_limit(const Values &v) {
+    const auto it = v.find("state_cost_limit");
+    const std::string by = it == v.end() ? "" : it->second;
+    return by == "card" ? "Held back by the graphics card" : by == "fps" ? "Held by the FPS limit" : by == "framegen" ? "Held by Frame Generation" :
+           by == "vsync" ? "Held by V-Sync" :
+           by == "processor" ? "Held back by the processor" : "";
+}
+
 std::string system_name() {
     const HMODULE ntdll = GetModuleHandleW(L"ntdll.dll");
     if (const auto wine = reinterpret_cast<const char *(__cdecl *)()>(GetProcAddress(ntdll, "wine_get_version"))) return std::string("Wine ") + wine();
@@ -83,6 +110,13 @@ std::string report_text(const std::string &version, const std::string &system, c
     if (const std::string zone = get("state_zone"); !zone.empty()) s += "Zone number: " + zone + "\n";
 
     std::vector<std::string> all;
+    char ms[64];
+    for (const Cost &c : frame_costs(v)) snprintf(ms, sizeof ms, "%s %.1f", c.name, c.ms), all.push_back(ms);
+    if (!all.empty()) {
+        snprintf(ms, sizeof ms, "Frame time: %.1f ms, graphics card %.1f ms (", num(v, "state_cost_frame"), num(v, "state_cost_card"));
+        s += ms + list(all) + ")" + (*frame_limit(v) ? std::string(", ") + frame_limit(v) : "") + "\n";
+        all.clear();
+    }
     for (const auto &k : order())
         if (changed(v, k)) all.push_back(k + "=" + get(k));
     s += "Changed settings" + count(all) + list(all) + "\n";

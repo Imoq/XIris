@@ -190,7 +190,8 @@ constexpr unsigned kRing = 4;
 #ifdef XI12_SUN
 static_assert(LookBodies::kRing == kRing, "each job slot has its own bodies' fades, top structure and timestamps");
 #endif
-// Per-pass timestamps (XI12_LOOK_TIMES=1 at our start: the renderer's native.frame_times), a ring slot's points in the
+// Per-pass timestamps (XI12_LOOK_TIMES=1 at our start: the renderer's native.frame_times; or the panel's breakdown,
+// Control::cost_want, one job in cost_every), a ring slot's points in the
 // order a job records them. The job's own two always come first. Each eye has kEyePoints from TimeEye (the flat view's
 // are the left eye's). A span runs from the point marked before it in the job; the begin points (meters, bodies, sun,
 // DLSS) start the span that follows, and the time before each goes to other_ms with the rest no span covers.
@@ -200,6 +201,7 @@ enum EyePoint : unsigned { EyeSunBegin, EyeSunRays, EyeSunSoft, EyeLampRays, Eye
                            EyeDlssBegin, EyeDlssEnd, EyeFinal,
                            EyeMirrors, EyeMirrorClean, EyeAir,   // (ray tracing's reflections, their grain remover, the air over them)
                            EyeMirrorGather, EyeMirrorSpread,     // (the remover's first two steps; EyeMirrorClean then its smoothing)
+                           EyeNr,                                // (DLSS 5)
                            kEyePoints };
 constexpr unsigned kTimePoints = TimeEye + 2 * kEyePoints, kNoPoint = kTimePoints;
 constexpr size_t kTimeRows = 65536;   // jobs kept for look-times.csv (as the renderer's frames)
@@ -686,7 +688,7 @@ class Helper {
     unsigned nr_asked_ = 0;   // the passes its features were last made for (fewer may have been made: open_nr)
     bool nr_done_ = false;    // this job's list holds its evaluate (record's retry, should the list not close)
     void open_nr(const Generation &g);
-    void nr_job(ID3D12GraphicsCommandList2 *list, Opened &g, const Slot &slot);
+    void nr_job(ID3D12GraphicsCommandList2 *list, Opened &g, const Slot &slot, unsigned r);
 #endif
     ComPtr<ID3D12Fence> between_done_;   // Signal(fgdone, n) after each job's evaluates (or at once after done without)
     ComPtr<ID3D12Resource> fg_skip_;     // NVIDIA's "do not show the made frames" (look::fg_skip_bytes; null: none)
@@ -849,14 +851,15 @@ class Helper {
     const uint64_t *ticks_ = nullptr;
     uint64_t ring_value_[kRing]{};
     bool timed_[kRing]{};
-    // Per-pass timestamps (times_, read once at start): kTimePoints queries a ring slot instead of the job's two. A
+    // Per-pass timestamps (passes_: this job has them; times_, every job, read once at start). A
     // pass's end is stamped right after the barrier that follows it (ended, then stamp), where the GPU waits for it
     // anyway, so the stamps add no waits; marks go only where a barrier was just recorded. collect turns each job's into
     // a row of spans in ms (by hand-off n); every 30th hand-off, once answered, look-times.flag beside us has a thread
     // write them to look-times.csv from a copy (formatting them here would hold the renderer's queue, which waits on us
     // with a one-second rescue).
-    bool times_ = false;
-    unsigned time_stride_ = 2;
+    bool times_ = false, passes_ = false, passed_[kRing]{};
+    static constexpr unsigned time_stride_ = kTimePoints;
+    void cost_add(unsigned r);
     uint8_t time_order_[kRing][kTimePoints]{};   // the points the slot's job marked, in order
     unsigned time_marked_[kRing]{}, time_eyes_[kRing]{};
     uint64_t time_n_[kRing]{};
@@ -873,7 +876,7 @@ class Helper {
     // A pass ended; one still pending had no barrier since its end (VR's right eye with nothing before its final): it is
     // dropped, its span empty, and this one's covers both.
     void ended(unsigned point) {
-        if (times_)
+        if (passes_)
             time_pending_ = point;
     }
     void stamp(ID3D12GraphicsCommandList *list, unsigned r) {
@@ -1097,7 +1100,7 @@ void Helper::open_nr(const Generation &g) {
 // it each kind of pixel takes, its colours, our own broad light kept, the limits: kNrShader's `mix`). A refused evaluate
 // leaves the result as it was (our picture); the next frame tries again.
 // (shortcut: a whole copy of the result each frame; the final pass could write the input itself if the copy ever shows.)
-void Helper::nr_job(ID3D12GraphicsCommandList2 *list, Opened &g, const Slot &slot) {
+void Helper::nr_job(ID3D12GraphicsCommandList2 *list, Opened &g, const Slot &slot, unsigned ring) {
     uint32_t mw = 0, mh = 0;
     nr_model_size(g.desc, mw, mh);
     if (!slot.nr || !g.nr_heap || !nr_.ready() || nr_.width() != mw || nr_.height() != mh) {
@@ -1128,6 +1131,7 @@ void Helper::nr_job(ID3D12GraphicsCommandList2 *list, Opened &g, const Slot &slo
         list->Dispatch((w + 7) / 8, (h + 7) / 8, 1);
     };
     turn(list, g.result.Get(), kWrite, D3D12_RESOURCE_STATE_COPY_SOURCE);
+    stamp(list, ring);   // (the pass before this one)
     turn(list, g.nr_in.Get(), kRead, D3D12_RESOURCE_STATE_COPY_DEST);
     list->CopyResource(g.nr_in.Get(), g.result.Get());
     turn(list, g.nr_in.Get(), D3D12_RESOURCE_STATE_COPY_DEST, kRead);
@@ -1165,6 +1169,7 @@ void Helper::nr_job(ID3D12GraphicsCommandList2 *list, Opened &g, const Slot &slo
         turn(list, g.nr_out.Get(), kRead, kWrite);
     }
     turn(list, g.nr_small.Get(), kRead, kWrite);
+    ended(TimeEye + EyeNr);   // (the flat view only)
     nr_missed_ = !done;
     nr_done_ = done;
     const LONG state = done ? PartReady : PartStalled;
@@ -1391,12 +1396,12 @@ void Helper::between_job() {
     }
     // The job's time runs on to here; with the timestamps on, the evaluate's span from the job's last point. The slot's
     // timestamps are resolved again.
-    if (times_ && time_marked_[r] < kTimePoints) {
+    if (passes_ && time_marked_[r] < kTimePoints) {
         list->EndQuery(queries_.Get(), D3D12_QUERY_TYPE_TIMESTAMP, r * time_stride_ + TimeBetween);
         time_order_[r][time_marked_[r]++] = uint8_t(TimeBetween);
     }
     list->EndQuery(queries_.Get(), D3D12_QUERY_TYPE_TIMESTAMP, r * time_stride_ + TimeJobEnd);
-    list->ResolveQueryData(queries_.Get(), D3D12_QUERY_TYPE_TIMESTAMP, r * time_stride_, time_stride_, readback_.Get(),
+    list->ResolveQueryData(queries_.Get(), D3D12_QUERY_TYPE_TIMESTAMP, r * time_stride_, passes_ ? kTimePoints : 2, readback_.Get(),
                            r * time_stride_ * sizeof(uint64_t));
     bool closed = SUCCEEDED(list->Close());
     if (!closed && skip) {   // NVIDIA's evaluate left the list unusable: nothing of it runs but "do not show the made frames"
@@ -1586,7 +1591,6 @@ HRESULT Helper::start() {
             time_csv_ = std::wstring(path) + L"\\look-times.csv";
             time_rows_.resize(kTimeRows);
             time_copy_.reserve(kTimeRows);
-            time_stride_ = kTimePoints;
         } else
             times_ = false;
         if (log())
@@ -4014,6 +4018,8 @@ bool Helper::record(Opened &g, const Slot *slot, uint32_t width, uint32_t height
     ID3D12GraphicsCommandList2 *list = list_[r].Get();
     alloc_[r]->Reset();
     list->Reset(alloc_[r].Get(), pso_.Get());
+    passed_[r] = slot && slot->n % cost_every == 0 && read64(c_->cost_want);
+    passes_ = times_ || passed_[r];
     list->EndQuery(queries_.Get(), D3D12_QUERY_TYPE_TIMESTAMP, r * time_stride_ + TimeJobBegin);
     // VR: the right eye too, when the slot serves it and this generation has its set (Generation::views 2).
     Opened *right = slot && slot->right.present && g.right ? g.right.get() : nullptr;
@@ -4104,7 +4110,7 @@ bool Helper::record(Opened &g, const Slot *slot, uint32_t width, uint32_t height
     list->ResourceBarrier(barriers, b);
     stamp(list, r);
     list->EndQuery(queries_.Get(), D3D12_QUERY_TYPE_TIMESTAMP, r * time_stride_ + TimeJobEnd);
-    if (times_) {   // every point not marked this job is ended too (after the job's end), so one resolve reads none unended
+    if (passes_) {   // every point not marked this job is ended too (after the job's end), so one resolve reads none unended
         bool marked[kTimePoints]{};
         for (unsigned i = 0; i < time_marked_[r]; ++i)
             marked[time_order_[r][i]] = true;
@@ -4112,7 +4118,7 @@ bool Helper::record(Opened &g, const Slot *slot, uint32_t width, uint32_t height
             if (!marked[p])
                 list->EndQuery(queries_.Get(), D3D12_QUERY_TYPE_TIMESTAMP, r * time_stride_ + p);
     }
-    list->ResolveQueryData(queries_.Get(), D3D12_QUERY_TYPE_TIMESTAMP, r * time_stride_, time_stride_, readback_.Get(),
+    list->ResolveQueryData(queries_.Get(), D3D12_QUERY_TYPE_TIMESTAMP, r * time_stride_, passes_ ? kTimePoints : 2, readback_.Get(),
                            r * time_stride_ * sizeof(uint64_t));
     if (const HRESULT closed = list->Close(); FAILED(closed)) {
 #ifdef XI12_NGX
@@ -4342,7 +4348,7 @@ void Helper::view_job(ID3D12GraphicsCommandList2 *list, Opened &g, const Slot *s
     if (direct_done) {   // (no final pass)
 #ifdef XI12_NGX
         if (slot && !v && !viewed && !held)   // DLSS 5 on DLSS's own result (a held picture has it already)
-            nr_job(list, g, *slot);
+            nr_job(list, g, *slot, r);
 #endif
         return;
     }
@@ -4362,7 +4368,7 @@ void Helper::view_job(ID3D12GraphicsCommandList2 *list, Opened &g, const Slot *s
     }
 #ifdef XI12_NGX
     if (slot && !v && !viewed)   // DLSS 5 on the finished result (never on a check view)
-        nr_job(list, g, *slot);
+        nr_job(list, g, *slot, r);
 #endif
 }
 
@@ -4425,11 +4431,36 @@ void Helper::collect(unsigned r) {
         write64(c_->job_ticks_max, ticks);
     if (times_)
         time_row(r);
+    if (passed_[r] && read64(c_->cost_want))
+        cost_add(r);
+}
+
+// The ring slot's timed job into the panel's totals (Control::cost_ticks): each span as time_row has it, the time no named
+// pass covers as CostOther.
+void Helper::cost_add(unsigned r) {
+    const uint64_t *t = ticks_ + size_t(r) * time_stride_;
+    uint64_t sum[cost_kinds]{}, named = 0;
+    for (unsigned i = 0, before = TimeJobBegin; i < time_marked_[r]; before = time_order_[r][i++]) {
+        const unsigned p = time_order_[r][i], e = p >= TimeEye ? (p - TimeEye) % kEyePoints : kEyePoints;
+        Cost kind = CostLight;
+        if (p == TimeBetween) kind = CostFrameGen;
+        else if (e == EyeMirrors || e == EyeMirrorClean || e == EyeMirrorGather || e == EyeMirrorSpread) kind = CostReflect;
+        else if (e == EyeDlssEnd) kind = CostUpscale;
+        else if (e == EyeNr) kind = CostDlss5;
+        else if (p == TimeStart || e == EyeFinal || p == TimeMetersBegin || p == TimeBodiesBegin || e == EyeSunBegin || e == EyeDlssBegin) kind = CostOther;
+        if (kind != CostOther && t[p] > t[before])
+            sum[kind] += t[p] - t[before], named += t[p] - t[before];
+    }
+    const uint64_t job = t[TimeJobEnd] - t[TimeJobBegin];
+    sum[CostOther] = job > named ? job - named : 0;
+    for (unsigned k = 0; k < cost_kinds; ++k)
+        InterlockedAdd64(&c_->cost_ticks[k], LONG64(sum[k]));
+    InterlockedIncrement64(&c_->cost_jobs);
 }
 
 // A per-pass timestamp where a barrier was just recorded (a pass that ended before it is stamped first, here).
 void Helper::mark(ID3D12GraphicsCommandList *list, unsigned r, unsigned point, bool barrier) {
-    if (!times_ || time_marked_[r] >= kTimePoints)
+    if (!passes_ || time_marked_[r] >= kTimePoints)
         return;
     const unsigned pending = time_pending_;
     time_pending_ = kNoPoint;
@@ -4492,7 +4523,7 @@ bool Helper::time_dump() const {
         {"sun_rays_ms", EyeSunRays}, {"sun_soft_ms", EyeSunSoft}, {"lamp_rays_ms", EyeLampRays}, {"lamp_soft_ms", EyeLampSoft},
         {"ao_filter_ms", EyeAoFilter}, {"compose_ms", EyeCompose},
         {"dlss_ms", EyeDlssEnd}, {"final_ms", EyeFinal}};
-    unsigned points[sizeof world / sizeof *world + 2 * (sizeof each / sizeof *each) + 1 + 2 * 5], columns = 0;
+    unsigned points[sizeof world / sizeof *world + 2 * (sizeof each / sizeof *each) + 1 + 2 * 6], columns = 0;
     fputs("n,eyes,job_ms", f);
     for (const auto &w : world)
         fprintf(f, ",%s", w.name), points[columns++] = w.point;
@@ -4502,7 +4533,7 @@ bool Helper::time_dump() const {
     fputs(",between_ms", f), points[columns++] = TimeBetween;   // (frame generation's evaluate, after the final)
     static const struct { const char *name; unsigned point; } later[] = {   // (added after: ray tracing's reflections)
         {"mirrors_ms", EyeMirrors}, {"mirror_clean_ms", EyeMirrorClean}, {"air_ms", EyeAir},
-        {"mirror_gather_ms", EyeMirrorGather}, {"mirror_spread_ms", EyeMirrorSpread}};
+        {"mirror_gather_ms", EyeMirrorGather}, {"mirror_spread_ms", EyeMirrorSpread}, {"dlss5_ms", EyeNr}};
     for (unsigned e = 0; e < 2; ++e)
         for (const auto &c : later)
             fprintf(f, ",%s_%u", c.name, e), points[columns++] = TimeEye + e * kEyePoints + c.point;

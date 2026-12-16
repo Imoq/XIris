@@ -16,6 +16,7 @@
 #include <cstddef>
 #include <cstring>
 #include "d3d8.hpp"
+#include "frame_cost.hpp"
 #include "frame_times.hpp"
 #include "look_link.hpp"
 #include <memory>
@@ -119,6 +120,7 @@ namespace xi12::native
 		bool tearing = false;
 		int sync_interval = 0;
 		std::unique_ptr<FrameTimes> frame_times;
+		FrameCost frame_cost;
 
 		// command submission
 		uint64_t submit();                 // close + execute + signal; returns the fence value of this submission
@@ -214,6 +216,7 @@ namespace xi12::native
 				frame_times->gpu_mark(last, FrameTimes::FrameEnd);
 				frame_times->gpu_resolve(last, fence_->GetCompletedValue(), fence_value + 1);
 			}
+			if (frame_cost.timing()) frame_cost.finish(last_list(), fence_value + 1);
 			show(submit());
 			if (frame_times) frame_times->submitted(frame, stats_readback_waits, stats_readback_us, stats_submits);
 			frame_end();

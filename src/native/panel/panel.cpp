@@ -13,6 +13,7 @@
 #include "update_check.hpp"
 #include "../look_settings.hpp"
 #include "../lamp_labels.hpp"
+#include "../frame_cost.hpp"
 #include "xi.hpp"
 #include "file_layout.hpp"
 #include "imgui.h"
@@ -984,6 +985,7 @@ bool change_ini(const Lines &lines) {   // each key to its value, "" to take its
     DeleteFileW(aside.c_str());
     return false;
 }
+void frame_times(bool bar);
 // At the top of the Diagnostics page: what a report needs, onto the clipboard. Shown once copied, so it is seen before it is posted.
 void report_info() {
     static std::string copied;
@@ -1021,11 +1023,9 @@ void start_settings() {
     heading(tr("Settings for Problem Solving"));
     dim_line(tr("Type a setting, or paste one from a reply to your report. It is kept in xiris.ini for every character, and counts from the game's next start."));
     static char wanted[2048] = "";
-    static bool listed = false;   // the settings it takes, from the first click into the box until one is saved
     const bool keys = follow_game_keyboard();
     ImGui::InputTextMultiline("##xiris_start", wanted, sizeof wanted, ImVec2(-FLT_MIN, ImGui::GetTextLineHeight() * 3 + 2 * ImGui::GetStyle().FramePadding.y),
                               keys ? 0 : ImGuiInputTextFlags_ReadOnly);
-    listed |= ImGui::IsItemActive();
     tell_item(tr("Settings for Problem Solving"), tr("One setting a line: its name, an equals sign and its value. Ctrl+V pastes, and so does the Paste button."));
     std::string text = wanted;
     text.erase(std::remove(text.begin(), text.end(), '`'), text.end());   // (a post's marks round a line of code)
@@ -1043,15 +1043,7 @@ void start_settings() {
         ImGui::TextUnformatted((key + " = " + v).c_str());
         dim_line(says(key));
     }
-    if (lines.empty() && (listed || text.find_first_not_of(" \t\r\n") != std::string::npos)) {
-        dim_line(tr("The settings it takes (click one to write its name):"));
-        for (const StartLine &l : start_lines()) {
-            if (ImGui::SmallButton(l.key)) snprintf(wanted, sizeof wanted, "%s = ", l.key), ImGui::ClearActiveID();
-            ImGui::SameLine();
-            dim_line(tr(l.says));
-        }
-    }
-    if (save && !lines.empty()) change(lines), listed = failed, wanted[0] = failed ? wanted[0] : '\0';
+    if (save && !lines.empty()) change(lines), wanted[0] = failed ? wanted[0] : '\0';
     for (const auto &[key, v] : Lines(kept)) {   // (a copy: Remove reads the file again)
         if (ImGui::SmallButton((std::string(tr("Remove")) + "##" + key).c_str())) change({ { key, "" } });
         ImGui::SameLine();
@@ -1062,6 +1054,19 @@ void start_settings() {
     }
     if (failed) dim_line(tr("xiris.ini could not be changed."));
     else if (changed) dim_line(tr("Saved. Close the game and start it again for the change to count."));
+    // Every setting it takes, shut at first; opened by itself when what was typed is none of them.
+    const bool unknown = lines.empty() && text.find_first_not_of(" \t\r\n") != std::string::npos;
+    static bool was_unknown = false;
+    if (unknown && !was_unknown) ImGui::SetNextItemOpen(true);
+    was_unknown = unknown;
+    if (!ImGui::TreeNodeEx((std::string(tr("Settings You Can Use Here")) + "##xiris_start_list").c_str(), ImGuiTreeNodeFlags_SpanAvailWidth)) return;
+    dim_line(tr("Click one to write its name in the box, then add its value."));
+    for (const StartLine &l : start_lines()) {
+        if (ImGui::SmallButton(l.key)) snprintf(wanted, sizeof wanted, "%s = ", l.key), ImGui::ClearActiveID();
+        ImGui::SameLine();
+        dim_line(tr(l.says));
+    }
+    ImGui::TreePop();
 }
 
 // Under the Preferences page's rows: the character's settings as a whole.
@@ -1283,7 +1288,13 @@ void page_now(const Shown &s, ULONGLONG now) {
         if (reset_button(tr("Reset Page"), "page", right, at.y, changes)) reset(keys);
         go_to(next);
     }
-    if (shown_page.word == "checks") report_info(), start_settings();
+    if (shown_page.word == "checks") {
+        report_info();
+        heading(tr("Frame Time"));
+        dim_line(tr("Where the graphics card's time goes. The largest part is the first place to look for speed."));
+        frame_times(true);
+        start_settings();
+    }
     for (const Row &r : use) row(r, all);
     if (use.empty())   // (what the page waits for)
         for (const Row &r : all) if (!r.needs.empty()) { dim_line(r.needs); break; }
@@ -1384,6 +1395,45 @@ void lamp_labels_window(unsigned width, unsigned height) {
         d->AddText(ImVec2(a.x + 4, a.y + 2), IM_COL32(255, 255, 255, 255), l.text.c_str());
     }
 }
+void ms_line(const char *name, double ms, const char *says = nullptr) {   // (the numbers in a column of their own)
+    ImGui::TextUnformatted(name);
+    if (says) tell_item(name, says);
+    char s[32];
+    snprintf(s, sizeof s, "%.1f ms", ms);
+    ImGui::SameLine(ImGui::GetFontSize() * 11 - ImGui::CalcTextSize(s).x);
+    ImGui::TextUnformatted(s);
+    if (says) tell_item(name, says);
+}
+// Where the frame's time goes (the Diagnostics page and under the FPS counter): nothing until a second is measured.
+void frame_times(bool bar) {
+    const std::vector<Cost> costs = frame_costs(values);
+    if (costs.empty()) { dim_line(tr("Measuring...")); return; }
+    const double card = num(values, "state_cost_card");
+    if (bar) {
+        ImDrawList *d = ImGui::GetWindowDrawList();
+        const ImVec2 at = ImGui::GetCursorScreenPos();
+        const float wide = ImGui::GetContentRegionAvail().x, high = ImGui::GetFontSize() * 0.8f;
+        double shown = 0;   // (the parts listed: one too small for a line is in none)
+        for (const Cost &c : costs) shown += c.ms;
+        float x = at.x;
+        for (const Cost &c : costs) {
+            const float next = (std::min)(at.x + wide, x + wide * float(c.ms / shown));
+            d->AddRectFilled(ImVec2(x, at.y), ImVec2(next, at.y + high), c.colour);
+            x = next;
+        }
+        ImGui::Dummy(ImVec2(wide, high));
+    }
+    ms_line(tr("Frame"), num(values, "state_cost_frame"));
+    ms_line(tr("Graphics Card"), card);
+    ImGui::Indent(ImGui::GetFontSize());
+    for (const Cost &c : costs) {
+        ImGui::PushStyleColor(ImGuiCol_Text, c.colour);
+        ms_line(tr(c.name), c.ms, bar ? tr(c.says) : nullptr);
+        ImGui::PopStyleColor();
+    }
+    ImGui::Unindent(ImGui::GetFontSize());
+    if (const char *by = frame_limit(values); *by) ImGui::TextUnformatted(tr(by));
+}
 void fps_window() {
     LARGE_INTEGER t;
     QueryPerformanceCounter(&t);
@@ -1401,7 +1451,10 @@ void fps_window() {
     if (fps_text.empty()) return;
     ImGui::SetNextWindowPos(ImVec2(10, 10), ImGuiCond_FirstUseEver);
     ImGui::SetNextWindowBgAlpha(0.6f);
-    if (ImGui::Begin("##xiris_fps", nullptr, CORNER | ImGuiWindowFlags_AlwaysAutoResize)) ImGui::TextUnformatted(fps_text.c_str());
+    if (ImGui::Begin("##xiris_fps", nullptr, CORNER | ImGuiWindowFlags_AlwaysAutoResize)) {
+        ImGui::TextUnformatted(fps_text.c_str());
+        if (value("show_times") == "1") frame_times(false);
+    }
     ImGui::End();
 }
 // A zone the game could not load is said on the screen too, with the panel shut.
@@ -1462,6 +1515,8 @@ ImDrawData *frame(unsigned width, unsigned height) {
     const std::string notice = open ? std::string() : value("state_zone_notice");
     const bool labels = lamp_labels_fresh(now);
     const bool shows = open || fps_on || !notice.empty() || labels;
+    const bool on_checks = open && !query[0] && page >= 0 && size_t(page) < pages().size() && pages()[size_t(page)].word == "checks";
+    xi12::native::frame_cost_wanted = on_checks || (fps_on && value("show_times") == "1");
     active = shows;
     go_first(shows, open);
     if (!shows || !width || !height) {

@@ -4412,6 +4412,12 @@ int wmain(int argc, wchar_t **argv) {
         check(jobs == 400, "the helper timed every hand-off's job, and only those (not the warm-ups)");
         printf("helper jobs %llu, GPU %.3f ms mean, %.3f ms max\n", static_cast<unsigned long long>(jobs), mean, max);
 
+        // The panel's breakdown: nothing timed until wanted, then one job in cost_every.
+        uint64_t timed = 0;
+        double kinds[look::cost_kinds]{};
+        link.cost(timed, kinds);
+        check(timed == 0, "no job is timed pass by pass unwanted");
+
         // 4. An idle helper that holds its answers is not rescued: nothing is owed.
         link.test_hold(true);
         const double t1 = now_ms();
@@ -4422,6 +4428,16 @@ int wmain(int argc, wchar_t **argv) {
         check(link.state() == LookLink::Ready, "an idle, holding helper stays in use");
         link.test_hold(false);
         check(trips.frame(401, look::ModeCopy) && trips.drain(), "round trip after the hold");
+        link.want_cost(true);
+        for (uint32_t f = 1402; f <= 1441 && all; ++f)
+            all = trips.frame(f, look::ModeCopy);
+        check(trips.drain() && all, "round trips with the passes timed");
+        for (const double t = now_ms(); link.cost(timed, kinds), timed < 4 && now_ms() - t < 2000;)
+            Sleep(10);
+        link.want_cost(false);
+        double sum = 0;
+        for (const double k : kinds) sum += k;
+        check(timed >= 4 && timed <= 5 && sum > 0, "one job in eight is timed pass by pass while wanted");
 
         // 5. The helper killed with a wait queued: the queue runs on within the rescue time, one log line.
         link.test_hold(true);

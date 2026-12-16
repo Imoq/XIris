@@ -611,6 +611,7 @@ void look_frame_end() {
     if (vr) eyes_shift_frame(want);   // the eyes' own (look_eyes.inl)
     if (r_.frame%8==0) {   // what took effect, for the options window (a few times a second is plenty)
         shown_rate();
+        frame_cost_rate(want);
         const std::string state=look_values_state(want);
         if (state!=look_state_) {
             look_state_=state; look_settings_state(look_state_);

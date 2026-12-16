@@ -763,6 +763,18 @@ void LookLink::job_stats(uint64_t &count, double &mean_ms, double &max_ms) const
     max_ms = double(look::read64(control_->job_ticks_max)) * 1000.0 / frequency;
 }
 
+void LookLink::want_cost(bool want) {
+    if (control_)
+        look::write64(control_->cost_want, want ? 1 : 0);
+}
+
+void LookLink::cost(uint64_t &jobs, double (&ms)[look::cost_kinds]) const {
+    jobs = control_ ? look::read64(control_->cost_jobs) : 0;
+    const double frequency = control_ ? double(look::read64(control_->gpu_frequency)) : 0;
+    for (unsigned k = 0; k < look::cost_kinds; ++k)
+        ms[k] = frequency > 0 ? double(look::read64(control_->cost_ticks[k])) * 1000.0 / frequency : 0;
+}
+
 void LookLink::test_hold(bool hold) {
     if (control_)
         InterlockedExchange(&control_->test_hold, hold ? 1 : 0);
