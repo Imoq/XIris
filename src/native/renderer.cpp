@@ -3,6 +3,7 @@
 #include "native.hpp"
 #include "driver_keys.hpp"
 #include "left_models.hpp"
+#include "panel/report.hpp"
 #include "vr_producer.hpp"
 #include "xi.hpp"
 #include <algorithm>
@@ -201,6 +202,19 @@ namespace xi12::native
 			DXGI_ADAPTER_DESC1 d = {};
 			chosen->GetDesc1(&d);
 			log("native: D3D12 device on %ls -> 0x%08X", d.Description, hr);
+			char name[256] = {};
+			WideCharToMultiByte(CP_UTF8, 0, d.Description, -1, name, sizeof name - 1, nullptr, nullptr);
+			card = name;
+			LARGE_INTEGER driver = {};
+			if (SUCCEEDED(chosen->CheckInterfaceSupport(__uuidof(IDXGIDevice), &driver)))
+			{
+				const unsigned c = HIWORD(driver.LowPart), e = LOWORD(driver.LowPart), nv = c % 10 * 10000 + e;   // (NVIDIA's own number is the last five digits)
+				char text[80];
+				snprintf(text, sizeof text, ", driver %u.%u.%u.%u", HIWORD(driver.HighPart), LOWORD(driver.HighPart), c, e);
+				card += text;
+				if (d.VendorId == 0x10DE) { snprintf(text, sizeof text, " (%u.%02u)", nv / 100, nv % 100); card += text; }
+			}
+			log("native: %s; %s", card.c_str(), panel::system_name().c_str());
 			chosen->QueryInterface(IID_PPV_ARGS(&adapter));
 		}
 		safe_release(chosen);

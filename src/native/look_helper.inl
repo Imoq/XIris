@@ -3459,6 +3459,7 @@ std::string look_values_state(const LookOptions &want) const {
         "state_zone_kind="+(cave_kind_.known && cave_kind_.zone==cave_open_zone_ ? "open_fixed" :
                             cave_kind_.blending && cave_kind_.from!=cave_kind_.to ? cave_kind_.to ? "to_cave" : "to_outdoors" :
                             (cave_kind_.known ? cave_kind_.fixed : cave_share_)>0.f ? "cave" : "outdoors")+"\n"+
+        "state_zone="+(cave_kind_.known && cave_kind_.zone>=0 ? std::to_string(cave_kind_.zone) : std::string())+"\nstate_card="+r_.card+"\n"+   // (for a report)
         "state_zone_by="+(cave_kind_.known ? "game" : "light")+"\n"+
         "state_zone_change="+std::to_string(int(cave_kind_.weight*100.f+.5f))+"\n"+
         "state_sun_stage="+(stage_why ? std::string("unavailable (")+stage_why+")" : environment_.staged_time()>=0 ? "on" : "off")+"\n"+

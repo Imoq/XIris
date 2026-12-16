@@ -260,6 +260,7 @@ namespace xi12::native
 #endif
 		int64_t live_images = 0, live_buffers = 0;   // D3D12 resources behind D3D8 textures/surfaces and VB/IB
 		IDXGIAdapter3 *adapter = nullptr;
+		std::string card;              // its name and driver, for a report (state_card)
 		uint64_t gpu_bytes();          // this process's local video memory use (DXGI budget query)
 		void drain_debug_messages();   // debug layer on: copies its messages into xiris.log
 		void check_removed(HRESULT hr, const char *where);

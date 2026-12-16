@@ -5,6 +5,7 @@
 #include "panel/panel_i18n.hpp"
 #include "panel/panel_keys.hpp"
 #include "panel/panel_rows.hpp"
+#include "panel/report.hpp"
 #include "look_settings.hpp"   // (DLSS 5's tops: the sliders stop where the renderer does)
 #include "imgui.h"
 #include "imgui_internal.h"   // (a button pressed by its name: ActivateItemByID)
@@ -1205,6 +1206,26 @@ int main() {
                 }
             }
         }
+    }
+    // Copy Report Info's text: what was changed, and what is loaded in the game as each launcher lets us know it.
+    {
+        const Values v = { { "look", "1" }, { "sun", "1" }, { "sun_maps", "0" }, { "traced", "0" }, { "preset", "3" }, { "state_card", "Card X, driver 1.2.3.4" },
+            { "state_window", "1600x900" }, { "state_world", "1600x900" }, { "state_zone", "246" }, { "sharpen", "0.500" }, { "default_sharpen", "0.100" },
+            { "aniso", "16" }, { "panel_size", "100" }, { "update_check", "1" }, { "state_dlss_why", "not an NVIDIA graphics card" } };
+        const auto has = [](const std::string &s, const char *part) { return s.find(part) != std::string::npos; };
+        const Loaded ashita{ "Ashita 4.3.0.2", { "Addons 4.3", "thirdparty" } }, windower{ "Windower 4.7", { "LuaCore" } };
+        const std::string a = report_text("1.0.15", "Windows 11 (build 26300)", ashita, "xiris 1.0|fps 1.1", { { "d3d12_debug", "1" } }, v);
+        for (const char *part : { "XIris 1.0.15\n", "Launcher: Ashita 4.3.0.2\n", "Windows 11 (build 26300)", "Card X, driver 1.2.3.4", "Ray Tracing, preset High",
+                                  "Zone number: 246", "Changed settings (1): sharpen=0.500\n", "In xiris.ini: d3d12_debug=1", "dlss_why: not an NVIDIA graphics card",
+                                  "Plugins (2): Addons 4.3, thirdparty\n", "Add-ons (2): xiris 1.0, fps 1.1\n" }) {
+            CHECK(has(a, part));
+        }
+        CHECK(has(report_text("1", "", ashita, "", {}, v), "Add-ons: not known (type /addon list"));
+        const std::string w = report_text("1", "", windower, "", {}, v);
+        CHECK(has(w, "Plugins (1): LuaCore\n") && has(w, "Add-ons: not known (type //lua list"));
+        const std::string none = report_text("1", "", {}, "", {}, {});   // (before anything is known)
+        CHECK(has(none, "Launcher: none found") && !has(none, "Plugins") && !has(none, "Add-ons") && has(none, "XIris Graphics off, preset Custom"));
+        CHECK(loaded_now().launcher.empty() && !system_name().empty());
     }
     shutdown();
     set_panel_lang(0, false);

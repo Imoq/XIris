@@ -9,6 +9,7 @@
 #include "panel_i18n.hpp"
 #include "panel_keys.hpp"
 #include "panel_rows.hpp"
+#include "report.hpp"
 #include "update_check.hpp"
 #include "../look_settings.hpp"
 #include "../lamp_labels.hpp"
@@ -58,6 +59,7 @@ ULONGLONG others_at = 0;
 double fps_since = -1;
 int fps_frames = 0;
 std::string fps_text;
+std::string addons;   // the launcher's add-ons in the game, as our Ashita add-on says (report.hpp)
 
 // The game window's mouse, as FFXI's own message loop takes it off the queue (the game's thread): queued for ImGui while
 // anything shows, and kept from the game while ImGui has it.
@@ -296,6 +298,14 @@ void set_character(const std::string &name) {
     character = name, copy_from.clear(), others_at = 0;
     load_saved(name);
     applied = false, next_try = 0;
+    static bool told = false;   // (by now the launcher has loaded its plugins)
+    if (!told) {
+        told = true;
+        const Loaded game = loaded_now();
+        std::string plugins;
+        for (const auto &p : game.plugins) plugins += (plugins.empty() ? "" : ", ") + p;
+        xi12::log("native: launcher: %s; plugins: %s", game.launcher.empty() ? "none found" : game.launcher.c_str(), plugins.c_str());
+    }
 }
 // Once the character is known and the renderer is ready: what they changed before, once, where it is not so already.
 void apply_saved(ULONGLONG now) {
@@ -409,6 +419,9 @@ void run(const std::string &words) {
         mouse_file = mouse_file_name, mouse_written = -1;
     } else if (!words.compare(0, 10, "character ")) {
         set_character(words.substr(10));
+    } else if (!words.compare(0, 7, "addons ")) {   // (our Ashita add-on's, whenever they change)
+        addons = words.substr(7);
+        xi12::log("native: add-ons: %s", addons.c_str());
     } else if (!words.compare(0, 7, "import ")) {
         import_from(wide(words.substr(7), CP_ACP));   // (the add-ons' paths are in the game's code page)
     } else if (const int p = page_of(words); p >= 0) {
@@ -971,7 +984,21 @@ bool change_ini(const Lines &lines) {   // each key to its value, "" to take its
     DeleteFileW(aside.c_str());
     return false;
 }
-// Over the Diagnostics page's rows: the lines of xiris.ini a reply to a report asks for, and any of them at will, typed
+// At the top of the Diagnostics page: what a report needs, onto the clipboard. Shown once copied, so it is seen before it is posted.
+void report_info() {
+    static std::string copied;
+    heading(tr("Report a Problem"));
+    dim_line(tr("Copies what a report needs: your XIris, graphics card and driver, changed settings, plugins and add-ons. Paste it into your report. No character or folder names are in it."));
+    if (ImGui::Button((std::string(tr("Copy Report Info")) + "##xiris_report").c_str())) {
+        std::string body;
+        copied = report_text(this_version(), system_name(), loaded_now(), addons, read_ini(body) ? start_lines_in(body) : Lines(), values);
+        ImGui::SetClipboardText(copied.c_str());
+    }
+    if (copied.empty()) return;
+    dim_line(tr("Copied:"));
+    dim_line(copied);
+}
+// Under that, over the page's rows: the lines of xiris.ini a reply to a report asks for, and any of them at will, typed
 // or pasted here rather than into the file. What they do is shown before anything is saved. The renderer reads the file
 // only as the game starts.
 void start_settings() {
@@ -1256,7 +1283,7 @@ void page_now(const Shown &s, ULONGLONG now) {
         if (reset_button(tr("Reset Page"), "page", right, at.y, changes)) reset(keys);
         go_to(next);
     }
-    if (shown_page.word == "checks") start_settings();
+    if (shown_page.word == "checks") report_info(), start_settings();
     for (const Row &r : use) row(r, all);
     if (use.empty())   // (what the page waits for)
         for (const Row &r : all) if (!r.needs.empty()) { dim_line(r.needs); break; }
