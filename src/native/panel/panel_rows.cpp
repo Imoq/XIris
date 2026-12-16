@@ -511,8 +511,8 @@ std::vector<Row> lamps(const C &c) {
 
 std::vector<Row> traced(const C &c) {
     const bool off = !c.on("traced"), shine = c.num("traced_shine") > 0;
-    // (reflections run with ray tracing too, there on bounce light and our own lamps: look_helper.inl's look_rt_mirrors)
-    const bool rays = c.mode == 2, mirrors_off = rays ? !(c.on("sun_bounce") && c.on("lamps_own")) : off;
+    // (reflections run with ray tracing too, there on bounce light: look_helper.inl's look_rt_mirrors)
+    const bool rays = c.mode == 2, mirrors_off = rays ? !c.on("sun_bounce") : off;
     const Upscaler u = upscaler_of(c);
     return {
         choice("traced_bounces", "Light Bounces", { { 1, "1 (Least Grain)" }, { 2, "2 Bounces" }, { 3, "3 Bounces" } },
@@ -532,7 +532,7 @@ std::vector<Row> traced(const C &c) {
         state(c.on("traced") && u.fsr && c.on("traced_regen") && c.is("state_regen", "unavailable")
             ? "AMD Ray Regeneration does not run here: XIris's grain filter instead." : ""),
         slider("traced_shine", "Reflection Strength", 0, 100, PCT, 100, "The scenery and characters reflect what is around "
-            "them. 0%: matte, as the game draws it. With Ray Tracing it needs Global Illumination and Ray-Traced Lamps.").indent(1).off(mirrors_off),
+            "them. 0%: matte, as the game draws it. With Ray Tracing it needs Global Illumination.").indent(1).off(mirrors_off),
         slider("traced_rough", "Surface Roughness", 5, 100, PCT, 100, "How blurred reflections are: 5% a mirror, 100% matte.")
             .indent(2).off(mirrors_off || !shine),
         toggle("traced_surfaces", "Reflections by Surface", "Each surface reflects by its material: stone, metal, ice and "
@@ -541,7 +541,7 @@ std::vector<Row> traced(const C &c) {
             "Floors take the full strength, walls a quarter. Off: every surface alike.").indent(2).off(mirrors_off || !shine),
         slider("traced_water", "Water Reflections", 0, 100, PCT, 100, "Water reflects the sky, the shore and buildings, more "
             "the flatter you look across it. Not on all water yet: Water (Trial), below, reaches more of it. "
-            "With Ray Tracing it needs Global Illumination and Ray-Traced Lamps.").indent(1).off(mirrors_off),
+            "With Ray Tracing it needs Global Illumination.").indent(1).off(mirrors_off),
     };
 }
 
@@ -1012,7 +1012,7 @@ std::vector<std::vector<Row>> all_rows(const Values &v) {
                 (from == "lamps" && r.key.size() > 6 && !r.key.compare(r.key.size() - 6, 6, "_light"));
             const std::string up = under && (under->off || c.num(under->key.c_str()) == 0) ? under->label
                 : (from == "bounce" || reflections) && !c.on("sun_bounce") ? std::string(tr("Global Illumination (GI)"))
-                : (from == "lamps" || reflections) && !c.on("lamps_own") ? std::string(tr("Ray-Traced Lamps"))
+                : from == "lamps" && !c.on("lamps_own") ? std::string(tr("Ray-Traced Lamps"))
                 : effect && !c.on("effect_light") ? std::string(tr("Effect Lighting")) : std::string();
             r.needs = c.vr && !r.vr_why.empty() ? r.vr_why
                 : away ? tr("Needs XIris VR.")

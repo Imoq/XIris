@@ -418,7 +418,7 @@ int32_t effect_flame_=-1;
 // zone's own placed picture being drawn, while it is one whose draws are still looked at (0: none), and each such
 // generator's draws looked at in its first three frames drawn (for the zone's water map's generation).
 uintptr_t effect_sea_=0;
-struct SeaSeen { uint64_t frame=0,again=0; uint8_t frames=0; };   // (again: not looked at before this frame)
+struct SeaSeen { uint64_t frame=0,again=0,peek=UINT64_MAX-1; uint8_t frames=0; };   // (again: not looked at before this frame; peek: effect_sea_peek's last)
 // An indexed draw's indices, from its first (null where they are not in memory we read), and what its first corner is
 // called there; set round prepare() while such a picture draws.
 struct SeaIndices { bool indexed=false,wide=false; const uint8_t *at=nullptr; size_t count=0; UINT first=0; } effect_sea_indices_;
@@ -428,14 +428,30 @@ void effect_sea_indexed(UINT start,UINT first) {
     effect_sea_indices_={true,wide,start<whole ? b.shadow.data()+start*size : nullptr,start<whole ? whole-start : 0,first};
 }
 std::unordered_map<uintptr_t,SeaSeen> effect_sea_seen_; uint64_t effect_sea_zone_=UINT64_MAX; unsigned effect_sea_said_=0;
+// A zone's sheet the game hides at this distance, run all the same until its draws have been looked at (effect_distance):
+// the water far from the character has its height from it, as under the sheets the game draws. What it draws meanwhile is
+// left out of the picture (effect_sea_hidden_, in prepare).
+bool effect_sea_hidden_=false;
+bool effect_sea_peek(uintptr_t element) {
+    if(!look_used_.water || stereo_.mode || !scenery_ || scenery_->registry.water_map.empty() || effect_sea_zone_!=scenery_->registry.water_generation) return false;   // (none looked at in VR)
+    const uintptr_t g=effect_generator(element);
+    if(!g) return false;
+    const auto [found,fresh]=effect_sea_seen_.try_emplace(g);
+    SeaSeen &seen=found->second;
+    if(fresh && !LampRegistry::zone_picture(g)) seen.frames=3;
+    if(seen.frames>=3 || r_.frame<seen.again) return false;
+    seen.peek=r_.frame;
+    return true;
+}
 uintptr_t effect_sea_enter(uintptr_t element) {
     const uintptr_t prior=effect_sea_;
-    effect_sea_=0;
+    effect_sea_=0; effect_sea_hidden_=false;
     if(!look_used_.water || !scenery_ || scenery_->registry.water_map.empty()) return prior;
     if(effect_sea_zone_!=scenery_->registry.water_generation) { effect_sea_seen_.clear(); effect_sea_zone_=scenery_->registry.water_generation; if(scenery_->registry.water_sheet_list.empty()) effect_sea_said_=0; }
     const uintptr_t g=effect_generator(element);
     if(!g) return prior;
     const auto found=effect_sea_seen_.find(g);
+    effect_sea_hidden_=found!=effect_sea_seen_.end() && found->second.peek+1>=r_.frame && found->second.peek<=r_.frame;
     if(found!=effect_sea_seen_.end() && found->second.frames>=3 && found->second.frame!=r_.frame) return prior;
     if(found!=effect_sea_seen_.end() && r_.frame<found->second.again) return prior;
     if(LampRegistry::zone_picture(g)) effect_sea_=g;

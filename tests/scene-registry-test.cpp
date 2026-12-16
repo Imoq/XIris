@@ -247,7 +247,11 @@ int main(int argc,char **argv) {
             WaterMap pool=water_map_build(bed(0.f,3.f,0));   // ... and Ro'Maeve's: a sheet too faint to see says it is empty, one that shows fills it
             CHECK(water_body_sheet(pool,{2.8f,-4,-4,16,16},false).changed && pool.at(5,5)==WaterMap::kNone && !water_body_sheet(pool,{2.8f,-4,-4,16,16},false).changed);
             CHECK(water_body_sheet(pool,{2.8f,-4,-4,16,16}).body && pool.at(5,5)==2.8f);
-            CHECK(water_map_build(bed(0.f,.5f,0)).unlevelled.empty());   // (a shore of its own at 0)
+            // A shore of its own at 0: water at 0, until a sheet shows another height (Mog Garden, Dho Gates); a sheet that
+            // cannot be seen says nothing of it.
+            WaterMap beach=water_map_build(bed(0.f,.5f,0));
+            CHECK(beach.at(5,5)==0.f && !water_body_sheet(beach,{1.5f,-4,-4,16,16},false).changed && beach.at(5,5)==0.f);
+            CHECK(water_body_sheet(beach,{1.5f,-4,-4,16,16}).changed && beach.at(5,5)==1.5f);
         }
         // The sea the game draws past the water it marks (Kazham): each sheet's box at its height, the highest where two lie
         // over one square, none beyond them; and the levels the faces gave, for which sheets count.
@@ -2122,6 +2126,11 @@ int main(int argc,char **argv) {
           // The game's own round shadows' branch (patched while ours are drawn); refused when its selector reads differently.
           { uintptr_t branch=0; CHECK(!discover_legacy_shadow_branch(t,branch) && branch);
             auto *at=reinterpret_cast<uint8_t *>(branch); *at^=0x10; uintptr_t refused=0; CHECK(discover_legacy_shadow_branch(t,refused)!=nullptr); *at^=0x10; }
+          // Its painting step, called for the bodies we draw; refused when the step reads its flag elsewhere.
+          { GameShadow shadow{}; reason=discover_game_shadow(t,shadow); if(reason) printf("game shadow: %s\n",reason);
+            CHECK(!reason && shadow.paint && shadow.mode && shadow.view && shadow.object==0x48);
+            auto *flag=reinterpret_cast<uint8_t *>(shadow.paint+0x59); *flag^=1; GameShadow none{};
+            CHECK(discover_game_shadow(t,none)!=nullptr && !none.paint); *flag^=1; }
           // Every-frame testing jumps from the `cmp` after the frame-of-four `jz` (the game's 39 AE) to the jz's own
           // target. With that jump written, TrueFPS's locator and its check up to the `jz` opcode still match, once.
           CHECK(*reinterpret_cast<const uint8_t *>(v.character_gate-2)==0x74 &&

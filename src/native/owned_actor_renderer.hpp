@@ -152,6 +152,7 @@ public:
     bool covers_eyes(const SceneRegistry &scene, uintptr_t actor) const {return covered_eyes(scene,actor)==3;}
     bool body_coverage(const SceneRegistry &scene,uintptr_t actor,bool main_displayed,bool eyes);
     uint32_t body_triangles() const {return body_actor_?body_actor_->triangle_count_:triangle_count_;}
+    const std::vector<ActorPartDraw> &body_parts() const {return body_actor_?body_actor_->parts_:parts_;}   // as body_coverage found them
     uint32_t body_model() const {return body_actor_?body_actor_->main_model_:main_model_;}
     void body_result(unsigned result) {if(body_actor_)body_actor_->ledger_.result(result);else ledger_.result(result);}
 #ifdef XI12_SCENE_DEBUG

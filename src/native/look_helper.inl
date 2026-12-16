@@ -586,6 +586,7 @@ uint32_t lamps_in_list_last_=0,lamps_moved_last_=0,lamps_added_last_=0;
 uint32_t frame_lamp_count_=0;
 uint32_t frame_lamps_dimmed_=0;   // of this frame's lamps: those the game had dimmed for the camera's distance (taken at their own strength)
 uint64_t frame_lamps_frame_=UINT64_MAX;
+bool lamps_lit_=false;   // this frame our own lamps light the picture, and the game's lamps of our list are left out of it
 bool lamps_marked_=false,lamps_marked_said_=false,lamp_soft_said_=false,ao_said_=false,shafts_said_=false;
 unsigned water_said_=0;   // how many pieces of the water's surface the log last told of
 bool rt_mirrors_said_=false;   // ray tracing's reflections wanted (look_rt_mirrors), as the log last told
@@ -643,7 +644,7 @@ bool sun_draw_lamps_=false;      // prepare: this character draw writes the lamp
 bool sun_lamps_only_=false;      // ... and takes no other share (sun_body_draw: a zone whose fixed light the game keeps)
 uint64_t ff_lamps_bound_=0;      // the frame (plus 1) whose lamps the bound fixed-function constants left out; 0: none
 uint64_t lamp_ff_out_=0,lamp_ff_kept_=0;   // a character's game lamps left out, and kept (not in the list), since the last 600-frame line
-bool own_lamp(const D3DVECTOR &at) const { return frame_lamp_count_ && frame_lamp_lookup_.contains(at.x,at.y,at.z); }
+bool own_lamp(const D3DVECTOR &at) const { return lamps_lit_ && frame_lamp_count_ && frame_lamp_lookup_.contains(at.x,at.y,at.z); }
 uint32_t bounce_grids_lit_=look::bounce_grids_least;     // the grids the helper lights (as far as the drawn land reaches)
 uint64_t bounce_grid_on_[look::bounce_grids]{};          // ... the frame each was last turned on (read once the helper has made it whole)
 int32_t bounce_first_[look::bounce_grids][3]{};   // the grids' first cells at the last hand-off that did,
@@ -957,11 +958,12 @@ void look_glow_world() {
 }
 // Lamps and torches for the helper (the light meters', and the picture's when they are our own lights): the nearest to
 // the character (by distance less reach), each at its own strength. Chosen once a frame, before our scenery
-// draws, while lamps are our own lights or light the meters. `own`: this frame's sun pictures (flat's, or VR's eyes')
-// have the lamp surface.
-void look_lamps_frame(bool own) {
+// draws, while lamps are our own lights or light the meters. `surface`: this frame's sun pictures (flat's, or VR's eyes')
+// have the lamp surface; `own`: and our own lamps light by it (else it is there for ray tracing's reflections alone).
+void look_lamps_frame(bool own,bool surface) {
     frame_lamp_count_=0; frame_lamps_frame_=r_.frame; frame_lamp_lookup_.clear();
-    lamps_marked_=own && scenery_ && scenery_->color.cut_ready();
+    lamps_lit_=own;
+    lamps_marked_=surface && scenery_ && scenery_->color.cut_ready();
     if ((own || (look_used_.sun_bounce && look_used_.bounce_lamp_strength>0.f)) && scenery_) {
         if (bounce_lamp_epoch_!=sun_epoch_) {
             bounce_lamp_power_.clear(); lamp_kept_.clear(); lamp_kind_.clear(); lamp_last_.clear(); added_lamp_power_.clear(); added_at_once_.clear(); crystal_npc_power_.clear();
@@ -1896,7 +1898,7 @@ void lamp_labels_from(const look::Slot &slot) {
 void look_lamps_slot(look::Slot &slot) {
     slot.lamp_count=0;
     memset(slot.lamp_kinds,0,sizeof slot.lamp_kinds); memset(slot.lamp_own,255,sizeof slot.lamp_own); memset(slot.lamp_peak,0,sizeof slot.lamp_peak); slot.lamp_show=0; slot.lamp_body=0;
-    slot.lamp_marked=slot.lamp_direct>0 && lamps_marked_ && frame_lamps_frame_==r_.frame;
+    slot.lamp_marked=slot.sun_own && lamps_marked_ && frame_lamps_frame_==r_.frame;
     if ((slot.lamp_gain>0 || slot.lamp_direct>0) && frame_lamps_frame_==r_.frame) {
         for (uint32_t i=0;i<frame_lamp_count_;++i) {
             slot.lamp[i]=frame_lamps_[i];
@@ -2639,9 +2641,10 @@ uint32_t effects_masked_=0, effects_handoffs_=0;   // hand-offs with a mask draw
 bool look_traced_wanted() const { return (look_used_.traced || look_used_.view==ViewTruth) && helper_tex_.before!=nullptr; }
 // Ray tracing's own reflections, outside path tracing (the helper's mirror_pass): Reflection Strength or Water Reflections
 // above 0, our own light by rays, and what a mirror needs there: the light probes (bounce light), which light what it
-// sees, and the lamp surface (lamps as our own lights), which tells it each pixel's surface and fog.
+// sees, and the lamp surface, which tells it each pixel's surface and fog (written for it with our lamps off too:
+// lamps_lit_).
 static bool look_rt_mirrors_in(const LookOptions &o) {
-    return !o.traced && o.sun && o.sun_own && !o.sun_maps && o.sun_bounce && o.lamps_own && (o.traced_water>0.f || o.traced_shine>0.f);
+    return !o.traced && o.sun && o.sun_own && !o.sun_maps && o.sun_bounce && (o.traced_water>0.f || o.traced_shine>0.f);
 }
 bool look_rt_mirrors() const { return look_rt_mirrors_in(look_used_); }
 ID3D12Resource *effects_before_texture() const { return helper_tex_.before ? helper_tex_.before.Get() : helper_tex_.colour.Get(); }
@@ -2877,7 +2880,7 @@ void helper_round_trip() {
             sun_light_frame_==r_.frame && sun_targets_.hand_over(helper_tex_.generation,w,h,r_.frame);
         // Our own sun light: what our scenery wrote this frame (it falls back to today's when its surface could not be made).
         slot.sun_own=slot.sun && sun_targets_.own(r_.frame);
-        slot.lamp_direct=slot.sun_own && helper_tex_.sun_lamps && sun_targets_.lamps(r_.frame) ? look_lamp_direct(look_used_.lamp_strength) : 0.f;
+        slot.lamp_direct=slot.sun_own && lamps_lit_ && helper_tex_.sun_lamps && sun_targets_.lamps(r_.frame) ? look_lamp_direct(look_used_.lamp_strength) : 0.f;
         helper_slot_fill(slot,w,h,jitter_now_,world_depth_ && (world_depth_->format==D3DFMT_D16 || world_depth_->format==D3DFMT_D16_LOCKABLE),
             motion_fresh_now_,sun_targets_);
         // Frame generation: its check view (the first made frame), or its frames on screen (not under another check view):
@@ -3699,12 +3702,12 @@ bool look_sun_frame(const SceneRegistry &scene,const DirectX::XMFLOAT3 &eye,cons
     // Our own light needs its shaders (they fail on their own, keeping today's sun) and its surface picture.
     const bool own=look_used_.sun_own && scenery_->color.own_ready();
     // (Into the helper's shared pictures themselves: none until it has them at this size.)
-    if (!into.begin(helper_tex_,width,height,r_.frame,own,own && look_used_.lamps_own!=0 && link.lamps_ready(),targets)) {
+    if (!into.begin(helper_tex_,width,height,r_.frame,own,own && (look_used_.lamps_own || look_rt_mirrors()) && link.lamps_ready(),targets)) {
         sun_state("waiting for the helper's pictures at this size");
         return false;
     }
     const uint32_t own_state=!look_used_.sun_own ? SunOwnOff : !own ? SunOwnNoShaders : !targets[2].ptr ? SunOwnNoPicture : SunOwnOn;
-    look_lamps_frame(into.lamps(r_.frame));
+    look_lamps_frame(into.lamps(r_.frame) && look_used_.lamps_own,into.lamps(r_.frame));
     sun_body_shade_=own_state==SunOwnOn ? look_used_.sun_characters_shade : 0.f;
     sun_game_light_off_=own_state==SunOwnOn && !look_used_.game_light;   // (with it made ours too: the meters light them)
     if (sun_sky_epoch_!=scene.epoch) { sun_sky_epoch_=scene.epoch; sun_sky_seen_=false; }

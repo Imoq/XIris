@@ -323,7 +323,8 @@ struct alignas(8) Slot {
     // sun light, the generation's lamp surface picture ("sunlamps": our scenery's own colour, the fog's share and its
     // smooth normal, where it wrote its surface) is lit per pixel by every lamp within reach that a ray reaches.
     // `lamp_marked` (not 0): the marked pixels too (trees and fences, characters): every writer of a marked depth wrote
-    // the lamp surface as well this frame (its own colour, its smooth normal), with the game's lamp light left out.
+    // the lamp surface as well this frame (its own colour, its smooth normal), with the game's lamp light left out where
+    // `lamp_direct` is set (else the surface is there for ray tracing's reflections alone).
     // Before `body`, as `sun_view`.
     uint32_t lamp_count;
     float lamp_gain;

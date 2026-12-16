@@ -69,7 +69,7 @@ static void __cdecl effect_order_dispatch(uintptr_t element) {
     self.flame_copies_now_=prior_copies;
     self.lamp_halo_hidden_=prior_halo;
     self.effect_flame_=prior_flame;
-    self.effect_sea_=prior_sea;
+    self.effect_sea_=prior_sea; self.effect_sea_hidden_=false;
     self.effect_crystal_=prior_crystal;
     self.effect_light_leave(prior_light);
     --self.effect_scope_;

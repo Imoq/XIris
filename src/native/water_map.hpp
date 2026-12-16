@@ -42,7 +42,8 @@ struct WaterMap {
     static constexpr float kBare = 5.5f;
     // `cells`: the sheets' squares it lies in (WaterSheet::kCell units) and how many of its own each holds; x0 to z1: its box.
     struct Cell { int x, z; uint32_t squares; };
-    struct Body { float shallow = 0, fit = kNone; std::vector<uint32_t> squares; std::vector<Cell> cells; int x0 = 0, z0 = 0, x1 = 0, z1 = 0; };
+    // `shore`: it has a shore of its own at 0.
+    struct Body { float shallow = 0, fit = kNone; bool shore = false; std::vector<uint32_t> squares; std::vector<Cell> cells; int x0 = 0, z0 = 0, x1 = 0, z1 = 0; };
     std::vector<Body> unlevelled;
     bool empty() const { return level.empty(); }
     float at(float x, float z) const {
@@ -112,8 +113,9 @@ inline void water_map_edges(WaterMap &map, int x0, int z0, int x1, int z1) {
 // such squares (joined edge to edge) takes the level of the water it touches, the nearest first: entered where its bed
 // lies under that level, and then whole (a square of it that stands over the level is simply not under water). Not a
 // body with a shore of its own at 0 (its shallowest bed within a unit or so of 0: Bastok's upper canal beside the
-// lower); and a body that touches no water with a level is water at 0 (Windurst's ponds, Port Windurst's sea: the
-// paint on their beds darkens at 0) until a sheet of the game's shows another height (water_body_sheet), and no water
+// lower). That one, and a body that touches no water with a level, is water at 0 (Windurst's ponds, Port Windurst's
+// sea: the paint on their beds darkens at 0) until a sheet of the game's shows another height (water_body_sheet: Mog
+// Garden's sea lies 1.5 under 0, Dho Gates' lake 3, beds up to 0 and all); and a body is no water until then
 // where all of its bed lies more than kBare under 0: Windurst's and Rala's beds lie 2 to 5 under their water, while
 // Kamihr Drifts', Moh Gates', Cirdas Caverns' and the Chocobo Circuit's lie 11 to 32 under 0, right under their sheets
 // (at 0 their mirror hung in the air, over rocks and people).
@@ -230,14 +232,12 @@ inline WaterMap water_map_build(const std::vector<SceneViewWater> &faces, int li
     }
     std::vector<uint32_t> listed(own.size(), UINT32_MAX);
     for (size_t i = 0; i < map.level.size(); ++i) {
-        if (!level_less(i) || own[body[i]]) continue;
+        if (!level_less(i)) continue;
         uint32_t &at = listed[body[i]];
-        if (at == UINT32_MAX) at = uint32_t(map.unlevelled.size()), map.unlevelled.push_back({unset[i]});
+        if (at == UINT32_MAX) at = uint32_t(map.unlevelled.size()), map.unlevelled.push_back({unset[i], WaterMap::kNone, own[body[i]] != 0});
         map.unlevelled[at].shallow = (std::min)(map.unlevelled[at].shallow, unset[i]);
         map.unlevelled[at].squares.push_back(uint32_t(i));
     }
-    for (size_t i = 0; i < map.level.size(); ++i)
-        if (level_less(i) && own[body[i]]) map.level[i] = 0.f;
     for (auto &b : map.unlevelled) {
         b.x0 = map.width, b.z0 = map.height;
         for (const uint32_t i : b.squares) {
@@ -353,9 +353,9 @@ inline void water_sheet_open(WaterSheet &s) {
 // A sheet of the game's over water the zone's file gives no height (WaterMap::unlevelled): the body takes the sheet's,
 // where the sheet lies over half of it, or half of the sheet and a tenth of the body lie over each other. Of several the
 // one nearest the body's shallowest bed, over it rather than under; one within a unit of 0 ends it: that water is at 0.
-// `shown`: the sheet can be seen. One that cannot says the body has no water now, until another shows (Ro'Maeve's pools,
-// empty but by a full moon: the game draws their water all the same, at a twentieth). `changed`: the map did; `body`: the
-// sheet is such a body's surface. (The game draws a sheet only in view, so a body may wait for its own.)
+// `shown`: the sheet can be seen. One that cannot says the body has no water now, until another shows (Ro'Maeve's pools:
+// the game draws their water at a twentieth), but nothing of a body with its own shore at 0. `changed`: the map did;
+// `body`: the sheet is such a body's surface. (The game draws a sheet only in view, so a body may wait for its own.)
 struct WaterBodySheet { bool changed = false, body = false; };
 inline WaterBodySheet water_body_sheet(WaterMap &map, const WaterSheet &s, bool shown = true) {
     WaterBodySheet said;
@@ -365,7 +365,7 @@ inline WaterBodySheet water_body_sheet(WaterMap &map, const WaterSheet &s, bool 
         if (!(b.fit > 0)) continue;
         const float was = map.level[b.squares.front()];
         const float fit = zero ? 0.f : 0.01f + (s.height <= b.shallow ? b.shallow - s.height : s.height - b.shallow + 1);
-        const bool takes = shown ? fit < b.fit : b.fit == WaterMap::kNone && !zero;
+        const bool takes = shown ? fit < b.fit : b.fit == WaterMap::kNone && !zero && !b.shore;
         if (!takes && !(shown && std::fabs(was - s.height) <= 0.25f)) continue;
         size_t over = 0;
         for (const auto &c : b.cells) if (s.shown(c.x, c.z) > 127) over += c.squares;

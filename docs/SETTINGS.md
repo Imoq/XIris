@@ -104,7 +104,7 @@ Ray Tracing and Path Tracing, where GI lights them. None of these has a switch.
 
 | Feature | Lighting Off | Shadow Maps | Ray Tracing and Path Tracing |
 |---|---|---|---|
-| Scenery, foliage, fence and on-screen character shadows | Off | Available | Available |
+| Scenery, foliage, fence and on-screen character shadows | Off (characters have the game's own shadows, by the game's own setting) | Available | Available |
 | Soft edges and shadow darkness | Off | With Enhanced Sun & Moon Lighting | Available |
 | Volumetric lighting, ground mist, weather-based fog and god rays | Off | Available (volumetric lighting in sunlit zones) | Available (volumetric lighting in sunlit zones) |
 | GI with Avatar & Monster Glow, ambient occlusion, ray-traced lamps with Lamp Glow Cards, and path tracing | Off | Unavailable | Available with their usual prerequisites |
