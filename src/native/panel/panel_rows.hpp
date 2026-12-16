@@ -73,7 +73,7 @@ std::vector<std::pair<std::string, std::string>> defaults_of(const std::vector<s
 std::string command(const std::string &key, const std::string &value);
 const std::vector<std::string> &order();   // what is saved, in the order it is sent at start
 bool remembered(const std::string &key);   // in order()
-bool local(const std::string &key);        // kept by the panel, never sent to the renderer (show_fps, panel_size, update_check)
+bool local(const std::string &key);        // kept by the panel, never sent to the renderer (show_fps, show_times, panel_size, update_check)
 // A settings code to post online: "XIris:format=3;key=value;..." with the look only, never this PC's own (frame rate,
 // upscaling, DLSS, frame generation, VR, the panel's). from_code gives its key=value lines (whitespace a post added
 // dropped), or "" when it is no code; only shared keys pass.

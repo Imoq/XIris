@@ -221,6 +221,8 @@ std::vector<Row> display(const C &c) {
             "The frame rate while another window is in front.").indent(1).off(timing_off),
         toggle("show_fps", "FPS Counter", "The game's FPS in a small box at the top left (it can be dragged); under it the "
             "frames shown: FG with Frame Generation, SW with Spacewarp in VR. /xiris fps switches it too (Windower: //xiris fps)."),
+        toggle("show_times", "Frame Time Breakdown", "Under the FPS: how long a frame takes, where the graphics card's time goes, and "
+            "what holds the frame rate. Measured on one frame in eight, and only while it shows.").indent(1).off(!c.on("show_fps")),
         choice("panel_size", "Panel Size", { { 50, "50%" }, { 60, "60%" }, { 70, "70%" }, { 80, "80%" }, { 90, "90%" },
             { 100, "100%" }, { 110, "110%" }, { 125, "125%" }, { 150, "150%" }, { 175, "175%" }, { 200, "200%" } },
             "The size of this panel and the FPS counter. 100% is as big as Windows' display scaling for this screen makes "
@@ -832,7 +834,7 @@ struct Page { const char *word, *title, *group; std::vector<Section> sections; }
 const std::vector<Page> &layout() {
     static const std::vector<Page> list = {
         { "display", "Display", "Picture", {
-            { "Frame Rate", nullptr, { "vsync", "fps_limit", ">fps_background", "show_fps" } },
+            { "Frame Rate", nullptr, { "vsync", "fps_limit", ">fps_background", "show_fps", ">show_times" } },
             { "HDR", "hdr", { "hdr_white", "hdr_peak", "hdr_sun", "hdr_sky" } } } },
         { "image", "Image Quality", nullptr, {
             { "Resolution & Upscaling", nullptr, { "@dlss", "upscaler", "dlss", "world", "sharpen" } },
@@ -1166,11 +1168,11 @@ const std::vector<std::string> &order() {
         "lamp_halos", "sun_own",
         "sun_strength", "sun_darkness", "sun_characters_shade", "sun", "upscaler", "dlss", "vr_dlss", "vr_edge", "vr_spacewarp", "vr_ahead", "framegen_by",
         "framegen", "dlss5_preset", "dlss5_mix", "dlss5_model", "dlss5_passes", "dlss5_size", "dlss5_look", "dlss5_amount", "dlss5_tone", "dlss5_detail", "dlss5_automask", "dlss5_skin", "dlss5_keep", "dlss5_colors",
-        "dlss5_lights", "dlss5_brighten", "dlss5_darken", "dlss5_characters", "dlss5_effects", "dlss5_sky", "dlss5", "show_fps", "panel_size", "update_check" };
+        "dlss5_lights", "dlss5_brighten", "dlss5_darken", "dlss5_characters", "dlss5_effects", "dlss5_sky", "dlss5", "show_fps", "show_times", "panel_size", "update_check" };
     return list;
 }
 bool remembered(const std::string &key) { return std::find(order().begin(), order().end(), key) != order().end(); }
-bool local(const std::string &key) { return key == "show_fps" || key == "panel_size" || key == "update_check"; }   // the FPS counter (/xiris fps), the panel's size and update note
+bool local(const std::string &key) { return key == "show_fps" || key == "show_times" || key == "panel_size" || key == "update_check"; }   // the FPS counter (/xiris fps) and its breakdown, the panel's size and update note
 // What a settings code carries: the look. Left out: this PC's own (`own`: its frame rate, upscaling and VR settings, and
 // HDR's switch and two brightness values, which describe the player's screen; the two HDR look dials are shared).
 bool shared(const std::string &key) {

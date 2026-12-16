@@ -13,6 +13,7 @@
 #include "update_check.hpp"
 #include "../look_settings.hpp"
 #include "../lamp_labels.hpp"
+#include "../frame_cost.hpp"
 #include "xi.hpp"
 #include "file_layout.hpp"
 #include "imgui.h"
@@ -984,6 +985,7 @@ bool change_ini(const Lines &lines) {   // each key to its value, "" to take its
     DeleteFileW(aside.c_str());
     return false;
 }
+void frame_times(bool bar);
 // At the top of the Diagnostics page: what a report needs, onto the clipboard. Shown once copied, so it is seen before it is posted.
 void report_info() {
     static std::string copied;
@@ -1283,7 +1285,13 @@ void page_now(const Shown &s, ULONGLONG now) {
         if (reset_button(tr("Reset Page"), "page", right, at.y, changes)) reset(keys);
         go_to(next);
     }
-    if (shown_page.word == "checks") report_info(), start_settings();
+    if (shown_page.word == "checks") {
+        report_info();
+        heading(tr("Frame Time"));
+        dim_line(tr("Where the graphics card's time goes. The largest part is the first place to look for speed."));
+        frame_times(true);
+        start_settings();
+    }
     for (const Row &r : use) row(r, all);
     if (use.empty())   // (what the page waits for)
         for (const Row &r : all) if (!r.needs.empty()) { dim_line(r.needs); break; }
@@ -1384,6 +1392,41 @@ void lamp_labels_window(unsigned width, unsigned height) {
         d->AddText(ImVec2(a.x + 4, a.y + 2), IM_COL32(255, 255, 255, 255), l.text.c_str());
     }
 }
+void ms_line(const char *name, double ms) {   // (the numbers in a column of their own)
+    ImGui::TextUnformatted(name);
+    char s[32];
+    snprintf(s, sizeof s, "%.1f ms", ms);
+    ImGui::SameLine(ImGui::GetFontSize() * 11 - ImGui::CalcTextSize(s).x);
+    ImGui::TextUnformatted(s);
+}
+// Where the frame's time goes (the Diagnostics page and under the FPS counter): nothing until a second is measured.
+void frame_times(bool bar) {
+    const std::vector<Cost> costs = frame_costs(values);
+    if (costs.empty()) { dim_line(tr("Measuring...")); return; }
+    const double card = num(values, "state_cost_card");
+    if (bar && card > 0) {
+        ImDrawList *d = ImGui::GetWindowDrawList();
+        const ImVec2 at = ImGui::GetCursorScreenPos();
+        const float wide = ImGui::GetContentRegionAvail().x, high = ImGui::GetFontSize() * 0.8f;
+        float x = at.x;
+        for (const Cost &c : costs) {
+            const float next = (std::min)(at.x + wide, x + wide * float(c.ms / card));
+            d->AddRectFilled(ImVec2(x, at.y), ImVec2(next, at.y + high), c.colour);
+            x = next;
+        }
+        ImGui::Dummy(ImVec2(wide, high));
+    }
+    ms_line(tr("Frame"), num(values, "state_cost_frame"));
+    ms_line(tr("Graphics Card"), card);
+    ImGui::Indent(ImGui::GetFontSize());
+    for (const Cost &c : costs) {
+        ImGui::PushStyleColor(ImGuiCol_Text, c.colour);
+        ms_line(tr(c.name), c.ms);
+        ImGui::PopStyleColor();
+    }
+    ImGui::Unindent(ImGui::GetFontSize());
+    if (const char *by = frame_limit(values); *by) ImGui::TextUnformatted(tr(by));
+}
 void fps_window() {
     LARGE_INTEGER t;
     QueryPerformanceCounter(&t);
@@ -1401,7 +1444,10 @@ void fps_window() {
     if (fps_text.empty()) return;
     ImGui::SetNextWindowPos(ImVec2(10, 10), ImGuiCond_FirstUseEver);
     ImGui::SetNextWindowBgAlpha(0.6f);
-    if (ImGui::Begin("##xiris_fps", nullptr, CORNER | ImGuiWindowFlags_AlwaysAutoResize)) ImGui::TextUnformatted(fps_text.c_str());
+    if (ImGui::Begin("##xiris_fps", nullptr, CORNER | ImGuiWindowFlags_AlwaysAutoResize)) {
+        ImGui::TextUnformatted(fps_text.c_str());
+        if (value("show_times") == "1") frame_times(false);
+    }
     ImGui::End();
 }
 // A zone the game could not load is said on the screen too, with the panel shut.
@@ -1462,6 +1508,8 @@ ImDrawData *frame(unsigned width, unsigned height) {
     const std::string notice = open ? std::string() : value("state_zone_notice");
     const bool labels = lamp_labels_fresh(now);
     const bool shows = open || fps_on || !notice.empty() || labels;
+    const bool on_checks = open && !query[0] && page >= 0 && size_t(page) < pages().size() && pages()[size_t(page)].word == "checks";
+    xi12::native::frame_cost_wanted = on_checks || (fps_on && value("show_times") == "1");
     active = shows;
     go_first(shows, open);
     if (!shows || !width || !height) {

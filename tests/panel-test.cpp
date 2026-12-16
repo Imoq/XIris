@@ -1223,6 +1223,13 @@ int main() {
         CHECK(has(w, "Plugins (1): LuaCore\n") && has(w, "Add-ons: not known (type //lua list"));
         const std::string none = report_text("1", "", {}, "", {}, {});   // (before anything is known)
         CHECK(has(none, "Launcher: none found") && !has(none, "Plugins") && !has(none, "Add-ons") && has(none, "XIris Graphics off, preset Custom"));
+        Values timed = v;
+        for (const auto &[k, x] : Values{ { "state_cost_frame", "8.30" }, { "state_cost_card", "7.90" }, { "state_cost_light", "3.10" }, { "state_cost_world", "4.80" },
+                                          { "state_cost_dlss5", "0.00" }, { "state_cost_limit", "card" } }) timed[k] = x;
+        CHECK(frame_costs(v).empty() && frame_costs(timed).size() == 2 && !std::strcmp(frame_costs(timed)[0].name, "World & Interface"));
+        CHECK(has(report_text("1", "", {}, "", {}, timed),
+            "Frame time: 8.3 ms, graphics card 7.9 ms (World & Interface 4.8, Lighting 3.1), Held back by the graphics card\n"));
+        CHECK(!has(a, "Frame time"));
         CHECK(loaded_now().launcher.empty() && !system_name().empty());
     }
     shutdown();

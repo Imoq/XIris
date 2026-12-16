@@ -3353,6 +3353,38 @@ void shown_rate() {
     shown_fps_=count>=shown_count_ ? double(count-shown_count_)/seconds : 0;
     shown_count_=count; shown_qpc_=now.QuadPart;
 }
+// Where the frame's time goes, over the last second, while the panel shows it (frame_cost.hpp): a frame's milliseconds, the
+// graphics card's and each kind's, and what holds the frame rate. Empty until a second is measured.
+std::string cost_text_;
+int64_t cost_qpc_=0;
+uint64_t cost_jobs_=0;
+double cost_ms_[look::cost_kinds]{};
+void frame_cost_rate(const LookOptions &want) {
+    const bool wanted=frame_cost_wanted.load(std::memory_order_relaxed);
+    r_.look_link.want_cost(wanted);
+    if (!wanted) { cost_text_.clear(); cost_qpc_=0; return; }
+    LARGE_INTEGER now,f; QueryPerformanceCounter(&now); QueryPerformanceFrequency(&f);
+    const double seconds=double(now.QuadPart-cost_qpc_)/double(f.QuadPart);
+    if (cost_qpc_ && seconds<1) return;
+    unsigned frames=0; double world=0,waited=0,ms[look::cost_kinds]{},part[look::cost_kinds]{},card=0; uint64_t jobs=0;
+    r_.frame_cost.take(frames,world,waited);
+    r_.look_link.cost(jobs,ms);
+    if (jobs>cost_jobs_) for (unsigned k=0;k<look::cost_kinds;++k) part[k]=(std::max)(0.,ms[k]-cost_ms_[k])/double(jobs-cost_jobs_);
+    const bool first=!cost_qpc_;
+    cost_qpc_=now.QuadPart; cost_jobs_=jobs; memcpy(cost_ms_,ms,sizeof ms);
+    if (first || !frames || world<=0) return;
+    const double frame=seconds*1000/frames;
+    card=world; for (const double p:part) card+=p;
+    // (the cap first: at it, a card nearly as busy is not what holds the rate)
+    const double cap=game_time_.interval()*1000;
+    const char *limit=stereo_.mode ? "" : cap>0 && frame>=cap*0.97 && frame<=cap*1.05 ? "fps" :
+        card>=frame*0.95 ? "card" : want.vsync ? "vsync" : waited>=frame*0.03 ? "card" : "processor";
+    char s[512];
+    snprintf(s,sizeof s,"state_cost_frame=%.2f\nstate_cost_card=%.2f\nstate_cost_light=%.2f\nstate_cost_reflect=%.2f\nstate_cost_upscale=%.2f\n"
+        "state_cost_dlss5=%.2f\nstate_cost_framegen=%.2f\nstate_cost_other=%.2f\nstate_cost_world=%.2f\nstate_cost_limit=%s\n",frame,card,part[look::CostLight],
+        part[look::CostReflect],part[look::CostUpscale],part[look::CostDlss5],part[look::CostFrameGen],part[look::CostOther],world,limit);
+    cost_text_=s;
+}
 std::string look_values_state(const LookOptions &want) const {
     const LookLink &link=r_.look_link;
     long sr=look::PartOff,sun=look::PartOff;
@@ -3448,7 +3480,7 @@ std::string look_values_state(const LookOptions &want) const {
     const char *helper_why=link.state()!=LookLink::Dead ? "" : link.missing() ? "missing" : link.other_version() ? "other version" : "";
     // The held time of day: why it cannot run, else whether it does.
     const char *stage_why=!environment_installed_ ? "the zone environment is not running" : environment_.staged_unavailable();
-    return std::string(s)+fg+nr_text+shown+"state_helper_why="+helper_why+"\n"+"state_regen="+regen_state+"\n"+"state_materials="+(scenery_ ? scenery_->color.material_state() : std::string("off"))+"\n"+
+    return std::string(s)+fg+nr_text+shown+cost_text_+"state_helper_why="+helper_why+"\n"+"state_regen="+regen_state+"\n"+"state_materials="+(scenery_ ? scenery_->color.material_state() : std::string("off"))+"\n"+
         "state_timing="+(timing_why ? "off" : "on")+"\nstate_timing_why="+(timing_why ? timing_why : "")+"\n"+
         "state_hdr="+hdr_state()+"\n"+
         "state_smooth="+std::to_string(GameTime::routines_on())+" of "+std::to_string(GameTime::routines_present())+"\n"+
