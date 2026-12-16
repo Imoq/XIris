@@ -21,9 +21,11 @@ XIris %s is out.=XIris %s が公開されています。
 Download=ダウンロード
 Puts a settings code for your look on the clipboard, to post for others. Frame rate, upscaling, DLSS, frame generation and VR settings are left out, and so are HDR's switch and its two brightness values, which are your screen's.=現在の見た目の設定コードをクリップボードにコピーし、他の人に共有できます。フレームレート、アップスケーリング、DLSS、フレーム生成、VR の設定は含まれません。HDR のオン／オフと 2 つの明るさの値も、お使いの画面のものなので含まれません。
 Import=インポート
-Takes a settings code someone posted: copy it, press Import, then Paste. Your frame rate, upscaling, DLSS, frame generation and VR settings are kept, and so are HDR's switch and its two brightness values.=共有された設定コードを読み込みます。コードをコピーし、インポート、貼り付けの順に押してください。フレームレート、アップスケーリング、DLSS、フレーム生成、VR の設定は保持されます。HDR のオン／オフと 2 つの明るさの値も保持されます。
-No XIris settings code on the clipboard.=クリップボードに XIris の設定コードがありません。
-Copy a settings code, then press Paste.=設定コードをコピーしてから「貼り付け」を押してください。
+Takes a settings code someone posted. Your frame rate, upscaling, DLSS, frame generation and VR settings are kept, and so are HDR's switch and its two brightness values.=共有された設定コードを読み込みます。フレームレート、アップスケーリング、DLSS、フレーム生成、VR の設定は保持されます。HDR のオン／オフと 2 つの明るさの値も保持されます。
+This is not an XIris settings code.=XIris の設定コードではありません。
+Share Your Look=見た目を共有
+Import a Look=見た目をインポート
+Paste a settings code someone shared, or type one.=共有された設定コードを貼り付けるか、入力してください。
 Paste=貼り付け
 Replace %s's settings with this code?=%s の設定をこのコードに置き換えますか？
 Apply=適用
@@ -223,13 +225,9 @@ Enhanced Sun & Moon Lighting=強化太陽・月ライティング
 XIris lights the scenery from the sun or moon's real direction, and shadows determine where that light reaches. Off: the game's sunlight with XIris shadows. Most other lighting settings need it.=実際の太陽・月の方向から背景照明を計算し、影がその光の届く範囲を決めます。オフ時は元の太陽光に XIris の影のみ重ねます。他のライティング設定の多くに必要です。
 Unavailable (the game's sunlight meanwhile; xiris.log says why).=利用不可（一時的にゲーム本来の太陽光を使用中。詳細は xiris.log）。
 Shadow Strength=影の濃さ（簡易モード）
-How much of the game's sunlight a shadow takes away. 100%: all of it. With Enhanced Sun & Moon Lighting on, Shadow Darkness (Brightness) sets the shade.=元の太陽光を影がどれだけ減らすか。100%：すべて。「強化太陽・月ライティング」がオンの時は、影の暗さ（明るさ）で陰影を設定します。
-Terrain Shading=地形シェーディング
-Smooth=スムーズ
-Flat=フラット
-Low-poly rock and ground. Smooth keeps the game's rounded light where a face turns toward the light and fades it over a few degrees where it turns away. Flat: an exact shadow line, but every face shows, like a cut gem.=低ポリゴン岩や地面の陰影方式。スムーズは滑らかに遷移、フラットは面ごとの正確な影境界になります。
+How much of the game's sunlight a shadow takes away. 100%: all of it. With Enhanced Sun & Moon Lighting on, Shadow Darkness sets the shade.=元の太陽光を影がどれだけ減らすか。100%：すべて。「強化太陽・月ライティング」がオンの時は、影の暗さで陰影を設定します。
 Terrain Shadow Smoothing=地形シャドウの滑らかさ
-Where a rock turns from the light, Smooth cuts the light face by face. Higher: the cut follows the rock's rounded shape, a soft fade across its faces.=スムーズ選択時に岩の明暗境界をどれだけ柔らかく繋ぐか調整します。
+Low-poly rock and ground, where they turn from the light. 0%: the light is cut face by face. Higher: the cut follows the rock's rounded shape, a soft fade across its faces.=低ポリゴンの岩や地面が光から背く境目の柔らかさ。0%：面ごとに光が切れます。高いほど岩の丸みに沿い、面をまたいで柔らかく移り変わります。
 Partly: only at the edge of light and shade=一部のみ適用：明暗の境界部のみ
 Sun & Moon Path Tilt=太陽・月軌道の傾き
 The sun and moon cross the sky a little to the south: south walls lit, north walls in shade, shadows lean. 0: straight overhead, as in the game.=太陽・月の軌道を南側へ傾け、立体的な斜めの影を作ります。0 度でゲーム本来の真上軌道。
@@ -242,8 +240,8 @@ Sun & Moon Size=太陽・月の見かけの大きさ
 How wide the sun and moon are in the sky, which sets how soft shadow edges get. 0.53 is the real size.=影のぼけ幅を決める太陽・月の角直径。0.53 度が現実の太陽と同じ大きさです。
 Dawn & Dusk=夜明けと夕暮れ
 Surfaces=マテリアル表面
-Material Maps=マテリアルマップ強度
-Surface detail from a material pack (none is included): stone, sand and wood catch the sun, moon and ray-traced lamps in their grain; with reflections, smooth spots reflect more than rough ones. Needs the pack in the "materials" folder beside XIris. 0%: off.=外部マテリアルパック（同梱なし）の法線・粗さ情報で石・砂・木の質感を高めます。XIris 横の materials フォルダに配置してください。0% でオフ。
+Material Maps (Trial)=マテリアルマップ（試験）
+Not finished. Surface detail from a material pack (none is included): stone, sand and wood catch the sun, moon and ray-traced lamps in their grain; with reflections, smooth spots reflect more than rough ones. Needs the pack in the "materials" folder beside XIris. 0%: off.=未完成です。外部マテリアルパック（同梱なし）の法線・粗さ情報で石・砂・木の質感を高めます。XIris 横の materials フォルダに配置してください。0% でオフ。
 Material maps: %s.=マテリアルマップ：%s。
 
 # ---- Tab: GI ----
@@ -328,7 +326,7 @@ How golden sunlight turns as the sun lowers, and how cool moonlight is. At 0: th
 Sky Tint=空の色合い
 How much the light takes the colour of the sky above, as the game paints it at this hour: the light from the sky (in shade and all around) and the moon's, red-brown in Abyssea, teal in Dynamis. Its brightness stays. With Ray Tracing or Path Tracing only. At 0: the game's own colour.=光がその時刻にゲームが描く空の色をどれだけ帯びるか。空からの光(日陰や周囲)と月の光が対象で、アビセアでは赤茶色、デュナミスでは青緑色になります。明るさは変わりません。レイトレーシングまたはパストレーシングのみ。0でゲーム本来の色。
 %.0f units=%.0f 単位
-How far the land is drawn, in game units. The game stops drawing it well before the edge of the zone, wherever you stand, whatever its own draw distance. Nearer than 100 units the game decides as before. Farther costs frame rate. 0: off, the game's own.=ゾーンの地形をどこまで遠くに描くかを決めます。ゲームは、どこに立っていても、ゲーム自体の描画距離に関係なく、ゾーンの端よりずっと手前で地形を描くのをやめます。100 単位より近くは従来どおりゲームが決めます。遠くするほどフレームレートが下がります。0：オフ（ゲーム本来の表示）。距離はゲーム内の単位で表示します。
+How far the land is drawn, in game units. The game stops drawing it well before the edge of the zone, wherever you stand, whatever its own draw distance. Nearer than 100 units the game decides as before. Farther costs frame rate. 0: off, the game's own. Its fog is on the Sky & Air page, its lighting on Lamps & Glows.=ゾーンの地形をどこまで遠くに描くかを決めます。ゲームは、どこに立っていても、ゲーム自体の描画距離に関係なく、ゾーンの端よりずっと手前で地形を描くのをやめます。100 単位より近くは従来どおりゲームが決めます。遠くするほどフレームレートが下がります。0：オフ（ゲーム本来の表示）。距離はゲーム内の単位で表示します。遠景の霧は「空と大気」、遠景のライティングは「ランプとグロウ」のページにあります。
 Distant Fog=遠景の霧
 The game's fog stays as it is near you, and far land shows faintly through it, fading out by the Draw Distance. Off: the game's fog is stretched out to the Draw Distance, so far land shows clearly and the haze near you thins too, as raising the game's own draw distance does.=ゲームの霧は近くではそのまま残り、遠くの地形は霧の向こうにうっすら見え、描画距離までに消えていきます。オフ：ゲームの霧を描画距離まで引き伸ばすので、遠くの地形がはっきり見え、近くのかすみも薄くなります（ゲーム自体の描画距離を上げたときと同じです）。
 Distant Lighting=遠景のライティング
@@ -477,9 +475,7 @@ Water reflects the sky, the shore and buildings, more the flatter you look acros
 
 # ---- Tab: Effects ----
 Volumetric Lighting=ボリューメトリックライト
-The air glows where the sun or moon reaches it and stays dark behind what blocks it: light shafts through trees, arches and gaps. Not in caves or rooms with fixed light.=木々やアーチを抜ける太陽・月光の光の筋を空気中に描きます（固定照明の洞窟・屋内は除く）。
-Volumetric Intensity=ボリューメトリック強度
-How much the lit air glows.=光が通る空気の輝き具合。
+The air glows where the sun or moon reaches it and stays dark behind what blocks it: light shafts through trees, arches and gaps. Not in caves or rooms with fixed light. 0%: off.=木々やアーチを抜ける太陽・月光の光の筋を空気中に描きます（固定照明の洞窟・屋内は除く）。0%：オフ。
 Ground Mist=地霧
 Low-lying mist in the zone's own fog color, thicker below you and brighter toward the sun. 0%: none.=エリアの霧色を使った低い地霧を追加します。0% でオフ。
 Weather-Based Fog=天候連動フォグ
@@ -656,7 +652,6 @@ Glows=グロウ
 Views=ビュー
 Light=ライト
 Shadows=影
-Brightness=明るさ
 On=オン
 
 # ---- The pages, the search, the resets and what a setting needs ----
@@ -672,6 +667,9 @@ Preferences=環境設定
 Frame Rate=フレームレート
 Resolution & Upscaling=解像度と超解像
 Detail & Distance=ディテールと距離
+Distance=距離
+Fog & Mist=霧ともや
+Cutscenes=カットシーン
 Shade=陰影
 What Gives Light=光を放つもの
 Game=ゲーム

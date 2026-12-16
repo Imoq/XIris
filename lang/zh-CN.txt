@@ -21,9 +21,11 @@ XIris %s is out.=XIris %s 已发布。
 Download=下载
 Puts a settings code for your look on the clipboard, to post for others. Frame rate, upscaling, DLSS, frame generation and VR settings are left out, and so are HDR's switch and its two brightness values, which are your screen's.=将当前画面风格的设置代码复制到剪贴板，可发布给他人。不包含帧率、超分辨率、DLSS、帧生成和 VR 设置，也不包含 HDR 的开关及其两个亮度值，因为它们取决于您的屏幕。
 Import=导入
-Takes a settings code someone posted: copy it, press Import, then Paste. Your frame rate, upscaling, DLSS, frame generation and VR settings are kept, and so are HDR's switch and its two brightness values.=使用他人分享的设置代码：先复制代码，点击导入，再点击粘贴。您的帧率、超分辨率、DLSS、帧生成和 VR 设置会保留，HDR 的开关及其两个亮度值也会保留。
-No XIris settings code on the clipboard.=剪贴板中没有 XIris 设置代码。
-Copy a settings code, then press Paste.=请先复制设置代码，再点击粘贴。
+Takes a settings code someone posted. Your frame rate, upscaling, DLSS, frame generation and VR settings are kept, and so are HDR's switch and its two brightness values.=使用他人分享的设置代码。您的帧率、超分辨率、DLSS、帧生成和 VR 设置会保留，HDR 的开关及其两个亮度值也会保留。
+This is not an XIris settings code.=这不是 XIris 设置代码。
+Share Your Look=分享你的画面风格
+Import a Look=导入画面风格
+Paste a settings code someone shared, or type one.=粘贴他人分享的设置代码，或自行输入。
 Paste=粘贴
 Replace %s's settings with this code?=确定将 %s 的配置替换为此代码吗？
 Apply=应用
@@ -223,13 +225,9 @@ Enhanced Sun & Moon Lighting=增强太阳与月亮光照
 XIris lights the scenery from the sun or moon's real direction, and shadows determine where that light reaches. Off: the game's sunlight with XIris shadows. Most other lighting settings need it.=由 XIris 按真实太阳/月亮方向重新计算场景受光，并由阴影决定光照到达范围。关闭时仅在原版日光上叠加阴影。多数其他光照设置依赖此项。
 Unavailable (the game's sunlight meanwhile; xiris.log says why).=不可用（暂使用游戏原版日光，详情见 xiris.log）。
 Shadow Strength=阴影叠加强度
-How much of the game's sunlight a shadow takes away. 100%: all of it. With Enhanced Sun & Moon Lighting on, Shadow Darkness (Brightness) sets the shade.=阴影遮蔽原版日光的比例。100%：全部遮蔽。开启“增强太阳与月亮光照”时，由阴影深度（亮度页面）决定暗部。
-Terrain Shading=地形着色方式
-Smooth=平滑
-Flat=平面
-Low-poly rock and ground. Smooth keeps the game's rounded light where a face turns toward the light and fades it over a few degrees where it turns away. Flat: an exact shadow line, but every face shows, like a cut gem.=低多边形岩石与地面的明暗过渡方式。平滑：保留圆润渐变；平面：按真实三角面分界，棱角分明。
+How much of the game's sunlight a shadow takes away. 100%: all of it. With Enhanced Sun & Moon Lighting on, Shadow Darkness sets the shade.=阴影遮蔽原版日光的比例。100%：全部遮蔽。开启“增强太阳与月亮光照”时，由阴影深度决定暗部。
 Terrain Shadow Smoothing=地形阴影柔化
-Where a rock turns from the light, Smooth cuts the light face by face. Higher: the cut follows the rock's rounded shape, a soft fade across its faces.=在平滑模式下，岩石背光面明暗交界线的柔和过渡程度。
+Low-poly rock and ground, where they turn from the light. 0%: the light is cut face by face. Higher: the cut follows the rock's rounded shape, a soft fade across its faces.=低多边形岩石与地面背光处明暗交界线的柔和程度。0%：按每个面分界。数值越高：交界线越贴合岩石的圆润形状，在各面之间柔和过渡。
 Partly: only at the edge of light and shade=部分生效：仅作用于明暗交界处
 Sun & Moon Path Tilt=太阳与月亮轨道倾角
 The sun and moon cross the sky a little to the south: south walls lit, north walls in shade, shadows lean. 0: straight overhead, as in the game.=让日月略微偏南运行：南墙受光、北墙背阴、阴影斜长。0 度为游戏原版正头顶直射。
@@ -242,8 +240,8 @@ Sun & Moon Size=太阳与月亮视直径
 How wide the sun and moon are in the sky, which sets how soft shadow edges get. 0.53 is the real size.=控制阴影边缘柔化范围。0.53 度为现实中太阳的真实视角大小。
 Dawn & Dusk=日出与日落
 Surfaces=材质表面
-Material Maps=材质贴图强度 (Material Maps)
-Surface detail from a material pack (none is included): stone, sand and wood catch the sun, moon and ray-traced lamps in their grain; with reflections, smooth spots reflect more than rough ones. Needs the pack in the "materials" folder beside XIris. 0%: off.=使用外部法线/粗糙度材质包（XIris 不自带）增强石材、沙地与木材质感；需将材质包放于 XIris 同级 materials 文件夹。0% 为关闭。
+Material Maps (Trial)=材质贴图（试验）
+Not finished. Surface detail from a material pack (none is included): stone, sand and wood catch the sun, moon and ray-traced lamps in their grain; with reflections, smooth spots reflect more than rough ones. Needs the pack in the "materials" folder beside XIris. 0%: off.=尚未完成。使用外部法线/粗糙度材质包（XIris 不自带）增强石材、沙地与木材质感；需将材质包放于 XIris 同级 materials 文件夹。0% 为关闭。
 Material maps: %s.=材质贴图状态：%s。
 
 # ---- Tab: GI ----
@@ -328,7 +326,7 @@ How golden sunlight turns as the sun lowers, and how cool moonlight is. At 0: th
 Sky Tint=天空色调
 How much the light takes the colour of the sky above, as the game paints it at this hour: the light from the sky (in shade and all around) and the moon's, red-brown in Abyssea, teal in Dynamis. Its brightness stays. With Ray Tracing or Path Tracing only. At 0: the game's own colour.=光线在多大程度上带上游戏此时所绘天空的颜色:来自天空的光(阴影处及四周)和月光,在 Abyssea 中为红褐色,在 Dynamis 中为青绿色。亮度不变。仅限光线追踪或路径追踪。为 0 时:游戏原本的颜色。
 %.0f units=%.0f 单位
-How far the land is drawn, in game units. The game stops drawing it well before the edge of the zone, wherever you stand, whatever its own draw distance. Nearer than 100 units the game decides as before. Farther costs frame rate. 0: off, the game's own.=决定区域地形绘制到多远。无论你站在哪里、无论游戏自身的绘制距离如何，游戏都会在远未到达区域边缘时停止绘制地形。100 单位以内仍由游戏决定。越远帧率越低。0：关闭（游戏本来的显示）。距离以游戏内单位表示。
+How far the land is drawn, in game units. The game stops drawing it well before the edge of the zone, wherever you stand, whatever its own draw distance. Nearer than 100 units the game decides as before. Farther costs frame rate. 0: off, the game's own. Its fog is on the Sky & Air page, its lighting on Lamps & Glows.=决定区域地形绘制到多远。无论你站在哪里、无论游戏自身的绘制距离如何，游戏都会在远未到达区域边缘时停止绘制地形。100 单位以内仍由游戏决定。越远帧率越低。0：关闭（游戏本来的显示）。距离以游戏内单位表示。远景雾在“天空与大气”页面，远景光照在“灯具与辉光”页面。
 Distant Fog=远景雾
 The game's fog stays as it is near you, and far land shows faintly through it, fading out by the Draw Distance. Off: the game's fog is stretched out to the Draw Distance, so far land shows clearly and the haze near you thins too, as raising the game's own draw distance does.=游戏的雾在你附近保持原样，远处的地形透过雾隐约可见，并在绘制距离处逐渐消失。关闭：游戏的雾被拉伸到绘制距离，远处地形清晰可见，附近的薄雾也会变淡（与提高游戏自身绘制距离相同）。
 Distant Lighting=远景光照
@@ -477,9 +475,7 @@ Water reflects the sky, the shore and buildings, more the flatter you look acros
 
 # ---- Tab: Effects ----
 Volumetric Lighting=体积光 (Volumetric Lighting)
-The air glows where the sun or moon reaches it and stays dark behind what blocks it: light shafts through trees, arches and gaps. Not in caves or rooms with fixed light.=阳光或月光穿过树木、拱门与缝隙时在空气中形成丁达尔光束；纯固定光源的洞穴或室内不生效。
-Volumetric Intensity=体积光强度
-How much the lit air glows.=空气被照亮时的光束明显程度。
+The air glows where the sun or moon reaches it and stays dark behind what blocks it: light shafts through trees, arches and gaps. Not in caves or rooms with fixed light. 0%: off.=阳光或月光穿过树木、拱门与缝隙时在空气中形成丁达尔光束；纯固定光源的洞穴或室内不生效。0%：关闭。
 Ground Mist=地面薄雾
 Low-lying mist in the zone's own fog color, thicker below you and brighter toward the sun. 0%: none.=贴近地面的薄雾，采用区域自身雾色，低处更浓、面向太阳更亮。0% 为关闭。
 Weather-Based Fog=天气联动雾效
@@ -656,7 +652,6 @@ Glows=辉光
 Views=视图
 Light=光线
 Shadows=阴影
-Brightness=亮度
 On=开启
 
 # ---- The pages, the search, the resets and what a setting needs ----
@@ -672,6 +667,9 @@ Preferences=偏好设置
 Frame Rate=帧率
 Resolution & Upscaling=分辨率与超分
 Detail & Distance=细节与距离
+Distance=距离
+Fog & Mist=雾与薄雾
+Cutscenes=过场动画
 Shade=明暗
 What Gives Light=发光物
 Game=游戏

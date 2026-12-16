@@ -133,7 +133,7 @@ loaded. To fix it, close the game, back up `pol.exe` and set its large-address-a
 Studio's `editbin /LARGEADDRESSAWARE pol.exe` does it too). Do it again if the warning comes back after a PlayOnline update.
 
 **HD texture packs and the game's own memory:** FFXI keeps its textures and models in one block of 192 MB and crashes when an
-HD pack fills it. XIris has the game take 320 MB instead (Expanded Texture Memory on the panel's Image Quality page, on at first),
+HD pack fills it. XIris has the game take 320 MB instead (Expanded Texture Memory on the panel's Preferences page, on at first),
 where the game has 4 GB to work with. The LimitBreak plugin did the same and is no longer needed; left installed, it finds
 the work done and does nothing.
 

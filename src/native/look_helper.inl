@@ -2518,7 +2518,7 @@ void helper_slot_fill(look::Slot &slot,UINT w,UINT h,const float (&jitter)[2],bo
     // Light shafts: the sun's or moon's light in the air, in its colour as we shade with it (a cave's fixed light casts
     // none; during a weather blend toward one, they fade with it).
     const float open=1.f-cave_share_;
-    slot.shaft_strength=slot.sun && sun_celestial_ && look_used_.shafts ? look_used_.shaft_strength*open : 0.f;
+    slot.shaft_strength=slot.sun && sun_celestial_ ? look_used_.shaft_strength*open : 0.f;
     for (unsigned i=0;i<3;++i) slot.shaft_colour[i]=sun_light_diffuse_[i]*sun_fade_*night_moon_*sun_tint_[i];
     // The air: ground mist in the shafts' walk (so it needs the same light: a zone lit by the sun or moon), and how thick
     // the air is: by the dial, the game's own fog range against kAirFogEnd (a clear day's), between a third and four times.

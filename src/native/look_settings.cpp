@@ -129,18 +129,18 @@ bool look_parse_fps(const char *text, uint32_t lowest, uint32_t &fps) {
 namespace {
 struct LookPreset {
     const char *name;
-    uint32_t detail, sun_soft, sun_bounce, lamps_own, lamps_all, ao, shafts, traced_bounces, traced_lamps;
-    float lamp_size, lamps_far, vr_edge;
+    uint32_t detail, sun_soft, sun_bounce, lamps_own, lamps_all, ao, traced_bounces, traced_lamps;
+    float shaft_strength, lamp_size, lamps_far, vr_edge;
 };
 constexpr LookPreset kPresets[LookPresets] = {
-    {"low", 0, 0, 0, 0, 0, 0, 0, 1, 1, 0.f, 1.f, 25.f},
-    {"medium", 1, 1, 1, 1, 0, 1, 0, 1, 1, 0.f, 2.f, 35.f},
-    {"high", 1, 1, 1, 1, 1, 1, 1, 2, 1, 0.21f, 3.f, 45.f},
-    {"ultra", 1, 1, 1, 1, 1, 1, 1, 3, 2, 0.21f, 5.f, 0.f},
+    {"low", 0, 0, 0, 0, 0, 0, 1, 1, 0.f, 0.f, 1.f, 25.f},
+    {"medium", 1, 1, 1, 1, 0, 1, 1, 1, 0.f, 0.f, 2.f, 35.f},
+    {"high", 1, 1, 1, 1, 1, 1, 2, 1, 0.5f, 0.21f, 3.f, 45.f},
+    {"ultra", 1, 1, 1, 1, 1, 1, 3, 2, 0.5f, 0.21f, 5.f, 0.f},
 };
 }
 const char *look_preset_keys() {
-    return "sun,detail,sun_soft,sun_bounce,lamps_own,lamps_all,ao,shafts,traced_bounces,traced_lamps,lamp_size,lamps_far,vr_edge";
+    return "sun,detail,sun_soft,sun_bounce,lamps_own,lamps_all,ao,shaft_strength,traced_bounces,traced_lamps,lamp_size,lamps_far,vr_edge";
 }
 // Off (LookPresetOff): none of XIris's added light, the game's own lighting (the sun's switch off, which takes everything
 // built on it along); the other presets' values stay for the next one. Low to Ultra switch the sun on again.
@@ -150,7 +150,7 @@ bool look_preset(LookOptions &o, unsigned preset) {
     o.sun = 1;
     const LookPreset &p = kPresets[preset - 1];
     o.detail = p.detail, o.sun_soft = p.sun_soft, o.sun_bounce = p.sun_bounce;
-    o.lamps_own = p.lamps_own, o.lamps_all = p.lamps_all, o.ao = p.ao, o.shafts = p.shafts;
+    o.lamps_own = p.lamps_own, o.lamps_all = p.lamps_all, o.ao = p.ao, o.shaft_strength = p.shaft_strength;
     o.traced_bounces = p.traced_bounces, o.traced_lamps = p.traced_lamps, o.lamp_size = p.lamp_size, o.lamps_far = p.lamps_far;
     o.vr_edge = p.vr_edge;
     return true;
@@ -178,7 +178,8 @@ unsigned look_preset_of(const LookOptions &o) {
         const LookPreset &p = kPresets[i];
         if (o.detail == p.detail && o.sun_soft == p.sun_soft && o.sun_bounce == p.sun_bounce &&
             o.lamps_own == p.lamps_own && o.lamps_all == p.lamps_all && o.ao == p.ao &&
-            o.shafts == p.shafts && o.traced_bounces == p.traced_bounces && o.traced_lamps == p.traced_lamps &&
+            (o.shaft_strength > 0) == (p.shaft_strength > 0) &&   // (how strong is the player's taste: still the preset)
+            o.traced_bounces == p.traced_bounces && o.traced_lamps == p.traced_lamps &&
             o.lamp_size == p.lamp_size && o.lamps_far == p.lamps_far && o.vr_edge == p.vr_edge)
             return i + 1;
     }
@@ -329,6 +330,10 @@ bool look_apply_command(LookOptions &o, const char *line, bool rays) {
             char *end = nullptr;
             const long speed = is(word, "off") ? 1 : std::strtol(word, &end, 10);
             if ((is(word, "off") || !*end) && speed >= 1 && speed <= 6) { next.cutscene_speed = uint32_t(speed); ok = true; }
+        } else if (is(verb, "shafts")) {   // light shafts off, or on at the presets' strength
+            uint32_t on = next.shaft_strength > 0;
+            ok = flag(word, "off", "on", on);
+            if (ok) next.shaft_strength = !on ? 0.f : next.shaft_strength > 0 ? next.shaft_strength : kPresets[LookPresets - 1].shaft_strength;
         } else if (is(verb, "framegen")) {   // frame generation: off, 2x, 3x, 4x or toggle
             if (is(word, "2x") || is(word, "3x") || is(word, "4x")) { next.framegen = uint32_t(word[0] - '1'); ok = true; }
             else ok = flag(word, "off", "on", next.framegen);   // ("on" as 2x)
@@ -593,7 +598,7 @@ std::string look_describe(const LookOptions &o) {
                  o.ao_view ? ", characters too, shown alone" : ", characters too");
         s += text;
     }
-    if (o.shafts && o.sun) {
+    if (o.shaft_strength > 0 && o.sun) {
         char text[96];
         snprintf(text, sizeof text, ", light shafts (%.0f %%)", 100 * o.shaft_strength);
         s += text;

@@ -105,9 +105,9 @@ int main() {
     unsigned checks = 0;
 #define CHECK(x) do { ++checks; if (!(x)) { std::printf("FAIL %d: %s\n", __LINE__, #x); return 1; } } while (0)
     // The pages: the words that open them, the old tabs' too.
-    CHECK(pages().size() == 13 && pages()[0].word == "display" && pages().back().word == "vr" && pages()[0].group == "Picture" && pages()[1].group.empty());
+    CHECK(pages().size() == 12 && pages()[0].word == "display" && pages().back().word == "vr" && pages()[0].group == "Picture" && pages()[1].group.empty());
     for (const auto &[word, page] : std::map<std::string, std::string>{ { "dlss", "image" }, { "upscaling", "image" }, { "sun", "light" }, { "pt", "light" },
-             { "shadows", "light" }, { "quality", "light" }, { "effects", "effects" }, { "diagnostics", "checks" }, { "vr", "vr" }, { "brightness", "brightness" } })
+             { "shadows", "light" }, { "quality", "light" }, { "effects", "effects" }, { "diagnostics", "checks" }, { "vr", "vr" }, { "brightness", "light" } })
         CHECK(page_of(word) >= 0 && pages()[size_t(page_of(word))].word == page);
     CHECK(page_of("nothing") == -1);
     // Every setting that is kept for a character stands on one page, once, and each of its labels is drawn once there.
@@ -244,7 +244,7 @@ int main() {
             CHECK(!shows("brightness", v, "traced_bodies") && !shows("shadows", v, "ao"));
             CHECK(has("shadows", v, "sun_darkness") && !find(every(v), "sun_darkness").off);
             CHECK(find(every(v), "ao_view").off && find(every(v), "view").items.size() == 9 && find(every(v), "lamp_halos").off);
-            CHECK(has("brightness", v, "cave_light") && !find(every(v), "cave_light").off && !find(every(v), "shafts").off);
+            CHECK(has("brightness", v, "cave_light") && !find(every(v), "cave_light").off && !find(every(v), "shaft_strength").off);
             // (the choice says so when it is not what the card runs)
             bool told = false;
             for (const Row &r : rows("top", v)) told |= r.kind == Kind::State && r.label.find("can't ray trace") != std::string::npos;
@@ -255,7 +255,7 @@ int main() {
             CHECK(!find(every(off), "cel").off && !find(every(off), "cel_outline").off);
             CHECK(!shows("effects", off, "gear_shine"));
             CHECK(find(every(off), "lamps_far").off && find(every(off), "lamp_halos").off);
-            CHECK(find(every(off), "shafts").off && find(every(off), "cave_light").off);
+            CHECK(find(every(off), "shaft_strength").off && find(every(off), "cave_light").off);
             CHECK(find(rows("top", off), "preset").off && !find(rows("top", off), "lighting").off);
         }
         const Values v = { { "ready", "1" }, { "sun", "1" }, { "sun_own", "1" }, { "sun_cutouts", "1" }, { "state_rt", "yes" },
@@ -325,7 +325,7 @@ int main() {
         ray_only["sun_maps"] = "1";
         ray_only["state_sun_features"] = "1";
         CHECK(has("light", ray_only, "sun_bounce") && !find(every(ray_only), "sun_bounce").off);
-        CHECK(find(every(ray_only), "sun_soft").off && find(every(ray_only), "shafts").off);
+        CHECK(find(every(ray_only), "sun_soft").off && find(every(ray_only), "shaft_strength").off);
         CHECK(find(rows("top", ray_only), "lighting").items[1].off && !find(rows("top", ray_only), "lighting").items[2].off);
         CHECK(find(every(v), "view").items.size() == 14 && command("sun_maps", "1") == "sun maps on" && remembered("sun_maps"));
         // The reset mark: a setting away from its default; never on the preset or a check.
@@ -373,13 +373,13 @@ int main() {
             CHECK(section(traced, "Global Illumination").kind == Kind::Heading && !find(light(traced), "bounce_strength").key.empty());
             CHECK(find(light(v), "traced_bounces").key.empty() && find(every(v), "traced_bounces").needs == "Needs Path Tracing.");
             for (const Row &r : light(v)) CHECK(r.label != "Path Tracing" && !r.off);
-            Values maps = v;   // (no ray-traced lamps there: what is left of the section is under its plain name)
+            Values maps = v;   // (no ray-traced lamps there: what is left of the page is how far lamps show)
             maps["sun_maps"] = "1";
             const std::vector<Row> lamps = usable(rows("lamps", maps));
-            CHECK(!lamps.empty() && lamps[0].kind == Kind::Heading && lamps[0].label == "Lamps" && !find(lamps, "lamps_far").key.empty());
+            CHECK(!lamps.empty() && lamps[0].kind == Kind::Heading && lamps[0].label == "Distance" && !find(lamps, "lamps_far").key.empty());
             Values off = v;
             off["sun"] = "0";
-            CHECK(light(off).empty() && usable(rows("brightness", off)).empty() && usable(rows("vr", v)).empty() && !usable(rows("preferences", off)).empty());
+            CHECK(light(off).empty() && usable(rows("sky", off)).empty() && usable(rows("vr", v)).empty() && !usable(rows("preferences", off)).empty());
             CHECK(find(every(off), "sun_tilt").needs == "Needs XIris's lighting: choose one at the top.");
             off = v, off["look"] = "0";
             CHECK(find(every(off), "sun_tilt").needs == "Needs XIris Graphics." && !usable(rows("display", off)).empty());
@@ -396,12 +396,12 @@ int main() {
                 return keys;
             };
             const auto lamp = names("Lamp intensity"), dark = names("dark"), bounces = names("  light   BOUNCES ");
-            CHECK(!lamp.empty() && lamp[0] == "lamp_strength" && std::count(dark.begin(), dark.end(), "min_light") == 1 && dark[0] == "night");
+            CHECK(!lamp.empty() && lamp[0] == "lamp_strength" && std::count(dark.begin(), dark.end(), "min_light") == 1 && dark[0] == "sun_darkness");
             CHECK(!bounces.empty() && bounces[0] == "traced_bounces" && names("").empty() && names("   ").empty() && names("zzzz").empty());
             CHECK(search("water", all_rows(v))[0].page == page_of("surfaces"));
             for (const Found &x : search("a", all_rows(v))) CHECK(x.row.kind != Kind::Heading && x.row.kind != Kind::State && !x.row.head);
         }
-        // Cave Brightness on the brightness tab, with a line saying what XIris takes the zone to be; path tracing runs in
+        // Cave Brightness, with a line saying what XIris takes the zone to be; path tracing runs in
         // caves too, so its Character Brightness is never greyed for one. The old indoor switch and sliders are gone.
         Values cave = v;
         cave["traced"] = "1", cave["state_zone_kind"] = "cave", cave["state_zone_by"] = "game", cave["state_zone_change"] = "100";
@@ -436,13 +436,13 @@ int main() {
                                "sun_cutouts", "plant_self", "sun_all", "bounce_speed", "lamps_place", "lamps_add", "lamps_single",
                                "lamps_models", "traced_sky", "traced_dome", "sun_layers_drawn" }) {
             CHECK(!remembered(k) && command(k, "1").empty());
-            for (const char *page : { "light", "shadows", "brightness", "surfaces", "quality", "checks", "effects" })
+            for (const char *page : { "light", "shadows", "surfaces", "quality", "checks", "effects" })
                 CHECK(!shows(page, v, k) && !shows(page, pt, k));
         }
         // Show Baked Shading is still a typed check ("sun paint off"): the panel knows its command from the settings' table,
         // and has no row for it and saves nothing (Baked Shading at 0 % is the panel's way to it).
         CHECK(!remembered("scenery_paint") && command("scenery_paint", "0") == "sun paint off");
-        for (const char *page : { "light", "shadows", "brightness", "surfaces", "quality", "checks", "effects" })
+        for (const char *page : { "light", "shadows", "surfaces", "quality", "checks", "effects" })
             CHECK(!shows(page, v, "scenery_paint") && !shows(page, pt, "scenery_paint"));
         CHECK(has("lamps", v, "lamps_flames"));
         {
@@ -517,7 +517,8 @@ int main() {
             CHECK(!usable(rows("dlss5", n)).empty());
             n["state_dlss5_why"] = "not an NVIDIA graphics card";
             CHECK(usable(rows("dlss5", n)).empty());
-            n["state_vr"] = "1";
+            for (const Found &x : search("dlss 5", all_rows(n))) CHECK(x.row.key.rfind("dlss5", 0) != 0);   // (nor does the search find it)
+            n["state_dlss5_why"] = "no file", n["state_vr"] = "1";
             CHECK(find(every(n), "dlss5").off);
         }
         CHECK(has("surfaces", v, "water") && command("water", "1") == "water on" &&
@@ -684,6 +685,20 @@ int main() {
     CHECK(command("character Juno") == 1);
     frame();
     CHECK(sent == (std::vector<std::string>{ "defaults", command("spell_light", "0.5") }));
+    // Volumetric Lighting's switch, saved before its 0 % was its off (format 4): off is 0 %, on keeps its strength, and
+    // without the switch the preset says (off below High). A settings code of then is read the same way.
+    for (const auto &[older, strength] : std::vector<std::pair<std::string, std::string>>{ { "shafts=0\nshaft_strength=0.7\n", "0" },
+             { "shafts=1\nshaft_strength=0.7\n", "0.7" }, { "shafts=1\n", "0.5" }, { "shaft_strength=0.7\n", "" },
+             { "preset=2\nshaft_strength=0.7\n", "" }, { "preset=3\nshaft_strength=0.7\n", "0.7" } }) {
+        write(characters / L"Juno.txt", ("format=4\n" + older).c_str());
+        command("character Zulu"), frame(), sent.clear();
+        CHECK(command("character Juno") == 1);
+        frame();
+        std::string was;
+        for (const std::string &line : sent) if (line.rfind("shafts strength", 0) == 0) was = line;
+        CHECK(was == (strength.empty() ? "" : command("shaft_strength", strength)));
+    }
+    CHECK(from_code("XIris:format=4;shafts=0") == "format=4\nshafts=0\n" && !remembered("shafts"));
     // DLSS 5's dials saved at 800 % (before their tops): sent as saved, never dropped, so the renderer takes each at its
     // top (look-settings-test) with the rest of the look; a settings code carries them the same way.
     write(characters / L"Juno.txt", "format=4\ndlss5_tone=8.000\ndlss5_detail=8.000\ndlss5_skin=8.000\n");
@@ -695,7 +710,7 @@ int main() {
     // Another character: the start values first, then theirs.
     sent.clear();
     write(characters / L"Yuki.txt", "aniso=4\n");
-    write(characters / L"Yuki.txt.home", "display.vsync 1 vsync\nbrightness.night 0 *\n");
+    write(characters / L"Yuki.txt.home", "display.vsync 1 vsync\nlight.sun_darkness 0 *\n");
     CHECK(command("character Yuki") == 1);
     frame();
     CHECK(sent.size() == 2 && sent[0] == "defaults" && sent[1] == command("aniso", "4"));
@@ -732,7 +747,7 @@ int main() {
         ImGuiWindow *left = nullptr, *right = nullptr;
         for (ImGuiWindow *w : ImGui::GetCurrentContext()->Windows) {
             if (!w->WasActive) continue;
-            if (std::strstr(w->Name, "/brightness.night")) left = w;
+            if (std::strstr(w->Name, "/light.sun_darkness")) left = w;
             if (std::strstr(w->Name, "/display.vsync")) right = w;
         }
         CHECK(left && right && left->Pos.x < right->Pos.x);
@@ -748,9 +763,9 @@ int main() {
     sent.clear();
     CHECK(command("fps") == 1);
     CHECK(frame() != nullptr);
-    CHECK(read(characters / L"Yuki.txt") == "format=4\naniso=4\nshow_fps=1\n" && sent.empty());
+    CHECK(read(characters / L"Yuki.txt") == "format=5\naniso=4\nshow_fps=1\n" && sent.empty());
     command("fps");
-    CHECK(frame() == nullptr && read(characters / L"Yuki.txt") == "format=4\naniso=4\nshow_fps=0\n");
+    CHECK(frame() == nullptr && read(characters / L"Yuki.txt") == "format=5\naniso=4\nshow_fps=0\n");
     // Settings from the chat (issue 80): sent as their rows send them and kept for the character, the panel left shut. A
     // tab's word alone still opens the panel on it; anything else after a setting's word is no setting.
     sent.clear();
@@ -775,7 +790,7 @@ int main() {
     CHECK(restarted("Yuki", { "preset high", "preset off" }) && renderer["sun"] == "0" && renderer["lamps_far"] == "3");
     CHECK(restarted("Yuki", { "preset low", "preset off", "preset ultra" }) && renderer["sun"] == "1" && renderer["lamps_far"] == "5");
     CHECK(command("character Vega") == 1);   // (no settings yet: Off alone leaves the start values under it)
-    CHECK(restarted("Vega", { "preset off" }) && read(characters / L"Vega.txt") == "format=4\ntraced=0\nsun=0\n" && renderer["lamps_far"] == "2");
+    CHECK(restarted("Vega", { "preset off" }) && read(characters / L"Vega.txt") == "format=5\ntraced=0\nsun=0\n" && renderer["lamps_far"] == "2");
     // Path tracing from the chat is the Lighting choice's: the sun on, shadow maps off, path tracing on.
     sent.clear();
     CHECK(command("pt on") == 1);
@@ -807,7 +822,7 @@ int main() {
     sent.clear();
     CHECK(command("character Nova") == 1);
     frame();
-    CHECK(read(characters / L"Nova.txt") == "format=4\nsharpen=0.25\n");
+    CHECK(read(characters / L"Nova.txt") == "format=5\nsharpen=0.25\n");
     CHECK(sent == (std::vector<std::string>{ "defaults", command("sharpen", "0.25") }));
     command("character Yuki"), frame();
     // Every tab drawn (in flat; the VR tab greyed), then closed again, and the lighting tab's own with path tracing on.
@@ -892,6 +907,25 @@ int main() {
                 CHECK(on->ContentSize.y == whole.y && box->Size.y == size.y);
             }
         }
+        // Share copies the look and shows it; Import takes only a code, and only once it is confirmed.
+        {
+            const auto yuki = characters / L"Yuki.txt";
+            const std::string before = read(yuki);
+            command("preferences"), frame(), frame(), frame();
+            press("##xiris_page", "Share##xiris_share");
+            CHECK(clip.rfind("XIris:format=5", 0) == 0);
+            clip = "nothing for XIris";
+            press("##xiris_page", "Paste##xiris_code"), press("##xiris_page", "Import##xiris_import");
+            CHECK(read(yuki) == before);
+            clip = "XIris:format=5;sharpen=0.75;cel=1";
+            press("##xiris_page", "Paste##xiris_code"), press("##xiris_page", "Import##xiris_import");
+            CHECK(read(yuki) == before);
+            press("##Popup", "Apply##xiris_import");
+            CHECK(read(yuki).find("sharpen=0.75\n") != std::string::npos && read(yuki).find("cel=1\n") != std::string::npos);
+            write(yuki, before.c_str());
+            command("character Zulu"), frame(), command("character Yuki"), frame();
+            command("diagnostics"), frame(), frame(), frame();
+        }
         clip = "nothing for XIris";
         press("##xiris_page", "Paste##xiris_start"), press("##xiris_page", "Save##xiris_start");
         CHECK(!std::filesystem::exists(ini));
@@ -904,10 +938,10 @@ int main() {
         CHECK(read(ini) == "native.smooth_text = 0\n" && !std::filesystem::exists(root / L"xiris.ini.tmp"));
         // Expanded Texture Memory is kept there too: off writes its line, on takes it out, and the other lines stay.
         renderer["texture_memory"] = "1", renderer["state_texture_memory"] = "on", renderer["state_texture_memory_mb"] = "320";
-        command("image"), frame(), frame(), frame();
-        press("/image.detail", "Expanded Texture Memory");
+        command("preferences"), frame(), frame(), frame();
+        press("/preferences.texture_memory", "Expanded Texture Memory");
         CHECK(read(ini) == "native.smooth_text = 0\nnative.texture_memory = 0\n");
-        press("/image.detail", "Expanded Texture Memory");
+        press("/preferences.texture_memory", "Expanded Texture Memory");
         CHECK(read(ini) == "native.smooth_text = 0\n");
         for (const char *key : { "texture_memory", "state_texture_memory", "state_texture_memory_mb" }) renderer.erase(key);
         command("diagnostics"), frame(), frame(), frame();
@@ -1108,13 +1142,13 @@ int main() {
             return -1;   // (not on the tab)
         };
         const Values no_rt = { { "ready", "1" }, { "state_rt", "no" }, { "state_rt_why", "test" }, { "sun", "1" }, { "sun_own", "1" },
-            { "lamps_own", "1" }, { "cel", "1" }, { "cel_outline", "0.8" }, { "cel_shade", "0.5" }, { "shafts", "1" } };
+            { "lamps_own", "1" }, { "cel", "1" }, { "cel_outline", "0.8" }, { "cel_shade", "0.5" }, { "shaft_strength", "0.5" } };
         const Values sun_off = { { "ready", "1" }, { "state_rt", "yes" }, { "sun", "0" }, { "lamps_own", "1" }, { "cel", "1" },
-            { "cel_outline", "0.8" }, { "shafts", "1" } };
+            { "cel_outline", "0.8" }, { "shaft_strength", "0.5" } };
         for (const Values *v : { &no_rt, &sun_off }) {
             for (const char *key : { "cel", "cel_outline", "cel_width", "cel_shade" })
                 CHECK(greyed("effects", *v, key) == 0);
-            for (const char *key : { "shafts", "mist", "streaks", "lamp_halos" }) CHECK(greyed("effects", *v, key) == 1);
+            for (const char *key : { "shaft_strength", "mist", "streaks", "lamp_halos" }) CHECK(greyed("effects", *v, key) == 1);
             CHECK(greyed("light", *v, "lamps_far") == (v == &sun_off ? 1 : 0));
             CHECK(greyed("light", *v, "lamps_own") == 1);
             CHECK(greyed("checks", *v, "view") == 0 && greyed("checks", *v, "sun_stage") == 0);
@@ -1124,8 +1158,8 @@ int main() {
         for (const Row &r : every(no_rt))
             if (r.key == "view") for (const Item &i : r.items) sun_views += i.value >= 5 && i.value <= 12;
         CHECK(sun_views == 0);
-        const Values lit = { { "ready", "1" }, { "state_rt", "yes" }, { "sun", "1" }, { "sun_own", "1" }, { "lamps_own", "1" }, { "shafts", "1" } };
-        for (const char *key : { "shafts", "mist", "lamp_halos", "cel" }) CHECK(greyed("effects", lit, key) == 0);
+        const Values lit = { { "ready", "1" }, { "state_rt", "yes" }, { "sun", "1" }, { "sun_own", "1" }, { "lamps_own", "1" }, { "shaft_strength", "0.5" } };
+        for (const char *key : { "shaft_strength", "mist", "lamp_halos", "cel" }) CHECK(greyed("effects", lit, key) == 0);
     }
 
     // Multiple value scenarios so state lines, failure notices, diagnostic view keys and notes are all exercised.

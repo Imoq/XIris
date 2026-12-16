@@ -255,13 +255,14 @@ std::vector<Row> display(const C &c) {
             "Scale 100%. Menus and names are not affected. 0%: off."),
         slider("draw_distance", "Draw Distance", 0, 2000, "%.0f", 1, "How far the land is drawn, in game units. The game "
             "stops drawing it well before the edge of the zone, wherever you stand, whatever its own draw distance. Nearer "
-            "than 100 units the game decides as before. Farther costs frame rate. 0: off, the game's own."),
+            "than 100 units the game decides as before. Farther costs frame rate. 0: off, the game's own. Its fog is on the Sky & Air "
+            "page, its lighting on Lamps & Glows."),
         toggle("draw_fog", "Distant Fog", "The game's fog stays as it is near you, and far land shows faintly through it, "
             "fading out by the Draw Distance. Off: the game's fog is stretched out to the Draw Distance, so far land shows "
-            "clearly and the haze near you thins too, as raising the game's own draw distance does.").indent(1).off(c.num("draw_distance") == 0),
+            "clearly and the haze near you thins too, as raising the game's own draw distance does.").off(c.num("draw_distance") == 0).needs(f(tr("Needs %s."), tr("Draw Distance"))),
         toggle("draw_light", "Distant Lighting", "Sun and moon shadows, and Global Illumination's light and shade, reach as "
             "far as the land drawn, out past 2000 units, worked out only as far as you can see. Off: they fade out by about "
-            "350 units, and farther land is lit without shadows (faster).").indent(1),
+            "350 units, and farther land is lit without shadows (faster)."),
     };
 }
 
@@ -349,15 +350,11 @@ std::vector<Row> sun(const C &c) {
         state(c.is("state_sun_own", "unavailable") ? "Unavailable (the game's sunlight meanwhile; xiris.log says why)." : ""),
         // (with our own light on, Shadow Darkness sets the shade: the renderer holds the strength at 100 %)
         slider("sun_strength", "Shadow Strength", 0, 100, PCT, 100, "How much of the game's sunlight a shadow takes away. "
-            "100%: all of it. With Enhanced Sun & Moon Lighting on, Shadow Darkness (Brightness) sets the shade.")
+            "100%: all of it. With Enhanced Sun & Moon Lighting on, Shadow Darkness sets the shade.")
             .indent(2).off(!on || c.on("sun_own")),
-        choice("sun_rock", "Terrain Shading", { { 0, "Smooth" }, { 1, "Flat" } },
-            "Low-poly rock and ground. Smooth keeps the game's rounded light where a face turns toward the light and fades "
-            "it over a few degrees where it turns away. Flat: an exact shadow line, but every face shows, like a cut gem.")
-            .indent(2).off(!own),
-        slider("rock_soft", "Terrain Shadow Smoothing", 0, 100, PCT, 100, "Where a rock turns from the light, Smooth cuts "
-            "the light face by face. Higher: the cut follows the rock's rounded shape, a soft fade across its faces.")
-            .indent(3).off(!own || c.num("sun_rock") != 0),
+        slider("rock_soft", "Terrain Shadow Smoothing", 0, 100, PCT, 100, "Low-poly rock and ground, where they turn "
+            "from the light. 0%: the light is cut face by face. Higher: the cut follows the rock's rounded shape, a soft fade "
+            "across its faces.").indent(1).off(!own),
         slider("sun_tilt", "Sun & Moon Path Tilt", 0, 45, "%.0f°", 1, "The sun and moon cross the sky a little to "
             "the south: south walls lit, north walls in shade, shadows lean. 0: straight overhead, as in the game.")
             .indent(1).off(!own),
@@ -367,7 +364,7 @@ std::vector<Row> sun(const C &c) {
             "is, as with real sunlight. Off: hard edges.").indent(1).off(!own),
         slider("sun_size", "Sun & Moon Size", 0.1, 2, "%.2f°", 1, "How wide the sun and moon are in the sky, which "
             "sets how soft shadow edges get. 0.53 is the real size.").indent(2).off(!own || !c.on("sun_soft")),
-        slider("material_maps", "Material Maps", 0, 125, PCT, 100, "Surface detail from a material pack (none is included): "
+        slider("material_maps", "Material Maps (Trial)", 0, 125, PCT, 100, "Not finished. Surface detail from a material pack (none is included): "
             "stone, sand and wood catch the sun, moon and ray-traced lamps in their grain; with reflections, "
             "smooth spots reflect more than rough ones. Needs the pack in the \"materials\" folder beside XIris. 0%: off.")
             .indent(1).off(!own),
@@ -647,9 +644,8 @@ std::vector<Row> experimental(const C &c) {
 std::vector<Row> effects(const C &c) {
     const bool sun = c.on("sun");
     return {
-        toggle("shafts", "Volumetric Lighting", "The air glows where the sun or moon reaches it and stays dark behind what "
-            "blocks it: light shafts through trees, arches and gaps. Not in caves or rooms with fixed light.").off(!sun),
-        slider("shaft_strength", "Volumetric Intensity", 0, 200, PCT, 100, "How much the lit air glows.").indent(1).off(!sun || !c.on("shafts")),
+        slider("shaft_strength", "Volumetric Lighting", 0, 200, PCT, 100, "The air glows where the sun or moon reaches it and stays "
+            "dark behind what blocks it: light shafts through trees, arches and gaps. Not in caves or rooms with fixed light. 0%: off.").off(!sun),
         slider("mist", "Ground Mist", 0, 100, PCT, 100, "Low-lying mist in the zone's own fog color, thicker below you and "
             "brighter toward the sun. 0%: none.").off(!sun),
         slider("air_fog", "Weather-Based Fog", 0, 100, PCT, 100, "How thick the air is for Volumetric Lighting and Ground "
@@ -835,24 +831,25 @@ const std::vector<Page> &layout() {
     static const std::vector<Page> list = {
         { "display", "Display", "Picture", {
             { "Frame Rate", nullptr, { "vsync", "fps_limit", ">fps_background", "show_fps", ">show_times" } },
-            { "HDR", "hdr", { "hdr_white", "hdr_peak", "hdr_sun", "hdr_sky" } } } },
-        { "image", "Image Quality", nullptr, {
-            { "Resolution & Upscaling", nullptr, { "@dlss", "upscaler", "dlss", "world", "sharpen" } },
             { "Frame Generation", nullptr, { "framegen", ">framegen_by" } },
-            { "Detail & Distance", nullptr, { "detail", "aniso", "draw_distance", ">draw_fog", ">draw_light", "texture_memory" } } } },
-        { "brightness", "Brightness", "The World", {
-            { "Night & Dark Places", nullptr, { "night", "min_light", "cave_light" } },
+            { "HDR", "hdr", { "hdr_white", "hdr_peak", "hdr_sun", "hdr_sky" } },
+            { "Cutscenes", nullptr, { "cutscene_speed" } } } },
+        { "image", "Image Quality", nullptr, {
+            { "Resolution & Upscaling", nullptr, { "@dlss", "upscaler", "dlss", "world" } },
+            { "Detail & Distance", nullptr, { "sharpen", "detail", "aniso", "draw_distance" } } } },
+        { "light", "Light & Shadow", "The World", {
+            { "Sun & Moon", "sun_own", { "@sun", "sun_strength", "sun_tilt", "sun_soft", ">sun_size", "rock_soft" } },
             { "Shade", nullptr, { "sun_darkness", "sun_characters_shade", "paint_shade" } },
-            { "Characters", nullptr, { "traced_bodies", "glow_light" } } } },
-        { "light", "Light & Shadow", nullptr, {
-            { "Sun & Moon", "sun_own", { "@sun", "sun_strength", "sun_tilt", "sun_soft", ">sun_size", "sun_rock", ">rock_soft" } },
+            { "Night & Dark Places", nullptr, { "night", "min_light", "cave_light" } },
             { "Global Illumination", "sun_bounce", { "bounce_strength", "bounce_sky", "bounce_back", "bounce_colour" } },
             { "Ambient Occlusion", "ao", { "ao_strength", "ao_radius" } },
             { "Path Tracing", nullptr, { "traced_bounces", "traced_lamps", "traced_preset", "traced_regen" } } } },
         { "lamps", "Lamps & Glows", nullptr, {
-            { "Lamps", "lamps_own", { "lamp_strength", "bounce_lamp_strength", "lamp_reach", "lamp_size", "lamps_far", "lamps_all", "lamps_flames" } },
-            { "What Gives Light", nullptr, { "lamps_body", "lamps_crystals", "lamps_plants" } },
-            { "Glows", nullptr, { "halos", "lamp_halos" } } } },
+            { "Lamps", "lamps_own", { "lamp_strength", "bounce_lamp_strength", "lamp_reach", "lamp_size", "lamps_all" } },
+            { "What Gives Light", nullptr, { "lamps_crystals", "lamps_plants", "lamps_flames" } },
+            { "Glows", nullptr, { "lamps_body", "halos", "lamp_halos" } },
+            { "Characters", nullptr, { "traced_bodies", "glow_light" } },
+            { "Distance", nullptr, { "lamps_far", "draw_light" } } } },
         { "effects", "Spells & Effects", nullptr, {
             { "Effect Lighting", "effect_light", {} },
             { "Strength of Each Kind", nullptr, { "spell_light", "ability_light", "skill_light", "monster_light", "pet_light", "item_light",
@@ -861,7 +858,8 @@ const std::vector<Page> &layout() {
               "Pets' and trusts' effects give light while yours or other players' do." },
             { "Range & Limit", nullptr, { "spell_reach", "spell_most" } } } },
         { "sky", "Sky & Air", nullptr, {
-            { "Light in the Air", nullptr, { "shafts", ">shaft_strength", "mist", "air_fog", "streaks" } } } },
+            { "Light in the Air", nullptr, { "shaft_strength", "streaks" } },
+            { "Fog & Mist", nullptr, { "mist", "air_fog", "draw_fog" } } } },
         { "surfaces", "Surfaces & Water", nullptr, {
             { "Materials", nullptr, { "material_maps" } },
             { "Reflections", nullptr, { "traced_shine", ">traced_rough", ">traced_surfaces" } },
@@ -874,7 +872,7 @@ const std::vector<Page> &layout() {
                                    ">dlss5_characters", ">dlss5_effects", ">dlss5_sky", ">dlss5_lights", "dlss5_compare" } } } },
         { "preferences", "Preferences", "XIris", {
             { "Panel", nullptr, { "panel_size", "panel_lang", "update_check" } },
-            { "Game", nullptr, { "cutscene_speed" } } } },
+            { "Game", nullptr, { "texture_memory" } } } },
         { "checks", "Diagnostics", nullptr, {
             { "Views", nullptr, { "@checks", "view", "traced_view", "ao_view", "lamps_balls", "lamps_heat", "material_check" } },
             { "Time of Day", nullptr, { "sun_stage", ">sun_hour", "sun_run", ">sun_day_minutes" } } } },
@@ -908,7 +906,7 @@ int page_of(const std::string &word) {
     static const std::unordered_map<std::string, std::string> words = { { "dlss", "image" }, { "upscaling", "image" }, { "fsr", "image" },
         { "graphics", "image" }, { "diagnostics", "checks" }, { "sun", "light" }, { "bounce", "light" }, { "gi", "light" }, { "lighting", "light" },
         { "shadows", "light" }, { "ao", "light" }, { "traced", "light" }, { "pt", "light" }, { "pathtracing", "light" }, { "quality", "light" },
-        { "shade", "brightness" }, { "lights", "lamps" }, { "water", "surfaces" }, { "hdr", "display" }, { "experimental", "display" },
+        { "shade", "light" }, { "brightness", "light" }, { "lights", "lamps" }, { "water", "surfaces" }, { "hdr", "display" }, { "experimental", "display" },
         { "settings", "preferences" } };
     const auto w = words.find(word);
     const std::string &name = w == words.end() ? word : w->second;
@@ -983,13 +981,13 @@ std::vector<std::vector<Row>> all_rows(const Values &v) {
     const auto settle = [&](Row &r, const std::string &from, const Row *under) {
         const bool lighting_own = from == "sun" || from == "bounce" || from == "shade" || from == "lamps" || from == "traced";
         const bool needs_own = (lighting_own && from != "sun") || from == "experimental";
-        const bool air = r.key == "shafts" || r.key == "shaft_strength" || r.key == "mist" || r.key == "air_fog" || r.key == "streaks";
+        const bool air = r.key == "shaft_strength" || r.key == "mist" || r.key == "air_fog" || r.key == "streaks";
         const bool soft = r.key == "sun_soft" || r.key == "sun_size";
         const bool missing = features && ((soft && !(features & look::SunSoft))
             || (air && !(features & (maps ? look::MapShafts : look::RayShafts))));
         const bool hdr = r.key.rfind("hdr", 0) == 0;   // (HDR works with XIris graphics off too)
-        const bool look = r.key.rfind("sky_", 0) == 0 || r.key == "lamps_far";   // (any card, but Lighting Off has the game's own)
-        const bool graphics_off = c.is("look", "0") && !hdr && (lighting_own || needs_own || from == "effects");
+        const bool look = r.key.rfind("sky_", 0) == 0 || r.key == "lamps_far" || r.key == "draw_light";   // (any card, but Lighting Off has the game's own)
+        const bool graphics_off = c.is("look", "0") && !hdr && (lighting_own || needs_own || look || from == "effects");
         const bool away = from == "vr" && !c.vr, rays = needs_rays(r, from);
         const bool reflections = r.key == "traced_shine" || r.key == "traced_rough" || r.key == "traced_surfaces" ||
                                  r.key == "traced_water";
@@ -1034,6 +1032,7 @@ std::vector<std::vector<Row>> all_rows(const Values &v) {
     std::vector<std::vector<Row>> out;
     for (const Page &p : layout()) {
         std::vector<Row> page;
+        if (other_card && !std::strcmp(p.word, "dlss5")) { out.push_back(page); continue; }   // (not in the search or on Home either)
         for (const Section &s : p.sections) {
             const size_t first = page.size();
             page.push_back(heading(s.title));
@@ -1044,7 +1043,7 @@ std::vector<std::vector<Row>> all_rows(const Values &v) {
                 const bool own = key[0] != '@' && !fixed(key);
                 under.resize((std::min)(under.size(), size_t(depth)));
                 for (Row &r : e->second.rows) {
-                    if (r.kind == Kind::State && (r.label.empty() || (head && key == "dlss5" && other_card))) continue;
+                    if (r.kind == Kind::State && r.label.empty()) continue;
                     if (!r.key.empty() && !own) continue;   // (always on here: its lines alone)
                     r.indent = head ? 0 : depth - (s.head != nullptr);
                     if (r.kind != Kind::State) settle(r, e->second.from, under.empty() || under.back().key.empty() ? nullptr : &under.back());
@@ -1157,7 +1156,7 @@ std::string command(const std::string &key, const std::string &value) {
 const std::vector<std::string> &order() {
     static const std::vector<std::string> list = { "look", "preset", "world", "vsync", "hdr", "hdr_white", "hdr_peak", "hdr_sun", "hdr_sky", "fps_limit", "fps_background", "cutscene_speed",
         "detail", "aniso", "sharpen", "cel", "cel_outline", "cel_width", "cel_detail", "cel_fade", "cel_shade", "cel_tones",
-        "sun_rock", "rock_soft", "sun_size", "sun_soft", "sun_maps", "sun_tilt", "night",
+        "rock_soft", "sun_size", "sun_soft", "sun_maps", "sun_tilt", "night",
         "bounce_strength", "bounce_sky", "bounce_back", "bounce_colour", "bounce_lamp_strength",
         "cave_light", "min_light", "glow_light", "sun_bounce", "lamp_strength", "lamp_reach", "lamp_size", "lamps_far",
         "lamps_body", "lamps_plants", "lamps_crystals", "lamps_all", "lamps_flames", "water", "sky_living", "sky_colour", "sky_glow", "sky_sunlight", "sky_tint", "draw_distance", "draw_fog", "draw_light",
@@ -1165,7 +1164,7 @@ const std::vector<std::string> &order() {
         "traced_bounces", "traced_bodies", "traced_lamps", "traced_preset", "traced_shine", "traced_rough",
         "traced", "effect_light", "spell_light", "ability_light", "skill_light", "monster_light", "pet_light", "item_light",
         "craft_light", "weapon_light", "emote_light", "effect_mine", "effect_players", "effect_others", "spell_reach", "spell_most", "paint_shade", "air_fog", "streaks", "halos", "mist",
-        "traced_surfaces", "traced_water", "traced_regen", "material_maps", "ao", "shaft_strength", "shafts",
+        "traced_surfaces", "traced_water", "traced_regen", "material_maps", "ao", "shaft_strength",
         "lamp_halos", "sun_own",
         "sun_strength", "sun_darkness", "sun_characters_shade", "sun", "upscaler", "dlss", "vr_dlss", "vr_edge", "vr_spacewarp", "vr_ahead", "framegen_by",
         "framegen", "dlss5_preset", "dlss5_mix", "dlss5_model", "dlss5_passes", "dlss5_size", "dlss5_look", "dlss5_amount", "dlss5_tone", "dlss5_detail", "dlss5_automask", "dlss5_skin", "dlss5_keep", "dlss5_colors",
@@ -1204,7 +1203,7 @@ std::string from_code(const std::string &code) {
         if (end == std::string::npos) end = s.size();
         const std::string part = s.substr(i, end - i);
         const size_t eq = part.find('=');
-        if (eq != std::string::npos && (part.compare(0, eq, "format") == 0 || shared(part.substr(0, eq)))) out += part + "\n";
+        if (eq != std::string::npos && (part.compare(0, eq, "format") == 0 || part.compare(0, eq, "shafts") == 0 || shared(part.substr(0, eq)))) out += part + "\n";
         i = end + 1;
     }
     return out.rfind("format=", 0) == 0 ? out : std::string();
