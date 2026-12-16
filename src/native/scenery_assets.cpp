@@ -434,7 +434,6 @@ bool refresh_scenery_textures(SceneryAsset &asset, const WorldCasterLayout &w, c
     std::vector<uint64_t> identities; std::vector<bool> sheets, pictures;
     bound.reserve(asset.surfaces.size());
     std::vector<uintptr_t> pending;
-    bool untextured = !asset.surfaces.empty() && !scenery_water_name(asset.name);
     for (unsigned g = 0; g < group_count; ++g, group += w.group_step) {
         const auto count = rd<uint32_t>(group); auto part = rd<uintptr_t>(group + 4);
         if ((count && !part) || count > 65536) return false;
@@ -444,7 +443,6 @@ bool refresh_scenery_textures(SceneryAsset &asset, const WorldCasterLayout &w, c
             if ((bump || asset.plain_stream) && !rd<uintptr_t>(part + (bump ? l.bump_vertices : w.mesh_buffer))) continue;
             if (bound.size() == asset.surfaces.size() || asset.surfaces[bound.size()].bump != bump) return false;
             auto *base = bound_texture(rd<uintptr_t>(part + l.texture), w);
-            untextured = untextured && !rd<uintptr_t>(part + l.texture);
             auto *normal = bump ? bound_texture(rd<uintptr_t>(part + l.bump_texture), w) : nullptr;
             if ((base && base->GetType() != D3DRTYPE_TEXTURE) || (normal && normal->GetType() != D3DRTYPE_TEXTURE)) return false;
             if (l.refresh_textures) {
@@ -465,7 +463,6 @@ bool refresh_scenery_textures(SceneryAsset &asset, const WorldCasterLayout &w, c
         surface.texture_identity = identities[i]; surface.water_sheet = sheets[i]; surface.water_picture = surface.level && pictures[i];
     }
     asset.pending_texture_slots = std::move(pending);
-    asset.untextured = untextured;
     return true;
 }
 std::shared_ptr<SceneryAsset> read_scenery_asset(uintptr_t a, const WorldCasterLayout &w, const SceneryLayout &l, bool plain_stream) {
@@ -495,7 +492,6 @@ std::shared_ptr<SceneryAsset> read_scenery_asset(uintptr_t a, const WorldCasterL
         pose_count = unsigned(steps) + 1;
     }
     const auto texture = [&](uintptr_t record) { return bound_texture(record, w); };
-    bool textured = false;
     result->bounds.min = {FLT_MAX, FLT_MAX, FLT_MAX}; result->bounds.max = {-FLT_MAX, -FLT_MAX, -FLT_MAX};
     const auto bounds = [&](const DirectX::XMFLOAT3 &p) {
         result->bounds.min.x = (std::min)(result->bounds.min.x, p.x); result->bounds.max.x = (std::max)(result->bounds.max.x, p.x);
@@ -535,7 +531,6 @@ std::shared_ptr<SceneryAsset> read_scenery_asset(uintptr_t a, const WorldCasterL
             if (attributes != vb) result->source_buffers.emplace_back(attributes);
             if (ib) result->source_buffers.emplace_back(ib);
             auto *base = texture(rd<uintptr_t>(part + l.texture));
-            textured = textured || rd<uintptr_t>(part + l.texture);
             auto *normal = bump ? texture(rd<uintptr_t>(part + l.bump_texture)) : nullptr;
             if(l.refresh_textures) {
                 if(!base) result->pending_texture_slots.push_back(part+l.texture);
@@ -605,7 +600,6 @@ std::shared_ptr<SceneryAsset> read_scenery_asset(uintptr_t a, const WorldCasterL
         }
     }
     result->covered = true; result->empty = result->surfaces.empty();
-    result->untextured = !result->empty && !textured && !scenery_water_name(result->name);
     // Issue 46: each model as it becomes ours, once by name, with `dred = 1` (the setting for a lost graphics card).
     static const bool name_models = cfg_int("dred") != 0;
     if (left_models().joined(result->name, left_models_clock()) && name_models) {

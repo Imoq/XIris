@@ -117,9 +117,6 @@ struct SceneryAsset {
     // plain_stream: read as the game's transport drawer draws (every part's plain strip, whatever the kind; see
     // read_scenery_asset); the scenery routine draws a kind-3 model's bump triangles instead.
     bool covered = false, empty = false, plain_stream = false;
-    // No surface has a texture record, and the model is not the game's water: flat painted faces the game keeps out of
-    // sight (the blue sides of Ru'Aun Gardens' islands). Told by the records, so a texture still loading is not one.
-    bool untextured = false;
     CasterBounds bounds{};
     std::vector<ScenerySurface> surfaces;
     std::vector<uintptr_t> pending_texture_slots;

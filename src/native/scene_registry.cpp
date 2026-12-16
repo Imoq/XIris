@@ -294,13 +294,7 @@ const char *SceneRegistry::init_actors(ClientText text) {
 namespace {
 // A solid piece of the camera lists' pool with its bounds known: one the stand-in rule looks at.
 bool listed_solid(const SceneObject &o, size_t places) {
-    return owned_scenery_geometry(o) && o.alpha_mode != 1 && o.view_pool == 0 && o.view_index < places && o.world_bounds_any;
-}
-// Every model the piece has is without a texture (SceneryAsset::untextured).
-bool untextured(const SceneObject &o) {
-    bool any = false;
-    for (const auto &a : o.lods) if (a && !a->empty) { if (!a->untextured) return false; any = true; }
-    return any;
+    return owned_scenery_geometry(o) && !switched_off(o) && o.alpha_mode != 1 && o.view_pool == 0 && o.view_index < places && o.world_bounds_any;
 }
 // The share of the smaller box that the two boxes have in common (each padded by 0.025 a side, so a flat piece has a volume).
 float shared_share(const CasterBounds &a, const CasterBounds &b) {
@@ -321,8 +315,6 @@ float shared_share(const CasterBounds &a, const CasterBounds &b) {
 // they stand for. The rays met both: the stand-ins lie a hair over the detailed walls and statue, so those took no sun,
 // moon or ambient light and contact shading made them black. A piece the camera's list leaves out is a stand-in here when
 // it shares half the smaller box with a listed piece and no list holds the two together; it is left out of every ray.
-// An untextured piece is one even where a list holds both: Ru'Aun Gardens' islands have blue sides listed on the island
-// itself with the textured ones, which the game hides there (its interior is loaded); from afar they blacked those out.
 // Every other piece the list leaves out (interiors, the far sides of buildings) still casts: one hidden from here can
 // still shade what is seen.
 void SceneRegistry::find_stand_ins(uint32_t list, size_t pieces) const {
@@ -365,14 +357,13 @@ void SceneRegistry::find_stand_ins(uint32_t list, size_t pieces) const {
     size_t found = 0;
     for (const SceneObject *h : hidden) {
         const auto &b = h->world_bounds;
-        const bool bare = untextured(*h);
         bool stand_in = false;
         for (int x = int(std::floor(b.min.x / cell)); x <= int(std::floor(b.max.x / cell)) && !stand_in; ++x)
             for (int z = int(std::floor(b.min.z / cell)); z <= int(std::floor(b.max.z / cell)) && !stand_in; ++z) {
                 const auto at = shown.find(key(x, z));
                 if (at == shown.end()) continue;
                 for (const SceneObject *s : at->second)
-                    if (shared_share(b, s->world_bounds) >= 0.5f && (bare || !together(h->view_index, s->view_index))) { stand_in = true; break; }
+                    if (shared_share(b, s->world_bounds) >= 0.5f && !together(h->view_index, s->view_index)) { stand_in = true; break; }
             }
         if (stand_in) stand_in_[h->view_index] = 1, ++found;
     }
@@ -395,9 +386,9 @@ const std::vector<uint8_t> &SceneRegistry::stand_ins(uint32_t list) const {
     return stand_in_;
 }
 bool SceneRegistry::far_admits(const SceneObject &o,uint32_t list,const XMFLOAT3 &eye) const {
-    if(far_distance<=kFarNear || o.view_pool!=0 || o.admission==SceneryAdmission::Fixed) return false;
+    if(far_distance<=kFarNear || o.view_pool!=0 || o.admission==SceneryAdmission::Fixed || switched_off(o)) return false;
     const float x=eye.x-o.view_origin.x,y=eye.y-o.view_origin.y,z=eye.z-o.view_origin.z,d=x*x+y*y+z*z;
-    if(d<=kFarNear*kFarNear || d>far_distance*far_distance || untextured(o)) return false;
+    if(d<=kFarNear*kFarNear || d>far_distance*far_distance) return false;
     const auto &stand_in=stand_ins(list);
     return o.view_index>=stand_in.size() || !stand_in[o.view_index];
 }
@@ -994,7 +985,6 @@ void SceneRegistry::begin(const ZoneLight *light, uint64_t current_frame) {
             for(const auto &model:texture_waits)
                 pending_texture_slots.insert(pending_texture_slots.end(),model->pending_texture_slots.begin(),model->pending_texture_slots.end());
             if(reread) full=true;
-            stand_in_epoch_=UINT64_MAX;   // (a piece is untextured until its records come: the stand-ins found again)
             log("native: scenery texture completion frame=%llu models_rebound=%u still_pending=%zu%s",frame,updated,
                 pending_texture_slots.size(),reread?" (a model changed shape: full pass)":"");
         }

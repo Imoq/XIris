@@ -251,7 +251,7 @@ RtAssets::SunStats RtAssets::publish_sun(const SceneRegistry &scene, RtService &
     const uint32_t list = lists ? scene.camera_list(eye) : 0;
     const auto &stand_in = scene.stand_ins(list);
     for (const auto &[identity, o] : scene.objects) {
-        if (!owned_scenery_geometry(o))
+        if (!owned_scenery_geometry(o) || switched_off(o))
             continue;
         if (o.view_pool == 0 && o.view_index < stand_in.size() && stand_in[o.view_index])
             continue;
