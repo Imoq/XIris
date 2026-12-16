@@ -7,22 +7,14 @@ body:
       value: |
         Thank you for reporting. The log is what lets us find the cause: `xiris.log` sits beside `d3d8.dll` in your game folder.
         Please attach it as it is after the fault happened, before starting the game again.
-  - type: input
-    id: version
+  - type: textarea
+    id: info
     attributes:
-      label: XIris version
-      description: The first line of xiris.log names it, and so does the settings panel.
-      placeholder: "1.0.10"
-    validations:
-      required: true
-  - type: dropdown
-    id: launcher
-    attributes:
-      label: How you start the game
-      options:
-        - Ashita 4
-        - Windower 4
-        - Something else (say which below)
+      label: Report info
+      description: |
+        In the game, open the XIris panel, go to Diagnostics, press **Copy Report Info** and paste it here. It holds no character or folder names.
+        If your XIris has no such button, or the game does not start, write your XIris version (the first line of xiris.log), how you start the game (Ashita, Windower), your graphics card, and Windows 10, Windows 11 or Linux.
+      render: text
     validations:
       required: true
   - type: input
@@ -30,23 +22,6 @@ body:
     attributes:
       label: Where you play
       description: Retail, or the name of the private server.
-    validations:
-      required: true
-  - type: input
-    id: card
-    attributes:
-      label: Graphics card
-      placeholder: "RTX 4070, RX 9070, Arc B580 ..."
-    validations:
-      required: true
-  - type: dropdown
-    id: system
-    attributes:
-      label: Operating system
-      options:
-        - Windows 11
-        - Windows 10
-        - Linux (Proton or Wine)
     validations:
       required: true
   - type: textarea

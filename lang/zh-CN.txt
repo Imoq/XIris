@@ -28,6 +28,10 @@ Paste=粘贴
 Replace %s's settings with this code?=确定将 %s 的配置替换为此代码吗？
 Apply=应用
 Cancel=取消
+Report a Problem=报告问题
+Copies what a report needs: your XIris, graphics card and driver, changed settings, plugins and add-ons. Paste it into your report. No character or folder names are in it.=复制报告所需的信息：XIris、显卡与驱动、已更改的设置、插件和扩展。请粘贴到您的报告中。其中不含角色名或文件夹名。
+Copy Report Info=复制报告信息
+Copied:=已复制：
 Settings for Problem Solving=问题排查设置
 Type a setting, or paste one from a reply to your report. It is kept in xiris.ini for every character, and counts from the game's next start.=可自行输入设置，或粘贴问题反馈回复中的设置。设置保存在 xiris.ini 中，对所有角色有效，下次启动游戏时生效。
 One setting a line: its name, an equals sign and its value. Ctrl+V pastes, and so does the Paste button.=每行一项，格式为“名称 = 值”。可按 Ctrl+V 或点击“粘贴”按钮粘贴。

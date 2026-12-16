@@ -28,6 +28,10 @@ Paste=貼り付け
 Replace %s's settings with this code?=%s の設定をこのコードに置き換えますか？
 Apply=適用
 Cancel=キャンセル
+Report a Problem=問題を報告する
+Copies what a report needs: your XIris, graphics card and driver, changed settings, plugins and add-ons. Paste it into your report. No character or folder names are in it.=報告に必要な情報（XIris、グラフィックカードとドライバー、変更した設定、プラグイン、アドオン）をコピーします。報告に貼り付けてください。キャラクター名やフォルダー名は含まれません。
+Copy Report Info=報告用の情報をコピー
+Copied:=コピーしました：
 Settings for Problem Solving=問題解決用の設定
 Type a setting, or paste one from a reply to your report. It is kept in xiris.ini for every character, and counts from the game's next start.=報告への返信に書かれた設定を貼り付けるか、自分で入力してください。xiris.ini に保存され、全キャラクターに適用されます。次回のゲーム起動時から有効です。
 One setting a line: its name, an equals sign and its value. Ctrl+V pastes, and so does the Paste button.=1 行に 1 つ、「名前 = 値」の形で入力します。Ctrl+V または「貼り付け」ボタンで貼り付けできます。

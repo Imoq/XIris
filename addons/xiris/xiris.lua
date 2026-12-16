@@ -54,6 +54,26 @@ local function follow_character()
     if send('panel character ' .. name) ~= 0 then character = name; end
 end
 
+-- The add-ons loaded in the game with their versions, for the panel's Copy Report Info: looked at every 5 seconds, sent
+-- when they change. An Ashita without the list: nothing is sent, and the report says they are not known.
+local addons_sent, next_addons = nil, 0;
+local function follow_addons()
+    local now = os.clock();
+    if now < next_addons or not character then return; end
+    next_addons = now + 5;
+    local ok, all = pcall(function()
+        local names = {};
+        for i = 0, AddonManager:Count() - 1 do
+            local name = AddonManager:Get(i);
+            if name then names[#names + 1] = (name .. ' ' .. (AddonManager:GetVersion(name) or '')):gsub('[|%c]', ' '); end
+        end
+        table.sort(names);
+        return table.concat(names, '|');
+    end);
+    if not ok then next_addons = math.huge; return; end
+    if all ~= '' and all ~= addons_sent and send('panel addons ' .. all) ~= 0 then addons_sent = all; end
+end
+
 ashita.events.register('command', 'xiris_command', function(e)
     local text = e.command:lower() .. ' ';
     -- The retired XIris VR add-on's commands: its settings are the VR page's now.
@@ -71,4 +91,4 @@ ashita.events.register('command', 'xiris_command', function(e)
     e.blocked = true;
     panel(words);
 end);
-ashita.events.register('d3d_present', 'xiris_present', follow_character);
+ashita.events.register('d3d_present', 'xiris_present', function() follow_character(); follow_addons(); end);
