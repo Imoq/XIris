@@ -851,11 +851,8 @@ void look_bounce_slot(look::Slot &slot) {
 // rotation at its centre in the camera's space). A big one that stands in the scenery (Lower Jeuno's: 12 units wide, 47
 // tall, 60 to 70 units off) pivots about its middle with every tilt of the camera, and its ends swing through the
 // buildings around it: the lit patches slide (the same
-// with the game's own renderer). With `glows_still`, a big card found standing still in the world
-// is turned toward the character on the level (the eye where the character's place is not known) and leant back by 20
-// degrees, the lean the game's own card has from the usual camera height, instead: it looks as it did from there and
-// turns only as one walks around it. (Stood fully upright, the whole card shows in front of the wall behind it, a tall
-// column of light the game never shows.) With `glows` off it is given no size, so nothing of it is drawn. Done where the game
+// with the game's own renderer). With our lighting on, a big card found standing still in the world is given no size, so
+// nothing of it is drawn; with Lighting Off the game's cards stay as the game draws them. Done where the game
 // hands the card's matrix to us (SetTransform of the world matrix), on our copy: nothing of the game's is changed. The
 // card is known by the game's own matrix builder for it (the call the headset's eyes already take, effect_element_matrix:
 // look_glow_note keeps each big card's scale as built this frame; the game builds several before it draws them, and
@@ -865,15 +862,14 @@ D3DMATRIX glow_view_{},glow_projection_{};    // this frame's main camera and it
 uint64_t glow_view_frame_=UINT64_MAX,glow_logged_frame_=0;
 struct GlowCard { float at[3]{},wide=0,tall=0; uint32_t still=0; uint64_t seen=0; };
 std::vector<GlowCard> glow_cards_;            // the big cards seen lately, by their place in the world
-uint64_t glow_upright_=0,glow_hidden_=0,glow_waiting_=0;   // since the last 600-frame line: cards held still, hidden, not yet known to stand still
+uint64_t glow_hidden_=0,glow_waiting_=0;   // since the last 600-frame line: cards hidden, not yet known to stand still
 float glow_last_[5]{};                        // the last one changed: its place, its width and height
 struct GlowScale { float x,y,z; uint64_t noted; };
 std::vector<GlowScale> glow_scales_;          // the big flat cards' own scales as the game's builder made them, lately (kept over
                                               // frames: some cards are drawn before the frame's first card passes the call we take)
 // From the game's element matrix call, for a card the game keeps flat to the screen, after the game has built its matrix.
 void look_glow_note(const float *m) {
-    // (VR: only to hide them; holding them still stays flat's: each eye turns them toward itself.)
-    if (!look_used_.look || (stereo_.mode && (look_used_.glows || !look_in_eyes()))) return;
+    if (!look_used_.look || (stereo_.mode && !look_in_eyes())) return;
     const float size=(std::max)(fabsf(m[0]),fabsf(m[5]));
     if (!(size>=2.f) || !std::isfinite(size)) return;
     const float slack=1e-3f*size;
@@ -889,19 +885,19 @@ void look_glow_view() {
     glow_view_=xf_[0]; glow_projection_=xf_[1]; glow_view_frame_=r_.frame;
     if (r_.frame<glow_logged_frame_+600) return;
     glow_logged_frame_=r_.frame;
-    if (glow_upright_ || glow_hidden_ || glow_waiting_)
-        log("native: far glows: since the last line %llu big glow cards were held still (%.1f a frame), %llu given no size (hidden), "
+    if (glow_hidden_ || glow_waiting_)
+        log("native: far glows: since the last line %llu big glow cards given no size (hidden, %.1f a frame), "
             "%llu left as the game turns them (not yet seen standing still); the last one changed stands at %.1f %.1f %.1f, %.1f units "
-            "wide and %.1f tall",static_cast<unsigned long long>(glow_upright_),double(glow_upright_)/600,
-            static_cast<unsigned long long>(glow_hidden_),static_cast<unsigned long long>(glow_waiting_),glow_last_[0],glow_last_[1],
+            "wide and %.1f tall",static_cast<unsigned long long>(glow_hidden_),double(glow_hidden_)/600,
+            static_cast<unsigned long long>(glow_waiting_),glow_last_[0],glow_last_[1],
             glow_last_[2],glow_last_[3],glow_last_[4]);
-    glow_upright_=glow_hidden_=glow_waiting_=0;
+    glow_hidden_=glow_waiting_=0;
     glow_cards_.erase(std::remove_if(glow_cards_.begin(),glow_cards_.end(),[&](const GlowCard &c) { return c.seen+600<r_.frame; }),glow_cards_.end());
     glow_scales_.erase(std::remove_if(glow_scales_.begin(),glow_scales_.end(),[&](const GlowScale &g) { return g.noted+600<r_.frame; }),glow_scales_.end());
 }
 // From SetTransform, the world matrix just taken: when it carries a scale the game's builder made for a card this frame.
 void look_glow_world() {
-    if (!look_used_.look || glow_view_frame_!=r_.frame || (stereo_.mode && (look_used_.glows || !look_in_eyes())) || glow_scales_.empty()) return;
+    if (!look_used_.look || glow_view_frame_!=r_.frame || (stereo_.mode && !look_in_eyes()) || glow_scales_.empty()) return;
     float *m=&xf_[10]._11;
     {
         bool card=false;
@@ -918,11 +914,11 @@ void look_glow_world() {
     // Its place in the world: its centre in the camera's space, back through the main view (rows are the view's axes).
     const float *v=&glow_view_._11;
     const float d[3]{m[12]-v[12],m[13]-v[13],m[14]-v[14]};
-    float at[3],eye[3];
-    for (unsigned i=0;i<3;++i) { at[i]=d[0]*v[i*4]+d[1]*v[i*4+1]+d[2]*v[i*4+2]; eye[i]=-(v[12]*v[i*4]+v[13]*v[i*4+1]+v[14]*v[i*4+2]); }
+    float at[3];
+    for (unsigned i=0;i<3;++i) at[i]=d[0]*v[i*4]+d[1]*v[i*4+1]+d[2]*v[i*4+2];
     // Known to stand still: seen at this place (to 0.05 units) for 12 frames; once known, it stays so while it is seen
     // within 1.5 units (so nothing flips back if a frame's camera and the card's disagree by a little while one turns).
-    // VR (hiding only): the game draws a card again for each eye; a draw of a known card already met this frame is that
+    // VR: the game draws a card again for each eye; a draw of a known card already met this frame is that
     // card again, hidden the same way.
     GlowCard *card=nullptr, *again=nullptr;
     for (GlowCard &c:glow_cards_) {
@@ -932,6 +928,7 @@ void look_glow_world() {
         if (here && stereo_.mode && c.still>=12 && !again) again=&c;
     }
     if (!card && again) {
+        if (!look_used_.sun) return;   // (Lighting Off, as below)
         glow_last_[0]=again->at[0]; glow_last_[1]=again->at[1]; glow_last_[2]=again->at[2]; glow_last_[3]=4*wide; glow_last_[4]=4*tall;
         for (unsigned i=0;i<12;++i) if (i%4!=3) m[i]=0.f;
         ++glow_hidden_;
@@ -953,41 +950,10 @@ void look_glow_world() {
         card->still=next ? card->still+1 : 1;
         if (card->still<12) { ++glow_waiting_; return; }
     } else if (card->still==12) { card->at[0]=at[0]; card->at[1]=at[1]; card->at[2]=at[2]; card->still=13; }   // (its place as first known)
-    if (look_used_.glows && !look_used_.glows_still) return;   // as the game turns them (known all the same, so a switch takes at once)
+    if (!look_used_.sun) return;   // Lighting Off: as the game draws them (known all the same, so a switch takes at once)
     glow_last_[0]=card->at[0]; glow_last_[1]=card->at[1]; glow_last_[2]=card->at[2]; glow_last_[3]=4*wide; glow_last_[4]=4*tall;
-    if (!look_used_.glows) {   // not drawn: no size
-        for (unsigned i=0;i<12;++i) if (i%4!=3) m[i]=0.f;
-        ++glow_hidden_;
-        return;
-    }
-    // Turned toward the character (else the eye) on the level, then leant back 20 degrees (its top away from the viewer), as the game's
-    // own card leans from the usual camera height. The view's axes in the world are the columns of its turn; the card
-    // keeps its own scale and signs on each (its matrix was diagonal), so its texture stays the way round it was.
-    const float xw[3]{v[0],v[4],v[8]},yw[3]{v[1],v[5],v[9]},zw[3]{v[2],v[6],v[10]};
-    const float *anchor=light_centre_player_ && sun_light_frame_+2>=r_.frame ? &light_centre_.x : eye;
-    float n[3]{anchor[0]-card->at[0],0.f,anchor[2]-card->at[2]};
-    const float flat=sqrtf(n[0]*n[0]+n[2]*n[2]);
-    if (!(flat>1e-3f)) return;   // (standing in it: the game's)
-    n[0]/=flat; n[2]/=flat;
-    if (n[0]*zw[0]+n[2]*zw[2]<0) { n[0]=-n[0]; n[2]=-n[2]; }   // the side the game's card shows the screen
-    float up[3]{0.f,yw[1]<0 ? -1.f : 1.f,0.f};                   // the world's up, as the view's up points
-    {
-        static const float lean_cos=cosf(20.f*3.14159265f/180),lean_sin=sinf(20.f*3.14159265f/180);
-        const float toward[3]{n[0],n[1],n[2]},level_up=up[1];
-        for (unsigned i=0;i<3;++i) n[i]=lean_cos*toward[i]+lean_sin*(i==1 ? level_up : 0.f);
-        for (unsigned i=0;i<3;++i) up[i]=lean_cos*(i==1 ? level_up : 0.f)-lean_sin*toward[i];
-    }
-    const float det=xw[0]*(yw[1]*zw[2]-yw[2]*zw[1])-xw[1]*(yw[0]*zw[2]-yw[2]*zw[0])+xw[2]*(yw[0]*zw[1]-yw[1]*zw[0]);
-    const float hand=det<0 ? -1.f : 1.f;                         // right = up x toward in a right-handed view, the other way round in a left-handed one
-    const float right[3]{hand*(up[1]*n[2]-up[2]*n[1]),hand*(up[2]*n[0]-up[0]*n[2]),hand*(up[0]*n[1]-up[1]*n[0])};
-    const float scale[3]{m[0],m[5],m[10]};
-    const float *axis[3]{right,up,n};
-    for (unsigned r=0;r<3;++r) {
-        m[r*4]=scale[r]*(axis[r][0]*xw[0]+axis[r][1]*xw[1]+axis[r][2]*xw[2]);
-        m[r*4+1]=scale[r]*(axis[r][0]*yw[0]+axis[r][1]*yw[1]+axis[r][2]*yw[2]);
-        m[r*4+2]=scale[r]*(axis[r][0]*zw[0]+axis[r][1]*zw[1]+axis[r][2]*zw[2]);
-    }
-    ++glow_upright_;
+    for (unsigned i=0;i<12;++i) if (i%4!=3) m[i]=0.f;   // not drawn: no size
+    ++glow_hidden_;
 }
 // Lamps and torches for the helper (the light meters', and the picture's when they are our own lights): the nearest to
 // the character (by distance less reach), each at its own strength. Chosen once a frame, before our scenery
@@ -1153,11 +1119,11 @@ void look_lamps_frame(bool own) {
                 }
             });
             // (A light that moves, a ship's, asks for this at most twice a second.)
-            // Which glowing things are lamps (lamps_plants, lamps_crystals, lamps_windows): a flame painted
+            // Which glowing things are lamps (lamps_plants, lamps_crystals; a lit window always): a flame painted
             // as one whose switch is off is not a light source's, gives no light of ours and takes none of the game's.
-            const uint32_t glows=(look_used_.lamps_plants ? 1u : 0u)|(look_used_.lamps_crystals ? 2u : 0u)|(look_used_.lamps_windows ? 4u : 0u);
+            const uint32_t glows=(look_used_.lamps_plants ? 1u : 0u)|(look_used_.lamps_crystals ? 2u : 0u);
             const auto lights_up=[glows](const LampFlame &f) {
-                return f.glow==GlowPlant ? (glows&1)!=0 : f.glow==GlowCrystal ? (glows&2)!=0 : f.glow==GlowWindow ? (glows&4)!=0 : true;
+                return f.glow==GlowPlant ? (glows&1)!=0 : f.glow==GlowCrystal ? (glows&2)!=0 : true;
             };
             static uint32_t glows_was=UINT32_MAX;
             const bool glows_changed=glows_was!=glows;
@@ -2018,7 +1984,6 @@ float body_fixed_light() const {
     return look_used_.cave_light;
 }
 uint32_t ff_shade_sources_=0;
-bool sun_char_ambient_off_=false, ff_ambient_off_bound_=false;   // the check "characters' ambient light off" this frame; as bound
 bool sun_bound_=false;           // the bound targets include the sun's two pictures
 // What a lit character draw into the world picture is to its sun share: prepare says (sun_body_draw, bind_targets) and
 // emit_prepared_draw counts it once it is drawn (a draw of a body our copy covers is not; one prepared again on a new
@@ -2529,7 +2494,7 @@ void helper_slot_fill(look::Slot &slot,UINT w,UINT h,const float (&jitter)[2],bo
     slot.paint_out=slot.sun_own ? 1.f-look_used_.paint_shade : 0.f;   // (the rays read the painted colours as the picture draws them)
     slot.traced_flags=(helper_tex_.before!=nullptr && effects_before_frame_==r_.frame ? uint32_t(look::TracedBefore) : 0u) |
                       (look_used_.traced_surfaces ? uint32_t(look::TracedSurfaces) : 0u) |
-                      (look_used_.traced_screen ? uint32_t(look::TracedScreen) : 0u) |
+                      uint32_t(look::TracedScreen) |
                       (look_used_.water && slot.sun_own ? uint32_t(look::TracedWaterDepth) : 0u) |   // (our scenery writes it: scenery_renderer.cpp)
                       (sky_cube_frame_==r_.frame ? uint32_t(look::TracedSkyRound) : 0u) |   // (the sky drawn round the eye: sky_cube_draws)
                       (bounce_ff_frame_==r_.frame && bounce_ff_.closed[0]>0 && bounce_ff_.closed[0]<=0.5f ?   // (closed-in places, where drawn so)
@@ -2684,7 +2649,7 @@ ID3D12Resource *effects_before_texture() const { return helper_tex_.before ? hel
 void look_effects_before(bool effect=true) {
     if (effect) effects_seen_frame_=r_.frame;
     if (effects_before_frame_==r_.frame || !world_picture_ || !world_picture_->res || r_.look_link.in_first_run()) return;
-    if (!(look_used_.dlss_effects && helper_tex_.effects && helper_tex_.colour) && !look_traced_wanted() && !effect_lights_wanted()) return;   // (spell lights' colour reads it too: effect_screen_measure)
+    if (!(helper_tex_.effects && helper_tex_.colour) && !look_traced_wanted() && !effect_lights_wanted()) return;   // (spell lights' colour reads it too: effect_screen_measure)
     ID3D12Resource *into=effects_before_texture();
     const D3D12_RESOURCE_DESC d=world_picture_->res->GetDesc();
     if (!into || helper_size_[0]!=UINT(d.Width) || helper_size_[1]!=d.Height || helper_format_!=d.Format) return;   // (the hand-off's own test)
@@ -2759,7 +2724,7 @@ void effects_mask_pass() {
     r_.transition(helper_tex_.effects.Get(),mask,D3D12_RESOURCE_STATE_RENDER_TARGET);
     const auto rtv=r_.rtv_cpu.at(effects_rtv_);
     bool drawn=false;
-    if (effects_before_frame_==r_.frame && effects_seen_frame_==r_.frame && look_used_.dlss_effects) {
+    if (effects_before_frame_==r_.frame && effects_seen_frame_==r_.frame) {
         D3D12_RESOURCE_STATES colour=D3D12_RESOURCE_STATE_COMMON;
         r_.transition(effects_before_texture(),colour,D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
         r_.transition(world_picture_->res,world_picture_->state,D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
@@ -3574,13 +3539,13 @@ void look_shape_sun(const D3DVECTOR &game,bool own,uint64_t epoch,float keep,int
         // turn faster than 90 degrees a second (the hand-over's is about 180), settled under 45.
         const float swing=sun_run_dt_>0 ? 90.f*sun_run_dt_ : 0.1f,settle=sun_run_dt_>0 ? 45.f*sun_run_dt_ : 0.05f;
         const bool swinging=turn>swing || (sun_swinging_ && follows && turn>=settle);
-        if (swinging!=sun_swinging_ && look_used_.sun_horizon)
+        if (swinging!=sun_swinging_ && look_used_.sun_own)
             log("native: sun: the hand-over's swing %s at frame %llu (the light %.2f degrees high)",swinging ? "begins" : "has settled",
                 static_cast<unsigned long long>(r_.frame),double(height));
         sun_swing_turned_=swinging ? sun_swing_turned_+turn : 0.f;
         if (sun_swing_turned_>90.f) sun_swing_tick_=tick;   // (a hand-over: a slow frame of a sped-up day is no swing)
         sun_swinging_=swinging; sun_along_=galong;
-        if (look_used_.sun_horizon) fade=swinging && !real ? 0.f : look_horizon_fade(height);   // (none of the game's light while it still swings)
+        if (look_used_.sun_own) fade=swinging && !real ? 0.f : look_horizon_fade(height);   // (none of the game's light while it still swings)
         sun_along_frame_=r_.frame; sun_along_epoch_=epoch;
         const float used=look_light_height(height),use=along<90.f ? used : 180.f-used;
         shaped=real;
@@ -3707,7 +3672,6 @@ bool look_sun_frame(const SceneRegistry &scene,const DirectX::XMFLOAT3 &eye,cons
     const uint32_t own_state=!look_used_.sun_own ? SunOwnOff : !own ? SunOwnNoShaders : !targets[2].ptr ? SunOwnNoPicture : SunOwnOn;
     look_lamps_frame(into.lamps(r_.frame));
     sun_body_shade_=own_state==SunOwnOn ? look_used_.sun_characters_shade : 0.f;
-    sun_char_ambient_off_=own_state==SunOwnOn && !look_used_.characters_ambient;
     sun_game_light_off_=own_state==SunOwnOn && !look_used_.game_light;   // (with it made ours too: the meters light them)
     if (sun_sky_epoch_!=scene.epoch) { sun_sky_epoch_=scene.epoch; sun_sky_seen_=false; }
     if (sky_rings_frame_==r_.frame && sky_ring_count_>=2) sun_sky_seen_=true;   // (the dome draws before our scenery)

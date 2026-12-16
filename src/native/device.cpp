@@ -2641,7 +2641,7 @@ namespace xi12::native
 			effect_view_all=effect_view_site && effect_view_mode!=0 && stereo_.mode;
 			element_gate_all=element_gate && element_gate_mode!=0 && stereo_.mode;
 			view_box_all=view_box && view_box_mode!=0 && stereo_.mode;
-			effect_lamp_far=look_used_.look ? look_used_.lamps_far : 1.f;
+			effect_lamp_far=look_used_.lamps_far;
 			scenery_->registry.lamp_pieces=effect_lamp_far>1.f;
 			scenery_->registry.far_distance=look_used_.look ? look_used_.draw_distance : 0.f;   // (Draw Distance)
 			scenery_->registry.far_fog=!look_used_.look || look_used_.draw_fog;
@@ -5415,8 +5415,6 @@ namespace xi12::native
 				const bool layer = sun_layer_ && sun_draw_mask_;
 				const float body_shade = !sun_draw_mask_ ? 0.f : layer ? sun_layer_darkness_ : sun_body_shade_;
 				const uint32_t shade_sources = body_shade != 0 ? (k.ff_vs >> FFVS_SRC_DIFFUSE_SHIFT) & 0xF : 0u;
-				// The check "characters' ambient light off": a body's own draws get none.
-				const bool body_ambient_off = sun_char_ambient_off_ && sun_light_frame_ == r_.frame && body_scope_actor_ != 0;   // (only in a frame of our own light)
 				// A character in a cave or indoor zone that keeps the game's fixed light: that light at its share.
 				const float body_fixed = body_fixed_light();
 				// The check "FFXI's own light off": such a layer keeps only its copies of the zone's light, as our scenery does.
@@ -5429,23 +5427,23 @@ namespace xi12::native
 				const uint32_t body_rule = !(sun_draw_mask_ && !sun_layer_ && sun_all_on_) ? 0u :
 					(look_used_.sun_own ? 1u : 0u) | (sun_draw_lamps_ || sun_swing_recent() ? 2u : 0u);
 				if (dirty_ & DIRTY_FFVS || !ffvs_addr_ || !ff_bound_ || ff_sun_bound_ != sun_draw_mask_ || ff_lamps_bound_ != own_lamps || ff_body_rule_bound_ != body_rule ||
-					ff_shade_bound_ != body_shade || ff_shade_sources_ != shade_sources || ff_ambient_off_bound_ != body_ambient_off || ff_fixed_bound_ != body_fixed ||
+					ff_shade_bound_ != body_shade || ff_shade_sources_ != shade_sources || ff_fixed_bound_ != body_fixed ||
 					ff_layer_off_bound_ != layer_light_off || (sun_draw_mask_ && ff_shape_bound_ != sun_shape_serial_))
 				{
 					FFVSConstants c;
 					build_ffvs(c, sun_draw_mask_, body_shade, shade_sources, own_lamps != 0, body_rule);
 					ff_lamps_bound_ = own_lamps;
 					ff_body_rule_bound_ = body_rule;
-					if (body_ambient_off || layer_light_off)
+					if (layer_light_off)
 					{
 						c.global_ambient[0] = c.global_ambient[1] = c.global_ambient[2] = 0;
 						for (auto &light : c.lights)
+						{
 							light.ambient[0] = light.ambient[1] = light.ambient[2] = 0;
-					}
-					if (layer_light_off)
-						for (auto &light : c.lights)
 							if (light.att2_cost_cosp[3] == 0)
 								light.diffuse[0] = light.diffuse[1] = light.diffuse[2] = light.specular[0] = light.specular[1] = light.specular[2] = 0;
+						}
+					}
 					if (body_fixed != 1.f)   // (as darker nights: the ambient and directional lights, not lamps)
 					{
 						for (int ch = 0; ch < 3; ++ch) c.global_ambient[ch] *= body_fixed;
@@ -5458,7 +5456,6 @@ namespace xi12::native
 						}
 					}
 					ff_fixed_bound_ = body_fixed;
-					ff_ambient_off_bound_ = body_ambient_off;
 					ff_layer_off_bound_ = layer_light_off;
 					ff_sun_bound_ = sun_draw_mask_;
 					ff_shape_bound_ = sun_shape_serial_;
