@@ -1226,11 +1226,7 @@ void side(const Shown &s) {
         if (ImGui::InvisibleButton(("##page_" + list[i].word).c_str(), ImVec2(wide, high))) page = i, query[0] = 0;
         if (here || ImGui::IsItemHovered())
             ImGui::GetWindowDrawList()->AddRectFilled(at, ImVec2(at.x + wide, at.y + high), ImGui::GetColorU32(here ? ImGuiCol_Header : ImGuiCol_FrameBgHovered), ImGui::GetStyle().FrameRounding);
-        text_cut(list[i].title, at.x + ImGui::GetStyle().FramePadding.x, at.x + wide - 14 * scale_now, at.y);
-        if (std::any_of(s.all[i].begin(), s.all[i].end(), [](const Row &r) { return r.reset; })) {   // a dot: something on it is changed
-            const ImVec2 lo = ImGui::GetItemRectMin(), hi = ImGui::GetItemRectMax();
-            ImGui::GetWindowDrawList()->AddCircleFilled(ImVec2(hi.x - 8 * scale_now, (lo.y + hi.y) * 0.5f), 2.5f * scale_now, ImGui::GetColorU32(ImGuiCol_SliderGrab));
-        }
+        text_cut(list[i].title, at.x + ImGui::GetStyle().FramePadding.x, at.x + wide - ImGui::GetStyle().FramePadding.x, at.y);
     }
 }
 void page_title(const std::string &title) {

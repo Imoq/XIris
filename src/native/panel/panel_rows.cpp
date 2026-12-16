@@ -300,8 +300,6 @@ std::vector<Row> dlss(const C &c) {
         const std::string value = tostring(c.num(key));
         rows.push_back(button(u.fsr ? "Retry FSR" : "Retry DLSS", "", [key, value](const Set &set, const Send &) { set(key, value); }));
     }
-    rows.push_back(toggle("dlss_effects", "Reduce Particle Ghosting", "The upscaler is told where spells, glows and particles changed "
-        "the picture this frame, so they don't smear or leave trails.").why(u.fsr ? "" : "Not used by Ray Reconstruction"));
     const std::string fg = c.str("state_framegen", "off");
     const bool fsr_fg = c.is("state_framegen_by", "fsr");
     rows.push_back(choice("framegen", "Frame Generation", { { 0, "Off" }, { 1, "2x" }, { 2, "3x" }, { 3, "4x" } }, "2, 3 or 4 times as "
@@ -367,8 +365,6 @@ std::vector<Row> sun(const C &c) {
             "is, as with real sunlight. Off: hard edges.").indent(1).off(!own),
         slider("sun_size", "Sun & Moon Size", 0.1, 2, "%.2f degrees", 1, "How wide the sun and moon are in the sky, which "
             "sets how soft shadow edges get. 0.53 is the real size.").indent(2).off(!own || !c.on("sun_soft")),
-        toggle("sun_horizon", "Smooth Sunrise & Sunset", "Sunlight fades out as the sun sets and moonlight fades in as the "
-            "moon rises, instead of switching at once at 06:00 and 18:00.").indent(1).off(!own),
         slider("material_maps", "Material Maps", 0, 125, PCT, 100, "Surface detail from a material pack (none is included): "
             "stone, sand and wood catch the sun, moon and ray-traced lamps in their grain; with reflections, "
             "smooth spots reflect more than rough ones. Needs the pack in the \"materials\" folder beside XIris. 0%: off.")
@@ -468,8 +464,6 @@ std::vector<Row> lamps(const C &c) {
             "inside the crystal: the scenery's where the game gives them no light, Home Points, Waypoints, Ethereal "
             "Ingresses and Veridical Confluxes. Off: they only glow, and a light the game hangs by a crystal stays where "
             "the game has it.").indent(1).off(off),
-        toggle("lamps_windows", "Window Lights", "Lit windows give light, every window of a kind the game gives a light. "
-            "Off: they only glow, and a light the game hangs by a window stays where the game has it.").indent(1).off(off),
         toggle("lamps_plants", "Glowing Plant Lights", "Glowing plants and mushrooms (Crawlers' Nest, Carpenters' Landing) "
             "give light, every one of a kind the game gives a light. Off: they only glow, and a light the game hangs by one "
             "stays where the game has it.").indent(1).off(off),
@@ -546,9 +540,6 @@ std::vector<Row> traced(const C &c) {
         slider("traced_water", "Water Reflections", 0, 100, PCT, 100, "Water reflects the sky, the shore and buildings, more "
             "the flatter you look across it. Not on all water yet: Water (Trial), below, reaches more of it. "
             "With Ray Tracing it needs Global Illumination and Ray-Traced Lamps.").indent(1).off(mirrors_off),
-        toggle("traced_screen", "Detailed Characters in Reflections", "Reflections show characters with their own textures "
-            "and gear, and lantern flares and spell glows. Off: a character as a figure in one color.")
-            .indent(2).off(mirrors_off || (!shine && c.num("traced_water") == 0)),
     };
 }
 
@@ -624,8 +615,8 @@ std::vector<Row> experimental(const C &c) {
         slider("dlss5_darken", "Max Darkening", 0, 100, PCT, 100, "How much darker DLSS 5 may make any spot. 100%: no limit. 0%: never darker than XIris's picture.").off(nr_mix_off).vr_why("Not in VR").any_card(),
         slider("dlss5_characters", "DLSS 5 on Characters", 0, 100, PCT, 100, "How much of its change characters take. 0%: characters as XIris draws them. Needs XIris's lighting on (any Lighting but Off).")
             .off(nr_mix_off || !c.on("sun")).vr_why("Not in VR").any_card(),
-        slider("dlss5_effects", "DLSS 5 on Spells and Effects", 0, 100, PCT, 100, "How much of its change the game's spells, glows and particles take. Needs Reduce Particle Ghosting (Image Quality).")
-            .off(nr_mix_off || !c.on("dlss_effects")).vr_why("Not in VR").any_card(),
+        slider("dlss5_effects", "DLSS 5 on Spells and Effects", 0, 100, PCT, 100, "How much of its change the game's spells, glows and particles take.")
+            .off(nr_mix_off).vr_why("Not in VR").any_card(),
         slider("dlss5_sky", "DLSS 5 on the Sky", 0, 100, PCT, 100, "How much of its change the sky takes. Lower: a calmer sky.").off(nr_mix_off).vr_why("Not in VR").any_card(),
         toggle("dlss5_lights", "Keep Bright Lights", "Flames, glows and the bright cores of spells stay as XIris draws them.").off(nr_mix_off).vr_why("Not in VR").any_card(),
         toggle("dlss5_compare", "Compare: Left Half Without DLSS 5", "A check: the left half of the picture is shown without DLSS 5. Not remembered.").off(nr_off).check().vr_why("Not in VR").any_card(),
@@ -663,12 +654,6 @@ std::vector<Row> effects(const C &c) {
             "Mist: at 100% it follows the game's fog (thick on a foggy day). 0%: the same air everywhere.").off(!sun),
         slider("streaks", "God Rays", 0, 100, PCT, 100, "The bright sky near the sun streaks out past roof edges and through "
             "branches. Only with the sun in front of you (a screen effect, apart from Volumetric Lighting).").off(!sun),
-        choice("glows", "Distant Glows", { { 0, "Hidden" }, { 1, "Shown" } }, "The orange light the game draws around far "
-            "houses and towers (Jeuno's residential area): big flat cards turned to the screen, so each swings through "
-            "the buildings as you turn the camera. Hidden: not drawn. Small glows (flames, sparks, spells) never change.").any_card(),
-        toggle("glows_still", "Stabilize Distant Glows", "Each big card faces you instead, at the lean it has "
-            "from the usual camera height, so its light holds still. Off: as the game draws them.")
-            .indent(1).off(c.num("glows") == 0).vr_why("Not in VR: each eye turns them to itself").any_card(),
         toggle("lamp_halos", "Lamp Glow Cards", "The game's flat orange glow around lamps: a card turned to face the "
             "camera, so it swings as you turn. Off: only the lamp's own light and flame. Needs Ray-Traced Lamps (without "
             "them, the cards are all the light a lamp has).").off(!c.on("lamps_own") || !sun || !c.on("sun_own")).rays(),
@@ -723,9 +708,8 @@ const std::vector<const char *> VIEW_KEYS = {
 std::vector<Row> checks(const C &c) {
     const std::string on = c.str("check_on", ""), off = c.str("check_off", "");
     // (what Turn All Diagnostics Off puts back, from the values as they are now)
-    std::vector<const char *> to_off, to_on;
+    std::vector<const char *> to_off;
     for (const char *k : { "lamps_balls", "lamps_heat", "material_check", "sun_stage", "sun_run" }) if (c.on(k)) to_off.push_back(k);
-    for (const char *k : { "sun_tuning", "characters_ambient" }) if (c.num(k) == 0) to_on.push_back(k);
     R view = row(Kind::View, "view", "Lighting View", "In place of the picture: one view of "
         "how XIris draws it. One view at a time: choosing one here, a Path Tracing View or AO Only sets the others back "
         "to normal. The line below says what the chosen one shows. Path tracing pauses under every view but GI Only.");
@@ -746,10 +730,9 @@ std::vector<Row> checks(const C &c) {
         state(on != "" ? f(tr("Turned on while it shows: %s."), on.c_str()) : ""),
         state(off != "" ? f(tr("Turned off while it shows: %s."), off.c_str()) : ""),
         button("Turn All Diagnostics Off", "Every view, overlay and comparison here back to "
-            "normal, the held hour and the sped-up day too.", [to_off, to_on](const Set &set, const Send &send) {
+            "normal, the held hour and the sped-up day too.", [to_off](const Set &set, const Send &send) {
             send("view off");   // (the Path Tracing View and AO Only with it: one view at a time)
             for (const char *k : to_off) set(k, "0");
-            for (const char *k : to_on) set(k, "1");
         }).any_card(),
         view.check().any_card().vr_note("In VR, Path-Traced Reference, Motion Error and Generated Frames Only are not drawn"),
         state(shows ? shows : ""),
@@ -787,11 +770,6 @@ std::vector<Row> checks(const C &c) {
             "takes: 1 is a day each minute. Can be changed while it runs. (The game's own day is 57.6 minutes.)")
             .indent(1).off(!c.on("sun_run")).check().any_card(),
         state(stage && stage->compare(0, 11, "unavailable") == 0 ? f(tr("Unavailable %s."), stage->substr(std::min<size_t>(12, stage->size())).c_str()) : ""),
-        heading("Compare Lighting"),
-        toggle("sun_tuning", "Apply My Shadow Darkness", "Off shows Shadow Darkness and Character Shadow Darkness at 0% for "
-            "comparing; your values are kept.").check(),
-        toggle("characters_ambient", "Character Ambient Light", "Off: characters get no ambient light, only the sun or moon "
-            "and lamps.").why("Path-traced characters take none").check(),
     };
 }
 
@@ -857,7 +835,7 @@ const std::vector<Page> &layout() {
             { "Frame Rate", nullptr, { "vsync", "fps_limit", ">fps_background", "show_fps" } },
             { "HDR", "hdr", { "hdr_white", "hdr_peak", "hdr_sun", "hdr_sky" } } } },
         { "image", "Image Quality", nullptr, {
-            { "Resolution & Upscaling", nullptr, { "@dlss", "upscaler", "dlss", "world", "sharpen", "dlss_effects" } },
+            { "Resolution & Upscaling", nullptr, { "@dlss", "upscaler", "dlss", "world", "sharpen" } },
             { "Frame Generation", nullptr, { "framegen", ">framegen_by" } },
             { "Detail & Distance", nullptr, { "detail", "aniso", "draw_distance", ">draw_fog", ">draw_light", "texture_memory" } } } },
         { "brightness", "Brightness", "The World", {
@@ -865,14 +843,14 @@ const std::vector<Page> &layout() {
             { "Shade", nullptr, { "sun_darkness", "sun_characters_shade", "paint_shade" } },
             { "Characters", nullptr, { "traced_bodies", "glow_light" } } } },
         { "light", "Light & Shadow", nullptr, {
-            { "Sun & Moon", "sun_own", { "@sun", "sun_strength", "sun_tilt", "sun_horizon", "sun_soft", ">sun_size", "sun_rock", ">rock_soft" } },
+            { "Sun & Moon", "sun_own", { "@sun", "sun_strength", "sun_tilt", "sun_soft", ">sun_size", "sun_rock", ">rock_soft" } },
             { "Global Illumination", "sun_bounce", { "bounce_strength", "bounce_sky", "bounce_back", "bounce_colour" } },
             { "Ambient Occlusion", "ao", { "ao_strength", "ao_radius" } },
             { "Path Tracing", nullptr, { "traced_bounces", "traced_lamps", "traced_preset", "traced_regen" } } } },
         { "lamps", "Lamps & Glows", nullptr, {
             { "Lamps", "lamps_own", { "lamp_strength", "bounce_lamp_strength", "lamp_reach", "lamp_size", "lamps_far", "lamps_all", "lamps_flames" } },
-            { "What Gives Light", nullptr, { "lamps_body", "lamps_crystals", "lamps_windows", "lamps_plants" } },
-            { "Glows", nullptr, { "halos", "lamp_halos", "glows", ">glows_still" } } } },
+            { "What Gives Light", nullptr, { "lamps_body", "lamps_crystals", "lamps_plants" } },
+            { "Glows", nullptr, { "halos", "lamp_halos" } } } },
         { "effects", "Spells & Effects", nullptr, {
             { "Effect Lighting", "effect_light", {} },
             { "Strength of Each Kind", nullptr, { "spell_light", "ability_light", "skill_light", "monster_light", "pet_light", "item_light",
@@ -885,7 +863,7 @@ const std::vector<Page> &layout() {
             { "Light in the Air", nullptr, { "shafts", ">shaft_strength", "mist", "air_fog", "streaks" } } } },
         { "surfaces", "Surfaces & Water", nullptr, {
             { "Materials", nullptr, { "material_maps" } },
-            { "Reflections", nullptr, { "traced_shine", ">traced_rough", ">traced_surfaces", "traced_screen" } },
+            { "Reflections", nullptr, { "traced_shine", ">traced_rough", ">traced_surfaces" } },
             { "Water", nullptr, { "traced_water", "water" } } } },
         { "cel", "Cel Shading", "Style", {
             { "Cel Shading", "cel", { "cel_outline", "cel_width", "cel_detail", "cel_fade", "cel_shade", "cel_tones" } } } },
@@ -898,8 +876,7 @@ const std::vector<Page> &layout() {
             { "Game", nullptr, { "cutscene_speed" } } } },
         { "checks", "Diagnostics", nullptr, {
             { "Views", nullptr, { "@checks", "view", "traced_view", "ao_view", "lamps_balls", "lamps_heat", "material_check" } },
-            { "Time of Day", nullptr, { "sun_stage", ">sun_hour", "sun_run", ">sun_day_minutes" } },
-            { "Compare Lighting", nullptr, { "sun_tuning", "characters_ambient" } } } },
+            { "Time of Day", nullptr, { "sun_stage", ">sun_hour", "sun_run", ">sun_day_minutes" } } } },
         { "vr", "VR", nullptr, {
             { "Image Quality", nullptr, { "vr_dlss", "vr_edge", "vr_spacewarp", "vr_ahead", "headset_scale" } },
             { "Menu Panel", nullptr, { "headset_ui_dist", "headset_ui_size", "headset_ui_down", "headset_menu_width", "headset_menu_height" } },
@@ -1013,7 +990,7 @@ std::vector<std::vector<Row>> all_rows(const Values &v) {
         const bool graphics_off = c.is("look", "0") && !hdr && (lighting_own || needs_own || from == "effects");
         const bool away = from == "vr" && !c.vr, rays = needs_rays(r, from);
         const bool reflections = r.key == "traced_shine" || r.key == "traced_rough" || r.key == "traced_surfaces" ||
-                                 r.key == "traced_water" || r.key == "traced_screen";
+                                 r.key == "traced_water";
         const bool needs_pt = from == "traced" && !reflections && mode != 3;
         const bool no_lighting = !chosen && ((lighting_own && !r.any_card) || air);
         const bool strength = r.key == "sun_strength" && !(mode == 1 && !c.on("sun_own"));
@@ -1176,16 +1153,16 @@ std::string command(const std::string &key, const std::string &value) {
 const std::vector<std::string> &order() {
     static const std::vector<std::string> list = { "look", "preset", "world", "vsync", "hdr", "hdr_white", "hdr_peak", "hdr_sun", "hdr_sky", "fps_limit", "fps_background", "cutscene_speed",
         "detail", "aniso", "sharpen", "cel", "cel_outline", "cel_width", "cel_detail", "cel_fade", "cel_shade", "cel_tones",
-        "sun_rock", "rock_soft", "sun_size", "sun_soft", "sun_maps", "sun_horizon", "sun_tilt", "night",
+        "sun_rock", "rock_soft", "sun_size", "sun_soft", "sun_maps", "sun_tilt", "night",
         "bounce_strength", "bounce_sky", "bounce_back", "bounce_colour", "bounce_lamp_strength",
         "cave_light", "min_light", "glow_light", "sun_bounce", "lamp_strength", "lamp_reach", "lamp_size", "lamps_far",
-        "lamps_body", "lamps_plants", "lamps_crystals", "lamps_windows", "lamps_all", "lamps_flames", "water", "sky_living", "sky_colour", "sky_glow", "sky_sunlight", "sky_tint", "draw_distance", "draw_fog", "draw_light",
-        "lamps_own", "ao_strength", "ao_radius", "dlss_effects",
+        "lamps_body", "lamps_plants", "lamps_crystals", "lamps_all", "lamps_flames", "water", "sky_living", "sky_colour", "sky_glow", "sky_sunlight", "sky_tint", "draw_distance", "draw_fog", "draw_light",
+        "lamps_own", "ao_strength", "ao_radius",
         "traced_bounces", "traced_bodies", "traced_lamps", "traced_preset", "traced_shine", "traced_rough",
         "traced", "effect_light", "spell_light", "ability_light", "skill_light", "monster_light", "pet_light", "item_light",
         "craft_light", "weapon_light", "emote_light", "effect_mine", "effect_players", "effect_others", "spell_reach", "spell_most", "paint_shade", "air_fog", "streaks", "halos", "mist",
-        "traced_surfaces", "traced_screen", "traced_water", "traced_regen", "material_maps", "ao", "shaft_strength", "shafts",
-        "glows_still", "glows", "lamp_halos", "sun_own",
+        "traced_surfaces", "traced_water", "traced_regen", "material_maps", "ao", "shaft_strength", "shafts",
+        "lamp_halos", "sun_own",
         "sun_strength", "sun_darkness", "sun_characters_shade", "sun", "upscaler", "dlss", "vr_dlss", "vr_edge", "vr_spacewarp", "vr_ahead", "framegen_by",
         "framegen", "dlss5_preset", "dlss5_mix", "dlss5_model", "dlss5_passes", "dlss5_size", "dlss5_look", "dlss5_amount", "dlss5_tone", "dlss5_detail", "dlss5_automask", "dlss5_skin", "dlss5_keep", "dlss5_colors",
         "dlss5_lights", "dlss5_brighten", "dlss5_darken", "dlss5_characters", "dlss5_effects", "dlss5_sky", "dlss5", "show_fps", "panel_size", "update_check" };
@@ -1196,7 +1173,7 @@ bool local(const std::string &key) { return key == "show_fps" || key == "panel_s
 // What a settings code carries: the look. Left out: this PC's own (`own`: its frame rate, upscaling and VR settings, and
 // HDR's switch and two brightness values, which describe the player's screen; the two HDR look dials are shared).
 bool shared(const std::string &key) {
-    static const std::vector<std::string> own = { "vsync", "hdr", "hdr_white", "hdr_peak", "fps_limit", "fps_background", "upscaler", "dlss", "dlss_effects",
+    static const std::vector<std::string> own = { "vsync", "hdr", "hdr_white", "hdr_peak", "fps_limit", "fps_background", "upscaler", "dlss",
         "vr_dlss", "vr_edge", "vr_spacewarp", "vr_ahead", "framegen_by", "framegen" };
     return remembered(key) && !local(key) && std::find(own.begin(), own.end(), key) == own.end();
 }
