@@ -123,7 +123,7 @@ int main() {
         const LookOptions s = lit, e = look_effective(s);
         CHECK(s.look == 1 && s.world == 100 && s.dlss == DlssOff && s.dlss_last == DlssDlaa && s.vr_dlss == DlssBalanced && s.detail == 1);
         CHECK(s.sun == 1 && s.sun_own == 1 && s.sun_rock == RockRound && s.rock_soft == 0.1f);
-        CHECK(s.sun_soft == 1 && s.sun_size == 0.65f && s.sun_horizon == 1 && s.sun_horizon_height == 20.f &&
+        CHECK(s.sun_soft == 1 && s.sun_size == 0.65f && s.sun_horizon == 1 &&
               s.sun_darkness == 0.3f && s.sun_characters_shade == 0.2f);
         CHECK(s.sun_bounce == 1 && s.bounce_strength == 0.75f && s.bounce_sky == 1.f && s.bounce_colour == 0.75f && s.bounce_floor == 0.35f &&
               s.bounce_lamp_strength == 1.5f && s.bounce_caves == 1 && s.bounce_ours == 1 && s.cave_light == 1.f && s.min_light == 0.75f && s.glow_light == 0.5f);
@@ -624,15 +624,26 @@ int main() {
         }
         // Dawn and dusk's fade: off (the game's light) at start, nothing without our own light. (The path's shape, 90 % of
         // the game's swing and never under 20 degrees, is no setting: look_helper.inl. Its old commands are refused.)
-        CHECK(LookOptions{}.sun_horizon == 0 && LookOptions{}.sun_horizon_height == 8.f);
+        CHECK(LookOptions{}.sun_horizon == 0);
+        // By the light's height: none at the horizon, whole overhead, rising all the way with no sudden step; on level ground
+        // (the share times the sine of the height used) exactly what the light's real height gives.
+        CHECK(look_horizon_fade(0.f) == 0.f && look_horizon_fade(-5.f) == 0.f && std::fabs(look_horizon_fade(90.f) - 1.f) < 1e-5f);
+        CHECK(look_light_height(0.f) == 20.f && look_light_height(10.f) == 20.f && std::fabs(look_light_height(50.f) - 54.f) < 1e-4f && look_light_height(90.f) == 90.f);
+        for (int h = 1; h <= 90; ++h) {
+            const float step = look_horizon_fade(float(h)) - look_horizon_fade(h - 1.f);
+            CHECK(step > 0.f && step < 0.06f);
+            CHECK(std::fabs(look_horizon_fade(float(h)) * sinf(look_light_height(float(h)) * 0.0174532925f) - sinf(h * 0.0174532925f)) < 1e-5f);
+        }
         {
             LookOptions du = s; du.sun_own = 1;
-            CHECK(look_values(du).find("\nsun_horizon=0\nsun_horizon_height=8.000\nsun_tilt=") != npos &&
+            CHECK(look_values(du).find("\nsun_horizon=0\nsun_tilt=") != npos &&
                   look_describe(du).find("horizon") == npos && look_describe(du).find("try-outs") == npos);
             CHECK(look_apply_command(du, "sun horizon on") && du.sun_horizon == 1 && look_effective(du).sun_horizon == 1 &&
-                  look_describe(du).find("the sun and moon fading at the horizon (below 8 degrees)") != npos);
-            CHECK(look_apply_command(du, "sun fadeheight 12") && du.sun_horizon_height == 12.f && look_values(du).find("sun_horizon=1\nsun_horizon_height=12.000\n") != npos);
-            for (auto bad : {"sun horizon", "sun horizon maybe", "sun fadeheight", "sun fadeheight 1", "sun fadeheight 31", "sun path 0.6",
+                  look_describe(du).find("the sun and moon fading toward the horizon") != npos);
+            {   // (the angle it once took: taken from an old add-on, changing nothing)
+                LookOptions before = du; CHECK(look_apply_command(du, "sun fadeheight 12") && du == before && look_values(du).find("fadeheight") == npos);
+            }
+            for (auto bad : {"sun horizon", "sun horizon maybe", "sun fadeheight", "sun path 0.6",
                              "sun path 1", "sun lowest 15", "sun lowest 0", "sun hold on", "sun hold off"}) {
                 LookOptions before = du; CHECK(!look_apply_command(du, bad) && du == before);
             }

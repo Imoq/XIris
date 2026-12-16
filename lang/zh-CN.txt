@@ -219,8 +219,6 @@ How wide the sun and moon are in the sky, which sets how soft shadow edges get. 
 Dawn & Dusk=日出与日落
 Smooth Sunrise & Sunset=平滑日出与日落过渡
 Sunlight fades out as the sun sets and moonlight fades in as the moon rises, instead of switching at once at 06:00 and 18:00.=日落时阳光渐隐、月升时月光渐强，取代原版 06:00 与 18:00 的瞬间切换。
-Sunrise & Sunset Fade Angle=日出日落过渡高度角
-How high above the horizon the fade starts. Higher: a longer, gentler dawn and dusk.=日月高出地平线多少度开始淡入淡出。数值越高，黎明与黄昏越悠长柔和。
 Surfaces=材质表面
 Material Maps=材质贴图强度 (Material Maps)
 Surface detail from a material pack (none is included): stone, sand and wood catch the sun, moon and ray-traced lamps in their grain; with reflections, smooth spots reflect more than rough ones. Needs the pack in the "materials" folder beside XIris. 0%: off.=使用外部法线/粗糙度材质包（XIris 不自带）增强石材、沙地与木材质感；需将材质包放于 XIris 同级 materials 文件夹。0% 为关闭。

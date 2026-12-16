@@ -60,14 +60,14 @@ bool flag(const char *word, const char *off, const char *on, uint32_t &value) {
     if (is(word, "toggle")) { value = !value; return true; }
     return false;
 }
-// Settings gone (the lighting always has them: look_always_on) whose typed commands the add-ons of releases 1.0.0 to
+// Settings gone (the lighting always has them: look_always_on; the dusk's fade angle: look_horizon_fade) whose typed commands the add-ons of releases 1.0.0 to
 // 1.0.8 still send at start, with a switch's word or a number: taken, changing nothing.
 bool gone_setting(const char *verb, const char *word, const char *value) {
     char *end = nullptr;
     std::strtof(value, &end);
     if (!is(value, "on") && !is(value, "off") && !is(value, "toggle") && (end == value || *end)) return false;
     static const char *gone[][2] = {{"sun", "cutouts"}, {"sun", "characters"}, {"sun", "layers"}, {"sun", "gamelayers"},
-        {"sun", "everything"}, {"sun", "pixel"}, {"sun", "plantself"}, {"lamps", "place"}, {"lamps", "add"}, {"lamps", "single"},
+        {"sun", "everything"}, {"sun", "pixel"}, {"sun", "plantself"}, {"sun", "fadeheight"}, {"lamps", "place"}, {"lamps", "add"}, {"lamps", "single"},
         {"lamps", "models"}, {"lamps", "characters"}, {"traced", "sky"}, {"traced", "dome"}, {"ao", "bodies"},
         {"bounce", "speed"}, {"bounce", "lamps"}};
     for (const auto &g : gone)
@@ -193,7 +193,7 @@ LookOptions look_start() {
     o.sun_own = 1;
     o.rock_soft = 0.1f;
     o.sun_size = 0.65f;
-    o.sun_horizon = 1, o.sun_horizon_height = 20.f;
+    o.sun_horizon = 1;
     o.sun_tilt = 15.f, o.night = 0.5f;
     o.sun_darkness = 0.3f, o.sun_characters_shade = 0.2f;
     o.bounce_strength = 0.75f, o.bounce_colour = 0.75f, o.bounce_floor = 0.35f, o.bounce_lamp_strength = 1.5f;
@@ -521,10 +521,7 @@ std::string look_describe(const LookOptions &o) {
             snprintf(text, sizeof text, ", soft shadow edges (the light %.2f degrees wide)", o.sun_size);
             s += text;
         }
-        if (o.sun_horizon) {
-            snprintf(text, sizeof text, ", the sun and moon fading at the horizon (below %.0f degrees)", o.sun_horizon_height);
-            s += text;
-        }
+        if (o.sun_horizon) s += ", the sun and moon fading toward the horizon";
         if (o.lamps_own) {
             snprintf(text, sizeof text, ", lamps and torches as our own lights (%.2f, reach x%.2f)", o.lamp_strength, o.lamp_reach);
             s += text;

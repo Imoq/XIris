@@ -87,11 +87,10 @@ struct LookOptions {
     // Shadow maps: the sun's and moon's shadows drawn from the light into maps round the camera in place of ray tracing,
     // with the same light, strength, soft edges and light shafts. The passes that need rays are off (look_effective).
     uint32_t sun_maps = 0;
-    // Dawn and dusk, with our own light: the sun's and the moon's light fades
-    // out as it nears the horizon and in as it rises, over `sun_horizon_height` degrees (2 to 30), so the hand-over at
-    // 06:00 and 18:00 has no step. Off is the game's light at full strength down to the horizon.
+    // Dawn and dusk, with our own light: the sun's and the moon's light fades out as it sinks to the horizon and in as it
+    // rises, by its height (look_horizon_fade), so the hand-over at 06:00 and 18:00 has no step. Off is the game's light at
+    // full strength down to the horizon.
     uint32_t sun_horizon = 0;
-    float sun_horizon_height = 8.f;
     // With our own light: the sun's and moon's path turned this many degrees toward the south (the world's -z) about the
     // east-west axis, as a sun's path is away from the equator. The game runs them exactly east, overhead, west, so walls
     // facing north or south stand edge-on to the light all day; tilted, south walls are lit and north ones in shade, and
@@ -495,7 +494,6 @@ inline constexpr LookSetting kLookSettings[] = {
     look_number("sharpen", "sharpen", "native.sharpen", &LookOptions::sharpen, 0, 1),
     look_switch("smooth_text", "aniso text", "native.smooth_text", &LookOptions::smooth_text).whole(),   // (no row: Diagnostics' Paste a Setting)
     look_switch("sun_horizon", "sun horizon", "native.rt_sun_horizon", &LookOptions::sun_horizon),
-    look_number("sun_horizon_height", "sun fadeheight", "native.rt_sun_horizon_height", &LookOptions::sun_horizon_height, 2, 30),
     look_number("sun_tilt", "sun tilt", "native.rt_sun_tilt", &LookOptions::sun_tilt, -45, 45),   // (the slider: 0 to 45)
     look_number("night", "night", "native.night", &LookOptions::night, 0, 1),
     look_number("mist", "mist", "native.mist", &LookOptions::mist, 0, 1),
@@ -646,6 +644,19 @@ inline float look_night_share(float minute) {
     if (minute >= 17 * 60) return ease((minute - 17 * 60) / 180.f);
     if (minute < 4 * 60) return 1.f;
     return 1.f - ease((minute - 4 * 60) / 180.f);
+}
+// The sun's or moon's height as our light uses it, from its real one (degrees above the horizon): the path squeezed toward
+// overhead (90 % of the game's swing), and never under 20, so shadows keep a sensible length.
+inline float look_light_height(float height) {
+    const float used = 90.f - (90.f - height) * 0.9f;
+    return used < 20.f ? 20.f : used;
+}
+// Its light's share at dawn and dusk (sun_horizon): what level ground would lose as the light sinks to its real height, which
+// the height used keeps from it; none at the horizon. (December 15, 2026: in place of an ease over a set angle, which at
+// any angle fell faster than the game's own dusk or began hours early.)
+inline float look_horizon_fade(float height) {
+    constexpr float radians = 3.14159265f / 180.f;
+    return height <= 0.f ? 0.f : sinf(height * radians) / sinf(look_light_height(height) * radians);
 }
 // The living sky and the game's own sky (December 14, 2026). The game's sky as a level floor takes it: the dome's rings
 // sorted from the horizon up (`heights` the sine of each one's elevation, `colours` 0x00RRGGBB), each colour by its
