@@ -3,6 +3,7 @@
 #include "panel_rows.hpp"
 #include "xi.hpp"
 #include <windows.h>
+#include <objbase.h>
 #include <shellapi.h>
 #include <winhttp.h>
 #include <mutex>
@@ -63,10 +64,17 @@ std::string newer_release() {
     return newer_one;
 }
 
-void open_download() {
-    ShellExecuteW(nullptr, L"open", L"https://github.com/KraturLabs/XIris/releases/latest", nullptr, nullptr, SW_SHOWNORMAL);
+// On a thread of its own: while Windows opens a page it hands out the calling thread's waiting messages. On the game's, in the
+// middle of the panel, that drew the panel inside itself and crashed the game.
+static void open_page(const wchar_t *url) {
+    std::thread([url] {
+        const HRESULT com = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
+        SHELLEXECUTEINFOW s{ sizeof s };
+        s.fMask = SEE_MASK_NOASYNC, s.lpVerb = L"open", s.lpFile = url, s.nShow = SW_SHOWNORMAL;
+        if (!ShellExecuteExW(&s)) xi12::log("native: panel: %ls could not be opened (error %lu)", url, GetLastError());
+        if (SUCCEEDED(com)) CoUninitialize();
+    }).detach();
 }
-void open_issues() {
-    ShellExecuteW(nullptr, L"open", L"https://github.com/KraturLabs/XIris/issues", nullptr, nullptr, SW_SHOWNORMAL);
-}
+void open_download() { open_page(L"https://github.com/KraturLabs/XIris/releases/latest"); }
+void open_issues() { open_page(L"https://github.com/KraturLabs/XIris/issues"); }
 }
