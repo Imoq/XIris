@@ -1,5 +1,118 @@
 # Changes
 
+## 1.0.18
+
+### A new settings panel
+
+- **Pages down the left side**, by what you see in the game, in place of two rows of tabs. Trials stand beside what they
+  belong to, each marked as a trial.
+- **Search settings** finds a setting by its name or by what it does, under its old name too. `/xiris find <words>` does
+  the same from the chat (`//xiris` under Windower).
+- **Home** is a page of your own: pin a section or a single setting to it and drag the sections where you want them. Each
+  character has their own.
+- **Help where you point.** A strip at the bottom says what the setting under the mouse does, in place of the question
+  marks. Every text was written anew, and a number of settings have clearer names (the list is at the end).
+- **Reset** one setting, a group, a page or everything.
+- The panel can be resized, and a slider's number can be clicked and typed.
+- **Share Your Look** shows the code it copied, and **Import a Look** has a box to paste one into.
+- While you type in the panel, your character stays still and no key bind fires. Under Ashita, the panel's keys and clicks
+  no longer reach add-ons' windows lying under it.
+
+Your saved settings and older shared codes carry over.
+
+### Fixes
+
+- **The game's own character shadows are back** with Lighting Off and with XIris Graphics off (#303).
+- **Fast camera turns no longer freeze the game.** Turning quickly past many characters waited for the graphics card,
+  worst with several clients open.
+- **The first use of FSR or a lighting mode no longer stops the helper** (#277). Right after a graphics driver install the
+  driver can take long over it. The game now goes on with its own picture until XIris's light is ready.
+- **Knockbacks and insects' wings keep the game's pace above 60 FPS.** Knocked-back characters slide smoothly, and a bee's
+  wings no longer beat four times too fast at 120 FPS.
+- **Lighting Off is the game's own look** for lamps too: they show from the game's own distances.
+- **A slow disk no longer holds up the login.** Material tables load in the background.
+- **When the graphics card stops a game's drawing**, the game's memory no longer climbs until it crashes (#294). The
+  frozen picture itself is not explained yet.
+
+### Light and shadow
+
+- **Dawn and dusk fade by the sun's own height**, without a drop just before sunset. The Sunrise & Sunset Fade Angle
+  setting is gone. Late afternoons are a little darker than before, the last minutes before sunset a little lighter.
+- **Volumetric Lighting and Ground Mist glow toward the sun and moon.** They glowed on the opposite side of the sky.
+- **Closed-in places in outdoor zones keep a steady light** through the day, such as deep in Qufim Island's cave, under Ray
+  Tracing and Path Tracing. Cave Brightness now sets them too.
+- A character's light no longer jumps when the sun and moon change places.
+- Walls edge-on to the sun or moon no longer flicker between lit and shadowed as the camera turns (Bastok Markets' canal).
+- **No black rock on Ru'Aun Gardens' islands**, in Escha - Ru'Aun too, and no blue bands round them with Draw Distance on.
+- **Path Tracing with DLSS keeps the night's small stars**: Ray Reconstruction Model now starts at Preset E.
+- Light Halos in caves, and Water Reflections with no water near, cost less under Ray Tracing (about 0.3 to 0.6 ms a frame
+  where we measured).
+
+### Effect Lighting
+
+- **Spell lights take the colour you see on the screen.** Fire no longer lights the floor violet.
+- Jug pets' and automatons' moves follow the Pets slider, and **whose effects give light** now holds for weapon skills, job
+  abilities, items and trusts throughout.
+
+### Water
+
+- **Reflections no longer need Ray-Traced Lamps** under Ray Tracing, only Global Illumination. If you play with the lamps
+  off and Water Reflections or Reflection Strength above 0, they now show, and cost about 1.5 ms a frame where we measured.
+- Water mirrors its surroundings with their textures at Reflection Strength 0 too.
+- No straight edge across the river in Carpenters' Landing.
+
+With Enhanced Water Rendering (Trial) on, under Ray Tracing and Path Tracing:
+
+- **The water mirrors the sun and moon**, and land only where the view shows it.
+- **More water reflects, and at its right height.** Many zones are put right, among them Mog Garden, Dho Gates, Cape Teriggan,
+  Ceizak Battlegrounds and Kamihr Drifts.
+- No straight line across the sea at dusk under Path Tracing, and no pale wash over Qufim Island's gullies.
+
+### New
+
+- **Expanded Texture Memory** (Preferences, on at first): the game takes 320 MB for its textures and models instead of 192,
+  where it has 4 GB to work with. HD texture packs run out of room less often. The LimitBreak plugin did the same and is no
+  longer needed.
+- **Frame Time Breakdown**, under FPS Counter: where a frame's time goes, and what holds your frame rate.
+- **The game's text can keep its own filter** (#280): put `native.smooth_text = 0` in the Troubleshooting Settings box on
+  Help & Diagnostics, and restart the game.
+- **Realistic Light Sources (Trial)**, the former Flame-First Lamps: each lamp gives light by what it is and how big it is,
+  steady from the moment you enter a zone.
+
+### For bug reports
+
+- **Copy Report Info** (Help & Diagnostics) puts what a report needs on the clipboard, without character or folder names.
+- The **Troubleshooting Settings** box there takes a line from a reply to your report, says what it does and saves it.
+- After a crash, `xiris.log` names the files loaded in the game and says whether XIris's own code was changed in memory.
+
+### For plugin makers
+
+- What add-ons see of clicks and keys on the settings panel: [docs/PLUGINS.md](docs/PLUGINS.md).
+
+### Settings that are gone, and new names
+
+- **Always on now** with the lighting they belong to: Smooth Sunrise & Sunset, Terrain Shading, Reduce Particle Ghosting,
+  Detailed Characters in Reflections, Window Lights, Reflections by Surface.
+- **Gone:** Distant Glows, Stabilize Distant Glows and Lamp Glow Cards. The game's glow cards show with Lighting Off.
+- **Volumetric Lighting** is one slider in place of a switch and a slider. 0 % is off.
+- **New names** (DLSS 5 and the diagnostics have a few more; the search finds the old ones):
+
+| Before | Now |
+|---|---|
+| Baked Shading | Original Surface Shading |
+| Crystals Give Light | Crystal Lighting |
+| Flame-First Lamps (Trial) | Realistic Light Sources (Trial) |
+| Glowing Plant Lights | Glowing Plant Lighting |
+| Lamp GI Intensity | Indirect Lamp Lighting |
+| Lamp Size | Lamp Shadow Softness |
+| Lanterns Glow From Within | Illuminated Lanterns |
+| Material Maps | Material Detail (Trial) |
+| Most Effect Lights | Maximum Effect Lights |
+| Panel Size | Panel Scale |
+| Sun & Moon Path Tilt | Sun & Moon Light Angle |
+| Sun & Moon Size | Sun & Moon Shadow Softness |
+| Water (Trial) | Enhanced Water Rendering (Trial) |
+
 ## 1.0.17
 
 ### Fixes
