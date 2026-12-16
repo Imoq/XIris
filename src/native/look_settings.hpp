@@ -680,6 +680,14 @@ inline void look_sky_tint_factors(const float sky[3], const float game[3], float
         out[i] = 1.f + k * (toward - 1.f);
     }
 }
+// How clear the sky round the sun is (0 to 1), by the brightest channel `peak` of the game's own sun glow: the noon glow,
+// 0x60, whole; half that still whole, less only as a weather fades it; none drawn, a dull sky. But with the sun right
+// behind the camera (`behind`, the cosine, over 0.8) the game draws no glow in any weather: the `last` reading stays.
+// (December 15, 2026: taken for a dull sky, it changed the sunlight's colour on the ground as the camera came round.)
+inline float look_sky_clear(float peak, float behind, float last) {
+    if (peak <= 0.01f) return behind > 0.8f ? last : 0.f;
+    return peak * 2.f / 0.376f < 1.f ? peak * 2.f / 0.376f : 1.f;
+}
 // How much of the living sky's dawn and dusk (its low sun's glow, twilight's band) the game's own horizon ring has, its
 // colour 0x00RRGGBB: whole once its red is 15 % of its brightest over its blue (06:00 in East Ronfaure 34 %, 18:00 59 %),
 // none where it is not warmer than blue (Dynamis's teal or black at every hour, any noon).
