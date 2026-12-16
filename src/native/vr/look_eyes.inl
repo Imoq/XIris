@@ -123,7 +123,7 @@ void eyes_scenery_eye(SceneryRenderer &color,unsigned i,bool before) {
     color.sun_targets(eye_sun_rtv_[i],look_used_.sun_cutouts!=0,look_used_.view==ViewSunOnly,look_used_.sun_rock==RockFlat,look_used_.sun_darkness,
         look_used_.game_light!=0,1.f-look_used_.paint_shade,sun_all_on_,sun_fixed_kept_,sun_fixed_kept_ ? look_used_.cave_light : 1.f,sun_areas_);
     color.sun_shape(sun_fade_,sun_ray_shaped_ ? sun_ray_ : nullptr);
-    color.sun_lamp_points(&frame_lamp_lookup_,lamps_marked_);
+    color.sun_lamp_points(lamps_lit_ ? &frame_lamp_lookup_ : nullptr,lamps_marked_);
     color.water_on(look_used_.water!=0);
     color.sun_paint(eye_sun_.paint(r_.frame) ? eye_sun_.paint_view(i) : D3D12_CPU_DESCRIPTOR_HANDLE{});   // (this eye's slice)
     if (eye_bounce_on_) color.bounce(&eye_bounce_);
@@ -462,7 +462,7 @@ void eyes_cut_look() {
                 motion[i]=eyes_motion(i,sets[i]->motion.Get(),sets[i]->depth.Get(),fresh_asked,reset[i]);
                 sun[i]=handed_sun && motion[i];
                 own[i]=sun[i] && eye_sun_.own(r_.frame);
-                lamps[i]=own[i] && eye_sun_.lamps(r_.frame) ? look_lamp_direct(look_used_.lamp_strength) : 0.f;
+                lamps[i]=own[i] && lamps_lit_ && eye_sun_.lamps(r_.frame) ? look_lamp_direct(look_used_.lamp_strength) : 0.f;
             }
             if (r_.frame_times) { r_.ensure_open(); r_.frame_times->gpu_mark(r_.list,FrameTimes::MotionEnd); }
             eye_motion_epoch_=scenery_->registry.epoch;
