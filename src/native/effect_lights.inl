@@ -472,7 +472,7 @@ void effect_sea_note(D3DPRIMITIVETYPE type,UINT primitives) {
     if(!(high-low<0.5f) || s.x1-s.x0<4 || s.z1-s.z0<4) return;
     // Its shape: its triangles by its corners' alpha. (Corners past the first 16,384, or indices we cannot read: its box.)
     const bool sea=high-low<0.05f && s.x1-s.x0>=32 && s.z1-s.z0>=32;
-    if(!sea && scene.water_map.unlevelled.empty()) return;
+    if(scene.water_map.unlevelled.empty() && (!sea || scene.water_sheet_keys.count(scene.water_sheet_key(s)))) return;   // (nothing new in it)
     const UINT triangles=type==D3DPT_TRIANGLELIST || type==D3DPT_TRIANGLESTRIP || type==D3DPT_TRIANGLEFAN ? primitives : 0;
     if(triangles && effect_light_vertex_count_<=16384 && (!effect_sea_indices_.indexed || (effect_sea_indices_.at && index_count(type,primitives)<=effect_sea_indices_.count))) {
         const UINT colour=(vs_&D3DFVF_POSITION_MASK)==D3DFVF_XYZ && (vs_&D3DFVF_DIFFUSE) ? 12u+((vs_&D3DFVF_NORMAL) ? 12u : 0u)+((vs_&D3DFVF_PSIZE) ? 4u : 0u) : 0u;

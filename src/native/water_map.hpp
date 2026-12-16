@@ -288,42 +288,56 @@ struct WaterSheet {
         return share.empty() ? 255 : share[size_t(cz) * width() + cx];
     }
 };
-// One triangle of the sheet's draw: its corners' x, z and alpha (0 to 1). `fine`: the sheet's squares, each two by two.
+// One triangle of the sheet's draw: its corners' x, z and alpha (0 to 1). `fine`: the sheet's squares, each `parts` by `parts`.
 struct WaterSheetCorner { float x, z, alpha; };
-inline void water_sheet_triangle(const WaterSheet &s, std::vector<float> &fine, const WaterSheetCorner &a, const WaterSheetCorner &b, const WaterSheetCorner &c) {
-    const float half = WaterSheet::kCell / 2, ox = s.left() * WaterSheet::kCell, oz = s.top() * WaterSheet::kCell;
-    const int wide = s.width() * 2, deep = s.depth() * 2;
+inline void water_sheet_triangle(const WaterSheet &s, int parts, std::vector<float> &fine, const WaterSheetCorner &a, const WaterSheetCorner &b, const WaterSheetCorner &c) {
+    const float half = WaterSheet::kCell / float(parts), ox = s.left() * WaterSheet::kCell, oz = s.top() * WaterSheet::kCell;
+    const int wide = s.width() * parts, deep = s.depth() * parts;
     const float d = (b.z - c.z) * (a.x - c.x) + (c.x - b.x) * (a.z - c.z);
     if (!(std::fabs(d) > 1e-6f)) return;
     const auto cell = [&](float v, float o, int most) { return std::clamp(int(std::floor((v - o) / half)), 0, most - 1); };
-    const int x0 = cell((std::min)({a.x, b.x, c.x}), ox, wide), x1 = cell((std::max)({a.x, b.x, c.x}), ox, wide);
+    const int left = cell((std::min)({a.x, b.x, c.x}), ox, wide), right = cell((std::max)({a.x, b.x, c.x}), ox, wide);
     const int z0 = cell((std::min)({a.z, b.z, c.z}), oz, deep), z1 = cell((std::max)({a.z, b.z, c.z}), oz, deep);
-    for (int z = z0; z <= z1; ++z)
-        for (int x = x0; x <= x1; ++x) {
-            const float px = ox + (float(x) + 0.5f) * half, pz = oz + (float(z) + 0.5f) * half;
+    for (int z = z0; z <= z1; ++z) {
+        // (only the squares of the row between the triangle's sides: Buburimu's sea is hundreds of triangles over a
+        // thousand units, and every square of each one's box tried took 37 ms)
+        const float pz = oz + (float(z) + 0.5f) * half;
+        float from = 1e30f, to = -1e30f;
+        for (const auto &[p, q] : {std::pair{&a, &b}, std::pair{&b, &c}, std::pair{&c, &a}}) {
+            if ((p->z > pz) == (q->z > pz)) continue;
+            const float x = p->x + (q->x - p->x) * (pz - p->z) / (q->z - p->z);
+            from = (std::min)(from, x), to = (std::max)(to, x);
+        }
+        if (!(from <= to)) continue;
+        const int x1 = (std::min)(right, int(std::floor((to - ox) / half)) + 1);
+        for (int x = (std::max)(left, int(std::floor((from - ox) / half)) - 1); x <= x1; ++x) {
+            const float px = ox + (float(x) + 0.5f) * half;
             const float u = ((b.z - c.z) * (px - c.x) + (c.x - b.x) * (pz - c.z)) / d, v = ((c.z - a.z) * (px - c.x) + (a.x - c.x) * (pz - c.z)) / d;
             if (u < -1e-4f || v < -1e-4f || u + v > 1.0001f) continue;
             float &f = fine[size_t(z) * wide + x];
             f = (std::max)(f, u * a.alpha + v * b.alpha + (1 - u - v) * c.alpha);
         }
+    }
 }
 // The sheet's share from its triangles (`corner(i)`: the index of its i-th triangle corner, three a triangle), against
 // the most its corners show (a sheet thin all over is still the sea).
 template<class Corner> void water_sheet_shape(WaterSheet &s, const std::vector<WaterSheetCorner> &corners, size_t triangles, Corner &&corner) {
     if (!(s.x1 - s.x0 <= 8192 && s.z1 - s.z0 <= 8192)) return;
-    std::vector<float> fine(size_t(s.width()) * s.depth() * 4, 0.f);
+    const size_t wide = size_t(s.width()), deep = size_t(s.depth());
+    const int parts = wide * deep > 16384 ? 1 : 2;   // (a sheet over 512 units each way: one look a square is enough, and a quarter of the time)
+    std::vector<float> fine(wide * deep * parts * parts, 0.f);
     for (size_t t = 0; t < triangles; ++t) {
         const size_t i = corner(3 * t), j = corner(3 * t + 1), k = corner(3 * t + 2);
-        if (i < corners.size() && j < corners.size() && k < corners.size()) water_sheet_triangle(s, fine, corners[i], corners[j], corners[k]);
+        if (i < corners.size() && j < corners.size() && k < corners.size()) water_sheet_triangle(s, parts, fine, corners[i], corners[j], corners[k]);
     }
     const float most = fine.empty() ? 0.f : *std::max_element(fine.begin(), fine.end());
     if (!(most > 0)) return;
-    s.share.resize(fine.size() / 4);
-    const size_t wide = size_t(s.width()) * 2;
-    for (size_t z = 0; z < size_t(s.depth()); ++z)
-        for (size_t x = 0; x < size_t(s.width()); ++x) {
-            const size_t i = 2 * z * wide + 2 * x;
-            s.share[z * s.width() + x] = uint8_t(std::lround((fine[i] + fine[i + 1] + fine[i + wide] + fine[i + wide + 1]) / (4 * most) * 255));
+    s.share.resize(wide * deep);
+    for (size_t z = 0; z < deep; ++z)
+        for (size_t x = 0; x < wide; ++x) {
+            const size_t i = (z * wide * parts + x) * parts;
+            const float sum = parts == 1 ? 4 * fine[i] : fine[i] + fine[i + 1] + fine[i + wide * 2] + fine[i + wide * 2 + 1];
+            s.share[z * wide + x] = uint8_t(sum / (4 * most) * 255 + 0.5f);
         }
 }
 // A sheet of the game's over water the zone's file gives no height (WaterMap::unlevelled): the body takes the sheet's,
@@ -336,10 +350,7 @@ struct WaterBodySheet { bool changed = false, body = false; };
 inline WaterBodySheet water_body_sheet(WaterMap &map, const WaterSheet &s, bool shown = true) {
     WaterBodySheet said;
     const bool zero = std::fabs(s.height) <= 1.f;
-    size_t whole = 0;
-    for (int cz = 0; cz < s.depth(); ++cz)
-        for (int cx = 0; cx < s.width(); ++cx) whole += s.shown(s.left() + cx, s.top() + cz) > 127;
-    whole *= size_t(WaterSheet::kCell * WaterSheet::kCell);
+    size_t whole = 0;   // (its own size, counted when a body first asks)
     for (auto &b : map.unlevelled) {
         if (!(b.fit > 0)) continue;
         const float was = map.level[b.squares.front()];
@@ -348,7 +359,9 @@ inline WaterBodySheet water_body_sheet(WaterMap &map, const WaterSheet &s, bool 
         if (!takes && !(shown && std::fabs(was - s.height) <= 0.25f)) continue;
         size_t over = 0;
         for (const auto &c : b.cells) if (s.shown(c.x, c.z) > 127) over += c.squares;
-        if (!over || !(over * 2 >= b.squares.size() || (over * 2 >= whole && over * 10 >= b.squares.size()))) continue;
+        if (!over) continue;
+        if (!whole) whole = (s.share.empty() ? size_t(s.width()) * s.depth() : size_t(std::count_if(s.share.begin(), s.share.end(), [](uint8_t v) { return v > 127; }))) * size_t(WaterSheet::kCell * WaterSheet::kCell);
+        if (!(over * 2 >= b.squares.size() || (over * 2 >= whole && over * 10 >= b.squares.size()))) continue;
         said.body = said.body || (shown && !zero);
         if (!takes) continue;
         if (shown) b.fit = fit;
@@ -400,13 +413,12 @@ inline WaterSheets water_sheets_build(const std::vector<WaterSheet> &sheets, int
     map.share.assign(map.level.size(), 0.f);
     const int left = int(std::floor(map.origin_x / k)), top = int(std::floor(map.origin_z / k));
     for (const auto &s : sheets) {
-        const int x0 = int(std::floor((s.x0 - map.origin_x) / k)), x1 = (std::min)(map.width - 1, int(std::floor((s.x1 - map.origin_x) / k)));
-        const int z0 = int(std::floor((s.z0 - map.origin_z) / k)), z1 = (std::min)(map.height - 1, int(std::floor((s.z1 - map.origin_z) / k)));
-        for (int z = (std::max)(z0, 0); z <= z1; ++z)
-            for (int x = (std::max)(x0, 0); x <= x1; ++x) {
-                const uint8_t shown = s.shown(left + x, top + z);
+        const int x0 = s.left() - left, z0 = s.top() - top, across = s.width(), down = (std::min)(s.depth(), map.height - z0);
+        for (int z = 0; z < down; ++z)
+            for (int x = 0; x < across && x0 + x < map.width; ++x) {
+                const uint8_t shown = s.share.empty() ? 255 : s.share[size_t(z) * across + x];
                 if (!shown) continue;
-                const size_t i = size_t(z) * map.width + x;
+                const size_t i = size_t(z0 + z) * map.width + (x0 + x);
                 map.level[i] = (std::min)(map.level[i], s.height);   // (+y is down: the highest)
                 map.share[i] = (std::max)(map.share[i], shown / 255.f);
             }
