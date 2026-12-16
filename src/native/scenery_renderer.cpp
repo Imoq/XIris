@@ -382,9 +382,9 @@ OwnOut ps_sun_own(OwnVertex o) {
  [branch] if(water.z>0) {
   deep=water_deep(v.view_at);
   float over; const float share=sea_sheet_near(v.view_at,over);
-  // (over a bed well under it a thin part of the sheet is the sea as well: Ceizak's sheets are round and thin where they
-  // meet over its bay, which left patches without a mirror)
-  sea=share>lerp(.5,.1,smoothstep(.8,1.6,-over)) && over<.02;
+  // (over a bed well under it the sheet is the sea wherever it lies, seen or not (WaterSheet::kLies): Ceizak's round ones
+  // are thin where they meet over its bay, Bibiki's is all but gone over its west shore's painted bed)
+  sea=share>lerp(.5,.02,smoothstep(.8,1.6,-over)) && over<.02;
   // The sea's level is its sheet's: a point far under it is that deep. Taken as 0 deep, its mirror lay at the point
   // itself, so a gully under the sheet's box below the sea's level (Qufim's) mirrored up to the eye's height, a line.
   if(sea) deep=max(deep,-over);

@@ -262,6 +262,9 @@ int main(int argc,char **argv) {
             CHECK(fading.shown(0,0)==255 && fading.shown(9,9)==255 && fading.shown(-1,0)==0 && fading.shown(11,0)==0);   // (no shape: its box)
             water_sheet_shape(fading,{{0,0,.5f},{40,0,0},{0,40,0}},1,[](size_t i) { return i; });
             CHECK(fading.shown(0,0)>220 && fading.shown(5,0)>90 && fading.shown(5,0)<140 && fading.shown(9,9)==0 && fading.shown(9,0)<20);
+            WaterSheet unseen{0,0,0,40,40};   // (alpha 0 over its far half: it lies there still; nothing past its triangles)
+            water_sheet_shape(unseen,{{0,0,1},{20,0,0},{0,40,0},{40,0,0}},2,[](size_t i) { return std::array<size_t,6>{0,1,2,1,3,2}[i]; });
+            CHECK(unseen.shown(0,0)>200 && unseen.shown(6,1)>0 && unseen.shown(6,1)<16 && unseen.shown(9,9)==0);
             const WaterSheets faded=water_sheets_build({fading});
             CHECK(faded.at(2,2)==3.9f && faded.at(38,38)==WaterMap::kNone && faded.share[0]>.85f);
             // A sheet counts only when most of its points lie past the marked water (a wave strip along the shore does not).

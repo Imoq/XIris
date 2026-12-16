@@ -276,6 +276,7 @@ inline uint32_t water_shore_packed(const WaterMap &map, size_t i) {
 // and fade out toward the beach: by their boxes the mirror ended in a straight line on its sand.
 struct WaterSheet {
     static constexpr float kCell = 4;
+    static constexpr float kLies = 0.04f;
     float height, x0, z0, x1, z1;
     std::vector<uint8_t> share;
     int left() const { return int(std::floor(x0 / kCell)); }
@@ -315,17 +316,18 @@ inline void water_sheet_triangle(const WaterSheet &s, int parts, std::vector<flo
             const float u = ((b.z - c.z) * (px - c.x) + (c.x - b.x) * (pz - c.z)) / d, v = ((c.z - a.z) * (px - c.x) + (a.x - c.x) * (pz - c.z)) / d;
             if (u < -1e-4f || v < -1e-4f || u + v > 1.0001f) continue;
             float &f = fine[size_t(z) * wide + x];
-            f = (std::max)(f, u * a.alpha + v * b.alpha + (1 - u - v) * c.alpha);
+            f = (std::max)({f, u * a.alpha + v * b.alpha + (1 - u - v) * c.alpha, 0.f});
         }
     }
 }
 // The sheet's share from its triangles (`corner(i)`: the index of its i-th triangle corner, three a triangle), against
-// the most its corners show (a sheet thin all over is still the sea).
+// the most its corners show (a sheet thin all over is still the sea). Where it lies but cannot be seen it keeps kLies: over
+// a deep bed that is water too (Bibiki's west shore: the bed is painted as water, its sheet all but gone there).
 template<class Corner> void water_sheet_shape(WaterSheet &s, const std::vector<WaterSheetCorner> &corners, size_t triangles, Corner &&corner) {
     if (!(s.x1 - s.x0 <= 8192 && s.z1 - s.z0 <= 8192)) return;
     const size_t wide = size_t(s.width()), deep = size_t(s.depth());
     const int parts = wide * deep > 16384 ? 1 : 2;   // (a sheet over 512 units each way: one look a square is enough, and a quarter of the time)
-    std::vector<float> fine(wide * deep * parts * parts, 0.f);
+    std::vector<float> fine(wide * deep * parts * parts, -1.f);   // (-1: the sheet does not lie here)
     for (size_t t = 0; t < triangles; ++t) {
         const size_t i = corner(3 * t), j = corner(3 * t + 1), k = corner(3 * t + 2);
         if (i < corners.size() && j < corners.size() && k < corners.size()) water_sheet_triangle(s, parts, fine, corners[i], corners[j], corners[k]);
@@ -336,8 +338,9 @@ template<class Corner> void water_sheet_shape(WaterSheet &s, const std::vector<W
     for (size_t z = 0; z < deep; ++z)
         for (size_t x = 0; x < wide; ++x) {
             const size_t i = (z * wide * parts + x) * parts;
-            const float sum = parts == 1 ? 4 * fine[i] : fine[i] + fine[i + 1] + fine[i + wide * 2] + fine[i + wide * 2 + 1];
-            s.share[z * wide + x] = uint8_t(sum / (4 * most) * 255 + 0.5f);
+            const auto shows = [&](size_t n) { return fine[n] < 0 ? 0.f : WaterSheet::kLies + (1 - WaterSheet::kLies) * fine[n] / most; };
+            const float sum = parts == 1 ? 4 * shows(i) : shows(i) + shows(i + 1) + shows(i + wide * 2) + shows(i + wide * 2 + 1);
+            s.share[z * wide + x] = uint8_t(sum / 4 * 255 + 0.5f);
         }
 }
 // A sheet of the game's over water the zone's file gives no height (WaterMap::unlevelled): the body takes the sheet's,
