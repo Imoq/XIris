@@ -365,8 +365,6 @@ std::vector<Row> sun(const C &c) {
             "is, as with real sunlight. Off: hard edges.").indent(1).off(!own),
         slider("sun_size", "Sun & Moon Size", 0.1, 2, "%.2f degrees", 1, "How wide the sun and moon are in the sky, which "
             "sets how soft shadow edges get. 0.53 is the real size.").indent(2).off(!own || !c.on("sun_soft")),
-        slider("sun_horizon_height", "Sunrise & Sunset Fade Angle", 2, 30, "%.0f degrees", 1, "How high above the horizon "
-            "the fade starts. Higher: a longer, gentler dawn and dusk.").indent(1).off(!own),
         slider("material_maps", "Material Maps", 0, 125, PCT, 100, "Surface detail from a material pack (none is included): "
             "stone, sand and wood catch the sun, moon and ray-traced lamps in their grain; with reflections, "
             "smooth spots reflect more than rough ones. Needs the pack in the \"materials\" folder beside XIris. 0%: off.")
@@ -845,7 +843,7 @@ const std::vector<Page> &layout() {
             { "Shade", nullptr, { "sun_darkness", "sun_characters_shade", "paint_shade" } },
             { "Characters", nullptr, { "traced_bodies", "glow_light" } } } },
         { "light", "Light & Shadow", nullptr, {
-            { "Sun & Moon", "sun_own", { "@sun", "sun_strength", "sun_tilt", "sun_horizon_height", "sun_soft", ">sun_size", "sun_rock", ">rock_soft" } },
+            { "Sun & Moon", "sun_own", { "@sun", "sun_strength", "sun_tilt", "sun_soft", ">sun_size", "sun_rock", ">rock_soft" } },
             { "Global Illumination", "sun_bounce", { "bounce_strength", "bounce_sky", "bounce_back", "bounce_colour" } },
             { "Ambient Occlusion", "ao", { "ao_strength", "ao_radius" } },
             { "Path Tracing", nullptr, { "traced_bounces", "traced_lamps", "traced_preset", "traced_regen" } } } },
@@ -1155,7 +1153,7 @@ std::string command(const std::string &key, const std::string &value) {
 const std::vector<std::string> &order() {
     static const std::vector<std::string> list = { "look", "preset", "world", "vsync", "hdr", "hdr_white", "hdr_peak", "hdr_sun", "hdr_sky", "fps_limit", "fps_background", "cutscene_speed",
         "detail", "aniso", "sharpen", "cel", "cel_outline", "cel_width", "cel_detail", "cel_fade", "cel_shade", "cel_tones",
-        "sun_rock", "rock_soft", "sun_size", "sun_soft", "sun_maps", "sun_horizon_height", "sun_tilt", "night",
+        "sun_rock", "rock_soft", "sun_size", "sun_soft", "sun_maps", "sun_tilt", "night",
         "bounce_strength", "bounce_sky", "bounce_back", "bounce_colour", "bounce_lamp_strength",
         "cave_light", "min_light", "glow_light", "sun_bounce", "lamp_strength", "lamp_reach", "lamp_size", "lamps_far",
         "lamps_body", "lamps_plants", "lamps_crystals", "lamps_all", "lamps_flames", "water", "sky_living", "sky_colour", "sky_glow", "sky_sunlight", "sky_tint", "draw_distance", "draw_fog", "draw_light",

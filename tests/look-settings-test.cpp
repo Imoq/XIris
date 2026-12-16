@@ -123,7 +123,7 @@ int main() {
         const LookOptions s = lit, e = look_effective(s);
         CHECK(s.look == 1 && s.world == 100 && s.dlss == DlssOff && s.dlss_last == DlssDlaa && s.vr_dlss == DlssBalanced && s.detail == 1);
         CHECK(s.sun == 1 && s.sun_own == 1 && s.sun_rock == RockRound && s.rock_soft == 0.1f);
-        CHECK(s.sun_soft == 1 && s.sun_size == 0.65f && s.sun_horizon_height == 20.f &&
+        CHECK(s.sun_soft == 1 && s.sun_size == 0.65f &&
               s.sun_darkness == 0.3f && s.sun_characters_shade == 0.2f);
         CHECK(s.sun_bounce == 1 && s.bounce_strength == 0.75f && s.bounce_sky == 1.f && s.bounce_colour == 0.75f && s.bounce_floor == 0.35f &&
               s.bounce_lamp_strength == 1.5f && s.bounce_caves == 1 && s.bounce_ours == 1 && s.cave_light == 1.f && s.min_light == 0.75f && s.glow_light == 0.5f);
@@ -621,15 +621,21 @@ int main() {
             CHECK(look_effective(without).sun_soft == 0 && without.sun_soft == 1);
             CHECK(look_apply_command(so, "sun soft toggle") && so.sun_soft == 0);
         }
-        // Dawn and dusk's fade: always there with our own light, its height a dial. (The path's shape, 90 % of
+        // Dawn and dusk's fade: always there with our own light. (The path's shape, 90 % of
         // the game's swing and never under 20 degrees, is no setting: look_helper.inl. Its old commands are refused.)
-        CHECK(LookOptions{}.sun_horizon_height == 8.f);
+        // By the light's height: none at the horizon, whole overhead, rising all the way with no sudden step; on level ground
+        // (the share times the sine of the height used) exactly what the light's real height gives.
+        CHECK(look_horizon_fade(0.f) == 0.f && look_horizon_fade(-5.f) == 0.f && std::fabs(look_horizon_fade(90.f) - 1.f) < 1e-5f);
+        CHECK(look_light_height(0.f) == 20.f && look_light_height(10.f) == 20.f && std::fabs(look_light_height(50.f) - 54.f) < 1e-4f && look_light_height(90.f) == 90.f);
+        for (int h = 1; h <= 90; ++h) {
+            const float step = look_horizon_fade(float(h)) - look_horizon_fade(h - 1.f);
+            CHECK(step > 0.f && step < 0.06f);
+            CHECK(std::fabs(look_horizon_fade(float(h)) * sinf(look_light_height(float(h)) * 0.0174532925f) - sinf(h * 0.0174532925f)) < 1e-5f);
+        }
         {
             LookOptions du = s; du.sun_own = 1;
-            CHECK(look_values(du).find("\nsun_horizon_height=8.000\nsun_tilt=") != npos &&
-                  look_describe(du).find("the sun and moon fading at the horizon (below 8 degrees)") != npos && look_describe(du).find("try-outs") == npos);
-            CHECK(look_apply_command(du, "sun fadeheight 12") && du.sun_horizon_height == 12.f && look_values(du).find("\nsun_horizon_height=12.000\n") != npos);
-            for (auto bad : {"sun horizon off", "sun fadeheight", "sun fadeheight 1", "sun fadeheight 31", "sun path 0.6",
+            CHECK(look_describe(du).find("the sun and moon fading toward the horizon") != npos && look_describe(du).find("try-outs") == npos);
+            for (auto bad : {"sun horizon", "sun horizon maybe", "sun fadeheight", "sun path 0.6",
                              "sun path 1", "sun lowest 15", "sun lowest 0", "sun hold on", "sun hold off"}) {
                 LookOptions before = du; CHECK(!look_apply_command(du, bad) && du == before);
             }
@@ -884,7 +890,7 @@ int main() {
             const auto e = look_describe(lg);
             CHECK(e.find("glowing plants and mushrooms as lamps") != npos && e.find("crystals not as lamps") != npos);
             CHECK(look_apply_command(lg, "lamps crystals toggle") && lg.lamps_crystals == 1);
-            for (auto bad : {"lamps plants", "lamps crystals maybe", "lamps windows 1"}) {
+            for (auto bad : {"lamps plants", "lamps crystals maybe"}) {
                 LookOptions before = lg; CHECK(!look_apply_command(lg, bad) && lg == before);
             }
         }
@@ -1089,7 +1095,7 @@ int main() {
         CHECK(look_describe(tn).find("shade 25 % lighter, characters in shade 50 % darker") != npos);
         CHECK(look_values(tn).find("sun_darkness=-0.250\nsun_characters_shade=0.500\nview=") != npos);
         for (auto bad : {"sun darkness 1.01", "sun darkness -1.5", "sun darkness abc", "sun darkness", "sun characters shade -0.1",
-                         "sun characters shade 1.2", "sun characters shade", "sun characters shade 0.5 more", "sun tuning off"}) {
+                         "sun characters shade 1.2", "sun characters shade", "sun characters shade 0.5 more"}) {
             LookOptions before = tn; CHECK(!look_apply_command(tn, bad) && tn == before);
         }
         { LookOptions c = tn; c.sun_own = 0; CHECK(look_effective(c).sun_darkness == 0.f && look_effective(c).sun_characters_shade == 0.f &&
@@ -1107,7 +1113,7 @@ int main() {
           CHECK(look_effective(d).sun_own == 1 && look_effective(d).scenery_paint == 0);
           d.scenery_paint = 1;   // back: without our own light, the game's light as before
           CHECK(look_effective(d).game_light == 1 && look_effective(d).sun_own == 0);
-          for (auto bad : {"sun gamelight", "sun gamelight dim", "sun paint 0", "sun charambient off"}) {
+          for (auto bad : {"sun gamelight", "sun gamelight dim", "sun paint 0"}) {
               LookOptions before = c; CHECK(!look_apply_command(c, bad) && c == before);
           } }
         // The move itself: a surface facing the light keeps ambient + sun, nothing goes negative, a dim light moves little.
@@ -1466,9 +1472,9 @@ int main() {
         CHECK(LookOptions{}.spell_most == 512.f && look_apply_command(w, "lamps spellmost 128") && w.spell_most == 128.f &&
               !look_apply_command(w, "lamps spellmost 32") && !look_apply_command(w, "lamps spellmost 1024") &&
               look_values(w).find("\nspell_most=128.000\n") != std::string::npos && look_apply_command(w, "lamps spellmost 512"));
-        // Always on (or, the far glows, always hidden) since December 15, 2026: their old commands are refused.
+        // Always on (or, the far glows, always hidden) since December 15, 2026: their old commands are taken, changing nothing.
         for (const char *gone : {"dlss effects off", "traced screen off", "lamps windows off", "glows on", "glows still off"}) {
-            const LookOptions before = w; CHECK(!look_apply_command(w, gone) && w == before);
+            const LookOptions before = w; CHECK(look_apply_command(w, gone) && w == before);
         }
         CHECK(look_night_share(12 * 60) == 0.f && look_night_share(7 * 60) == 0.f && look_night_share(17 * 60) == 0.f);
         CHECK(look_night_share(20 * 60) == 1.f && look_night_share(0) == 1.f && look_night_share(3 * 60 + 59) == 1.f);
@@ -1753,11 +1759,12 @@ int main() {
             for (const char *c : {"sun cutouts off", "sun characters off", "sun layers off", "sun gamelayers on", "sun everything off",
                                   "sun pixel off", "sun plantself 0.25", "lamps place off", "lamps add off", "lamps single off",
                                   "lamps models off", "lamps characters off", "traced sky 0.25", "traced dome off", "ao bodies on",
-                                  "bounce speed 0.05", "bounce lamps off"}) {
+                                  "bounce speed 0.05", "bounce lamps off", "sun fadeheight 12", "sun horizon off", "sun tuning off",
+                                  "sun charambient off", "dlss effects off", "traced screen off", "lamps windows off", "glows on", "glows still off"}) {
                 LookOptions o = from;
                 CHECK(look_apply_command(o, c) && o == from && look_values(o) == look_values(from));
             }
-        for (const char *bad : {"sun characters shade", "bounce lamps maybe", "traced dome", "lamps models 1x"}) {   // (as before: refused)
+        for (const char *bad : {"sun characters shade", "bounce lamps maybe", "traced dome", "lamps models 1x", "glows maybe"}) {   // (as before: refused)
             LookOptions o = look_start();
             CHECK(!look_apply_command(o, bad) && o == look_start());
         }

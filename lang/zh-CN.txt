@@ -214,8 +214,6 @@ A shadow's edge is sharp near what casts it and softer the farther away it is, a
 Sun & Moon Size=太阳与月亮视直径
 How wide the sun and moon are in the sky, which sets how soft shadow edges get. 0.53 is the real size.=控制阴影边缘柔化范围。0.53 度为现实中太阳的真实视角大小。
 Dawn & Dusk=日出与日落
-Sunrise & Sunset Fade Angle=日出日落过渡高度角
-How high above the horizon the fade starts. Higher: a longer, gentler dawn and dusk.=日月高出地平线多少度开始淡入淡出。数值越高，黎明与黄昏越悠长柔和。
 Surfaces=材质表面
 Material Maps=材质贴图强度 (Material Maps)
 Surface detail from a material pack (none is included): stone, sand and wood catch the sun, moon and ray-traced lamps in their grain; with reflections, smooth spots reflect more than rough ones. Needs the pack in the "materials" folder beside XIris. 0%: off.=使用外部法线/粗糙度材质包（XIris 不自带）增强石材、沙地与木材质感；需将材质包放于 XIris 同级 materials 文件夹。0% 为关闭。
