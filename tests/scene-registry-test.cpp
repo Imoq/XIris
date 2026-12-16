@@ -232,17 +232,21 @@ int main(int argc,char **argv) {
             WaterMap deep=water_map_build(with(bed(0.f,22.5f,0),bed(2.f,3.f,40)));
             const auto shore_of=[](const WaterMap &m,float x,float z) { const size_t i=size_t(std::floor(z-m.origin_z))*m.width+size_t(std::floor(x-m.origin_x)); return m.shore_far[i]<255 ? m.shore[i] : WaterMap::kNone; };
             CHECK(deep.unlevelled.size()==1 && deep.at(5,5)==WaterMap::kNone && deep.at(45,5)==2.f && shore_of(deep,14.5f,5)==WaterMap::kNone);
-            CHECK(!water_body_sheet(deep,{22.f,100,100,140,140}) && !water_body_sheet(deep,{22.f,.5f,.5f,1,1}));   // (beside it; on a fourteenth of it)
-            CHECK(water_body_sheet(deep,{22.4f,-4,-4,16,16}) && deep.at(5,5)==22.4f && deep.at(45,5)==2.f && shore_of(deep,14.5f,5)==22.4f);
+            CHECK(!water_body_sheet(deep,{22.f,100,100,140,140}).changed && !water_body_sheet(deep,{22.f,.5f,.5f,1,1}).changed);   // (beside it; on a fourteenth of it)
+            CHECK(water_body_sheet(deep,{22.4f,-4,-4,16,16}).changed && deep.at(5,5)==22.4f && deep.at(45,5)==2.f && shore_of(deep,14.5f,5)==22.4f);
             CHECK(deep.inside[size_t(std::floor(5-deep.origin_z))*deep.width+size_t(std::floor(5-deep.origin_x))]==WaterMap::kInside);
-            CHECK(!water_body_sheet(deep,{22.4f,-4,-4,16,16}) && !water_body_sheet(deep,{15.f,-4,-4,16,16}) && !water_body_sheet(deep,{40.f,-4,-4,16,16}));   // (the nearest to its bed stays)
+            { const auto again=water_body_sheet(deep,{22.4f,-4,-4,16,16}); CHECK(!again.changed && again.body); }
+            CHECK(!water_body_sheet(deep,{15.f,-4,-4,16,16}).changed && !water_body_sheet(deep,{40.f,-4,-4,16,16}).changed && !water_body_sheet(deep,{22.4f,-4,-4,16,16},false).changed);   // (the nearest to its bed stays, a ring too faint to see on it or not)
             const WaterMap fresh=water_map_build(with(bed(22.4f,22.5f,0),bed(2.f,3.f,40)));
             CHECK(deep.level==fresh.level && deep.shore_far==fresh.shore_far && deep.shore==fresh.shore && deep.inside==fresh.inside);   // (as if the file had said so)
             // A pond with its bed at 3 is water at 0 (Windurst's), and a sheet there settles it, whatever else lies over it.
             WaterMap pond=water_map_build(bed(0.f,3.f,0));
-            CHECK(pond.at(5,5)==0.f && !water_body_sheet(pond,{-.1f,-4,-4,16,16}) && !water_body_sheet(pond,{2.5f,-4,-4,16,16}) && pond.at(5,5)==0.f);
+            CHECK(pond.at(5,5)==0.f && !water_body_sheet(pond,{-.1f,-4,-4,16,16}).changed && !water_body_sheet(pond,{2.5f,-4,-4,16,16}).changed && pond.at(5,5)==0.f);
             WaterMap dock=water_map_build(bed(0.f,3.36f,0));   // ... and Nashmau's, whose sheet lies at 3.4
-            CHECK(water_body_sheet(dock,{3.4f,-40,-40,80,80}) && dock.at(5,5)==3.4f && dock.marked.back()==3.4f);
+            CHECK(water_body_sheet(dock,{3.4f,-40,-40,80,80}).changed && dock.at(5,5)==3.4f && dock.marked.back()==3.4f);
+            WaterMap pool=water_map_build(bed(0.f,3.f,0));   // ... and Ro'Maeve's: a sheet too faint to see says it is empty, one that shows fills it
+            CHECK(water_body_sheet(pool,{2.8f,-4,-4,16,16},false).changed && pool.at(5,5)==WaterMap::kNone && !water_body_sheet(pool,{2.8f,-4,-4,16,16},false).changed);
+            CHECK(water_body_sheet(pool,{2.8f,-4,-4,16,16}).body && pool.at(5,5)==2.8f);
             CHECK(water_map_build(bed(0.f,.5f,0)).unlevelled.empty());   // (a shore of its own at 0)
         }
         // The sea the game draws past the water it marks (Kazham): each sheet's box at its height, the highest where two lie

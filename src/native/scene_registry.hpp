@@ -303,9 +303,9 @@ struct SceneRegistry {
         water_sheet_list.push_back(sheet); water_sheets=water_sheets_build(water_sheet_list); ++water_sheets_generation;
         return true;
     }
-    bool note_water_body(const WaterSheet &sheet) {
-        if(!water_body_sheet(water_map,sheet)) return false;
-        ++water_generation; return true;
+    WaterBodySheet note_water_body(const WaterSheet &sheet,bool shown) {
+        const auto said=water_body_sheet(water_map,sheet,shown);
+        water_generation+=said.changed; return said;
     }
     bool view_requested=false, view_ready=false;
 #ifdef XI12_SCENE_DEBUG

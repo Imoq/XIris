@@ -40,7 +40,9 @@ struct WaterMap {
     // The water no face gave a level and no water beside it did: a body's squares, its shallowest bed, and how well the
     // sheet it has its level from fits that bed (water_body_sheet; kNone: no sheet seen yet, 0: the sheet lies at 0).
     static constexpr float kBare = 5.5f;
-    struct Body { float shallow = 0, fit = kNone; std::vector<uint32_t> squares; };
+    // `cells`: the sheets' squares it lies in (WaterSheet::kCell units) and how many of its own each holds; x0 to z1: its box.
+    struct Cell { int x, z; uint32_t squares; };
+    struct Body { float shallow = 0, fit = kNone; std::vector<uint32_t> squares; std::vector<Cell> cells; int x0 = 0, z0 = 0, x1 = 0, z1 = 0; };
     std::vector<Body> unlevelled;
     bool empty() const { return level.empty(); }
     float at(float x, float z) const {
@@ -236,8 +238,21 @@ inline WaterMap water_map_build(const std::vector<SceneViewWater> &faces, int li
     }
     for (size_t i = 0; i < map.level.size(); ++i)
         if (level_less(i) && own[body[i]]) map.level[i] = 0.f;
-    for (const auto &b : map.unlevelled)
-        if (b.shallow <= WaterMap::kBare) for (const uint32_t i : b.squares) map.level[i] = 0.f;
+    for (auto &b : map.unlevelled) {
+        b.x0 = map.width, b.z0 = map.height;
+        for (const uint32_t i : b.squares) {
+            if (b.shallow <= WaterMap::kBare) map.level[i] = 0.f;
+            const int x = int(i % uint32_t(map.width)), z = int(i / uint32_t(map.width));
+            b.x0 = (std::min)(b.x0, x), b.x1 = (std::max)(b.x1, x), b.z0 = (std::min)(b.z0, z), b.z1 = (std::max)(b.z1, z);
+            b.cells.push_back({int(std::floor((map.origin_x + float(x) + 0.5f) / 4)), int(std::floor((map.origin_z + float(z) + 0.5f) / 4)), 1});   // (WaterSheet::kCell)
+        }
+        std::sort(b.cells.begin(), b.cells.end(), [](const auto &p, const auto &q) { return p.z != q.z ? p.z < q.z : p.x < q.x; });
+        size_t kept = 0;
+        for (const auto &c : b.cells)
+            if (kept && b.cells[kept - 1].x == c.x && b.cells[kept - 1].z == c.z) ++b.cells[kept - 1].squares;
+            else b.cells[kept++] = c;
+        b.cells.resize(kept), b.cells.shrink_to_fit();
+    }
     water_map_edges(map, 0, 0, map.width - 1, map.height - 1);
     return map;
 }
@@ -314,35 +329,38 @@ template<class Corner> void water_sheet_shape(WaterSheet &s, const std::vector<W
 // A sheet of the game's over water the zone's file gives no height (WaterMap::unlevelled): the body takes the sheet's,
 // where the sheet lies over half of it, or half of the sheet and a tenth of the body lie over each other. Of several the
 // one nearest the body's shallowest bed, over it rather than under; one within a unit of 0 ends it: that water is at 0.
-// Returns whether the map changed. (The game draws a sheet only in view, so a body may wait for its own.)
-inline bool water_body_sheet(WaterMap &map, const WaterSheet &s) {
-    bool changed = false;
-    size_t shown = 0;
+// `shown`: the sheet can be seen. One that cannot says the body has no water now, until another shows (Ro'Maeve's pools,
+// empty but by a full moon: the game draws their water all the same, at a twentieth). `changed`: the map did; `body`: the
+// sheet is such a body's surface. (The game draws a sheet only in view, so a body may wait for its own.)
+struct WaterBodySheet { bool changed = false, body = false; };
+inline WaterBodySheet water_body_sheet(WaterMap &map, const WaterSheet &s, bool shown = true) {
+    WaterBodySheet said;
+    const bool zero = std::fabs(s.height) <= 1.f;
+    size_t whole = 0;
     for (int cz = 0; cz < s.depth(); ++cz)
-        for (int cx = 0; cx < s.width(); ++cx) shown += s.shown(s.left() + cx, s.top() + cz) > 127;
-    shown *= size_t(WaterSheet::kCell * WaterSheet::kCell);
+        for (int cx = 0; cx < s.width(); ++cx) whole += s.shown(s.left() + cx, s.top() + cz) > 127;
+    whole *= size_t(WaterSheet::kCell * WaterSheet::kCell);
     for (auto &b : map.unlevelled) {
-        const bool zero = std::fabs(s.height) <= 1.f;
+        if (!(b.fit > 0)) continue;
+        const float was = map.level[b.squares.front()];
         const float fit = zero ? 0.f : 0.01f + (s.height <= b.shallow ? b.shallow - s.height : s.height - b.shallow + 1);
-        if (!(fit < b.fit)) continue;
+        const bool takes = shown ? fit < b.fit : b.fit == WaterMap::kNone && !zero;
+        if (!takes && !(shown && std::fabs(was - s.height) <= 0.25f)) continue;
         size_t over = 0;
-        int x0 = map.width, z0 = map.height, x1 = 0, z1 = 0;
-        for (const uint32_t i : b.squares) {
-            const int x = int(i % uint32_t(map.width)), z = int(i / uint32_t(map.width));
-            x0 = (std::min)(x0, x), x1 = (std::max)(x1, x), z0 = (std::min)(z0, z), z1 = (std::max)(z1, z);
-            over += s.shown(int(std::floor((map.origin_x + float(x) + 0.5f) / WaterSheet::kCell)), int(std::floor((map.origin_z + float(z) + 0.5f) / WaterSheet::kCell))) > 127;
-        }
-        if (!over || !(over * 2 >= b.squares.size() || (over * 2 >= shown && over * 10 >= b.squares.size()))) continue;
-        b.fit = fit;
-        const float level = zero ? 0.f : s.height;
-        if (std::fabs(map.level[b.squares.front()] - level) < 0.02f) continue;
+        for (const auto &c : b.cells) if (s.shown(c.x, c.z) > 127) over += c.squares;
+        if (!over || !(over * 2 >= b.squares.size() || (over * 2 >= whole && over * 10 >= b.squares.size()))) continue;
+        said.body = said.body || (shown && !zero);
+        if (!takes) continue;
+        if (shown) b.fit = fit;
+        const float level = !shown ? WaterMap::kNone : zero ? 0.f : s.height;
+        if (was == level || std::fabs(was - level) < 0.02f) continue;
         for (const uint32_t i : b.squares) map.level[i] = level;
-        if (std::find(map.marked.begin(), map.marked.end(), level) == map.marked.end()) map.marked.push_back(level);
-        water_map_edges(map, (std::max)(0, x0 - WaterMap::kShore), (std::max)(0, z0 - WaterMap::kShore),
-                        (std::min)(map.width - 1, x1 + WaterMap::kShore), (std::min)(map.height - 1, z1 + WaterMap::kShore));
-        changed = true;
+        if (shown && std::find(map.marked.begin(), map.marked.end(), level) == map.marked.end()) map.marked.push_back(level);
+        water_map_edges(map, (std::max)(0, b.x0 - WaterMap::kShore), (std::max)(0, b.z0 - WaterMap::kShore),
+                        (std::min)(map.width - 1, b.x1 + WaterMap::kShore), (std::min)(map.height - 1, b.z1 + WaterMap::kShore));
+        said.changed = true;
     }
-    return changed;
+    return said;
 }
 // Whether a level sheet at `height` is the sea past the marked water: most of its points (x, z) lie where the zone's
 // water gives no level within a unit of it. The game's waves along a shore (Valkurm's `nmic`, `nmka`: strips over the
