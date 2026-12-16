@@ -2112,8 +2112,9 @@ bool Helper::sun_pass(ID3D12GraphicsCommandList2 *list, Opened &g, const Slot &s
     if (lamps && !split)
         lamp_rays();
     if (ao) {   // (gate.x, the turned faces' rule's, is the occlusion program's own here: the characters' normals)
+        // (with our own lamps alone: reflections have the lamp surface written without them)
         const float turned = j.gate[0];
-        j.gate[0] = !(slot.ao_view & 2) && slot.lamp_marked != 0 && g.sun_lamps ? 1.f : 0.f;
+        j.gate[0] = !(slot.ao_view & 2) && slot.lamp_direct > 0 && slot.lamp_marked != 0 && g.sun_lamps ? 1.f : 0.f;
         sun_root(kAoTable);
         list->SetPipelineState(ao_pso_.Get());
         list->Dispatch(rays_x, rays_y, 1);
