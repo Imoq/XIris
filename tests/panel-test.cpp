@@ -37,6 +37,8 @@ std::string this_version() { return "1.0.15"; }
 void check_for_update() {}
 std::string newer_release() { return {}; }
 void open_download() {}
+static int issues_opened = 0;
+void open_issues() { ++issues_opened; }
 }
 
 // The stand-in renderer: its values, and every line it is sent ("defaults" puts the start values back). Of the quality
@@ -872,6 +874,29 @@ int main() {
         CHECK(command("diagnostics") == 1);
         frame(), frame();
         ImGui::GetPlatformIO().Platform_GetClipboardTextFn = [](ImGuiContext *) { return clip.c_str(); };
+        // Copy Report Info: what was copied scrolls in its own box, and the page stays as it was.
+        {
+            ImGui::GetPlatformIO().Platform_SetClipboardTextFn = [](ImGuiContext *, const char *t) { clip = t; };
+            const auto window = [](const char *name) -> ImGuiWindow * {
+                for (ImGuiWindow *w : ImGui::GetCurrentContext()->Windows) {
+                    const char *match = std::strstr(w->Name, name);
+                    if (w->WasActive && match && !std::strchr(match + 1, '/')) return w;
+                }
+                return nullptr;
+            };
+            ImGuiWindow *on = window("##xiris_page"), *box = window("##xiris_copied");
+            CHECK(on && box);
+            if (on && box) {
+                const ImVec2 whole = on->ContentSize, size = box->Size;
+                ImGui::ActivateItemByID(ImHashStr("Copy Report Info##xiris_report", 0, on->GetID("##support")));
+                frame(), frame(), frame();
+                CHECK(clip.find("1.0.15") != std::string::npos && box->ScrollMax.y > 0);
+                CHECK(on->ContentSize.y == whole.y && box->Size.y == size.y);
+                ImGui::ActivateItemByID(ImHashStr("##xiris_github", 0, on->GetID("##support")));
+                frame(), frame(), frame();
+                CHECK(issues_opened == 1);
+            }
+        }
         clip = "nothing for XIris";
         press("##xiris_page", "Paste##xiris_start"), press("##xiris_page", "Save##xiris_start");
         CHECK(!std::filesystem::exists(ini));

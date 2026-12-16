@@ -66,4 +66,7 @@ std::string newer_release() {
 void open_download() {
     ShellExecuteW(nullptr, L"open", L"https://github.com/KraturLabs/XIris/releases/latest", nullptr, nullptr, SW_SHOWNORMAL);
 }
+void open_issues() {
+    ShellExecuteW(nullptr, L"open", L"https://github.com/KraturLabs/XIris/issues", nullptr, nullptr, SW_SHOWNORMAL);
+}
 }

@@ -1094,8 +1094,36 @@ bool change_ini(const Lines &lines) {   // each key to its value, "" to take its
     return false;
 }
 void frame_times(bool bar);
-// At the top of the Diagnostics page: what a report needs, onto the clipboard. Shown once copied, so it is seen before it is posted.
-void report_info() {
+// GitHub's mark (its 16-unit drawing: the circle, and the cat cut out of it from the bottom) in a square button.
+bool github_button() {
+    static const float cat[][6] = {   // curves one after another, each from where the last ended
+        { .4f, .07f, .55f, -.17f, .55f, -.38f }, { 0, -.19f, -.01f, -.82f, -.01f, -1.49f }, { -2.01f, .37f, -2.53f, -.49f, -2.69f, -.94f },
+        { -.09f, -.23f, -.48f, -.94f, -.82f, -1.13f }, { -.28f, -.15f, -.68f, -.52f, -.01f, -.53f }, { .63f, -.01f, 1.08f, .58f, 1.23f, .82f },
+        { .72f, 1.21f, 1.87f, .87f, 2.33f, .66f }, { .07f, -.52f, .28f, -.87f, .51f, -1.07f }, { -1.78f, -.2f, -3.64f, -.89f, -3.64f, -3.95f },
+        { 0, -.87f, .31f, -1.59f, .82f, -2.15f }, { -.08f, -.2f, -.36f, -1.02f, .08f, -2.12f }, { 0, 0, .67f, -.21f, 2.2f, .82f },
+        { .64f, -.18f, 1.32f, -.27f, 2, -.27f }, { .68f, 0, 1.36f, .09f, 2, .27f }, { 1.53f, -1.04f, 2.2f, -.82f, 2.2f, -.82f },
+        { .44f, 1.1f, .16f, 1.92f, .08f, 2.12f }, { .51f, .56f, .82f, 1.27f, .82f, 2.15f }, { 0, 3.07f, -1.87f, 3.75f, -3.65f, 3.95f },
+        { .29f, .25f, .54f, .73f, .54f, 1.48f }, { 0, 1.07f, -.01f, 1.93f, -.01f, 2.2f }, { 0, .21f, .15f, .46f, .55f, .38f } };
+    const float high = ImGui::GetFrameHeight(), u = ImGui::GetTextLineHeight() / 16, half = 1.5707963f;
+    const ImVec2 at = ImGui::GetCursorScreenPos(), zero(at.x + high * 0.5f - 8 * u, at.y + high * 0.5f - 8 * u), mid(zero.x + 8 * u, zero.y + 8 * u);
+    const bool hit = ImGui::Button("##xiris_github", ImVec2(high, high));
+    ImDrawList *d = ImGui::GetWindowDrawList();
+    const auto point = [&](float x, float y) { return ImVec2(zero.x + x * u, zero.y + y * u); };
+    float x = 5.47f, y = 15.59f;
+    d->PathClear();
+    d->PathArcTo(mid, 8 * u, -half, std::atan2(y - 8, x - 8) - 4 * half, 24);
+    for (const float *c : cat) {
+        d->PathBezierCubicCurveTo(point(x + c[0], y + c[1]), point(x + c[2], y + c[3]), point(x + c[4], y + c[5]), 5);
+        x += c[4], y += c[5];
+    }
+    d->PathArcTo(mid, 8 * u, std::atan2(y - 8, x - 8), -half, 24);
+    std::reverse(d->_Path.begin(), d->_Path.end());   // (clockwise, for ImGui's smooth edge)
+    d->PathFillConcave(ImGui::GetColorU32(ImGuiCol_Text));
+    return hit;
+}
+// At the top of the Diagnostics page: what a report needs, onto the clipboard. Shown once copied, so it is seen before it is
+// posted, in a box that is always there and scrolls: nothing moves. It ends at `bottom` (the Frame Time beside it); 0: none beside.
+void report_info(float bottom) {
     static std::string copied;
     heading(tr("Report a Problem"));
     dim_line(tr("Copies what a report needs: your XIris, graphics card and driver, changed settings, plugins and add-ons. Paste it into your report. No character or folder names are in it."));
@@ -1103,10 +1131,19 @@ void report_info() {
         std::string body;
         copied = report_text(this_version(), system_name(), loaded_now(), addons, read_ini(body) ? start_lines_in(body) : Lines(), values);
         ImGui::SetClipboardText(copied.c_str());
+        ImGui::SetNextWindowScroll(ImVec2(0, 0));
     }
-    if (copied.empty()) return;
-    dim_line(tr("Copied:"));
-    dim_line(copied);
+    ImGui::SameLine();
+    if (github_button()) open_issues();
+    tell_item(tr("Report on GitHub"), tr("Opens XIris's issues page in your browser. Copy the report info first, then paste it into a new issue."));
+    const float line = ImGui::GetTextLineHeight(), least = 3 * line + 2 * ImGui::GetStyle().FramePadding.y;
+    ImGui::PushStyleColor(ImGuiCol_ScrollbarGrab, ImGui::GetStyleColorVec4(ImGuiCol_SliderGrab));   // (the usual one is lost on the box's colour)
+    if (ImGui::BeginChild("##xiris_copied", ImVec2(0, bottom ? (std::max)(least, bottom - ImGui::GetCursorScreenPos().y) : least + 3 * line), ImGuiChildFlags_FrameStyle)) {
+        if (copied.empty()) dim_line(tr("What is copied shows here."));
+        else dim_line(tr("Copied:")), dim_line(copied);
+    }
+    ImGui::EndChild();
+    ImGui::PopStyleColor();
 }
 // Under that, over the page's rows: the lines of xiris.ini a reply to a report asks for, and any of them at will, typed
 // or pasted here rather than into the file. What they do is shown before anything is saved. The renderer reads the file
@@ -1510,12 +1547,15 @@ void page_now(const Shown &s, ULONGLONG now) {
     if (shown_page.word == "checks") {
         const bool split = ImGui::GetContentRegionAvail().x >= 42 * ImGui::GetFontSize() &&
             ImGui::BeginTable("##support", 2, ImGuiTableFlags_SizingStretchSame);
+        static float beside = 0;   // Frame Time's height, as last drawn
         if (split) ImGui::TableNextColumn();
-        report_info();
+        const float top = ImGui::GetCursorScreenPos().y;
+        report_info(split ? top + beside : 0);
         if (split) ImGui::TableNextColumn();
         heading(tr("Frame Time"));
         dim_line(tr("Where the graphics card's time goes. The largest part is the first place to look for speed."));
         frame_times(true);
+        beside = ImGui::GetItemRectMax().y - top;
         if (split) ImGui::EndTable();
         start_settings();
     }
