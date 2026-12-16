@@ -1134,10 +1134,10 @@ bool change_ini(const Lines &lines) {   // each key to its value, "" to take its
 }
 void frame_times(bool bar);
 // What a button put on the clipboard, in a box that is always there and scrolls: nothing moves.
-void copied_box(const char *id, const std::string &copied, float height) {
+void copied_box(const char *id, const std::string &copied, const char *empty, float height) {
     ImGui::PushStyleColor(ImGuiCol_ScrollbarGrab, ImGui::GetStyleColorVec4(ImGuiCol_SliderGrab));   // (the usual one is lost on the box's colour)
     if (ImGui::BeginChild(id, ImVec2(0, height), ImGuiChildFlags_FrameStyle)) {
-        if (copied.empty()) dim_line(tr("Copied report information will appear here."));
+        if (copied.empty()) dim_line(empty);
         else dim_line(tr("Copied to clipboard:")), dim_line(copied);
     }
     ImGui::EndChild();
@@ -1156,7 +1156,7 @@ void report_info(float bottom) {
         ImGui::SetNextWindowScroll(ImVec2(0, 0));
     }
     const float line = ImGui::GetTextLineHeight(), least = 3 * line + 2 * ImGui::GetStyle().FramePadding.y;
-    copied_box("##xiris_copied", copied, bottom ? (std::max)(least, bottom - ImGui::GetCursorScreenPos().y) : least + 3 * line);
+    copied_box("##xiris_copied", copied, tr("Copied report information will appear here."), bottom ? (std::max)(least, bottom - ImGui::GetCursorScreenPos().y) : least + 3 * line);
 }
 // Under that, over the page's rows: the lines of xiris.ini a reply to a report asks for, and any of them at will, typed
 // or pasted here rather than into the file. What they do is shown before anything is saved. The renderer reads the file
@@ -1244,7 +1244,7 @@ void your_settings(ULONGLONG now) {
         }
         tell_item(tr("Share"), tr("Copies a shareable code containing your visual settings, including Render Scale, Draw Distance, Cutscene Speed and DLSS 5. FPS controls, upscaler selection and upscaling mode, frame generation, VR settings, HDR on/off, Paper White and Peak Brightness are excluded."));
         const float box = ImGui::GetTextLineHeight() * 3 + 2 * ImGui::GetStyle().FramePadding.y;
-        copied_box("##xiris_shared", copied, box);
+        copied_box("##xiris_shared", copied, tr("Copied settings code will appear here."), box);
         // Only the code's own settings are kept, never other text, and nothing changes before Import is confirmed.
         heading(tr("Import a Look"));
         dim_line(tr("Paste or enter a shared XIris settings code."));

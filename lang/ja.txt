@@ -58,6 +58,7 @@ Copy system, XIris and game details for a bug report, including Windows version,
 Copy Report Info=報告用の情報をコピー
 Copied to clipboard:=クリップボードにコピーしました：
 Copied report information will appear here.=コピーした報告用の情報がここに表示されます。
+Copied settings code will appear here.=コピーした設定コードがここに表示されます。
 Troubleshooting Settings=トラブルシューティング設定
 Enter or paste a troubleshooting setting. Changes are saved to xiris.ini for all characters and apply after restarting the game.=トラブルシューティング設定を入力するか、貼り付けてください。変更は全キャラクター用に xiris.ini へ保存され、ゲームの再起動後に適用されます。
 Enter one setting per line in name\=value format. Use Ctrl+V or the Paste button to paste.=1 行に 1 つ、name=value の形式で設定を入力します。Ctrl+V または「貼り付け」ボタンで貼り付けられます。

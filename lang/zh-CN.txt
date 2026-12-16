@@ -58,6 +58,7 @@ Copy system, XIris and game details for a bug report, including Windows version,
 Copy Report Info=复制报告信息
 Copied to clipboard:=已复制到剪贴板：
 Copied report information will appear here.=复制的报告信息会显示在这里。
+Copied settings code will appear here.=复制的设置代码会显示在这里。
 Troubleshooting Settings=疑难排解设置
 Enter or paste a troubleshooting setting. Changes are saved to xiris.ini for all characters and apply after restarting the game.=输入或粘贴疑难排解设置。更改会为所有角色保存到 xiris.ini，并在重启游戏后生效。
 Enter one setting per line in name\=value format. Use Ctrl+V or the Paste button to paste.=每行输入一项设置，格式为 name=value。使用 Ctrl+V 或“粘贴”按钮粘贴。
