@@ -560,14 +560,14 @@ std::vector<Row> experimental(const C &c) {
         toggle("sky_living", "Living Sky (Trial)", "Not finished. The game's own sky drawn livelier, in every zone with a sky: "
             "its colours richer, a warm glow along the horizon round a low sun and on the clouds' sunny side, a pink band "
             "opposite the sun at twilight, and a cool moonlit night with a soft glow round the moon. Cloudy and rainy skies "
-            "stay dull, as the game draws them. With XIris lighting on, sunlight also turns gold to orange as the sun "
-            "lowers, and moonlight cool. The moon and the stars stay the game's. Off: the game's sky.").any_card(),
+            "stay dull, as the game draws them. Sunlight also turns gold to orange as the sun "
+            "lowers, and moonlight cool. The moon and the stars stay the game's. Off, or with Lighting Off: the game's sky.").any_card(),
         slider("sky_colour", "Sky Color", 0, 200, PCT, 100, "How much richer the sky's colours are drawn. At 0: as the "
             "game draws them.").off(!c.on("sky_living")).any_card(),
         slider("sky_glow", "Sunset Glow", 0, 200, PCT, 100, "How strong the glow round a low sun, the clouds' sunny side, "
             "twilight's pink band and the glow round the moon are. At 0: none.").off(!c.on("sky_living")).any_card(),
         slider("sky_sunlight", "Sunlight Color", 0, 200, PCT, 100, "How golden sunlight turns as the sun lowers, and how "
-            "cool moonlight is. With XIris lighting only. At 0: the game's own colour.").off(!c.on("sky_living")).any_card(),
+            "cool moonlight is. At 0: the game's own colour.").off(!c.on("sky_living")).any_card(),
         slider("sky_tint", "Sky Tint", 0, 100, PCT, 100, "How much the light takes the colour of the sky above, as the game "
             "paints it at this hour: the light from the sky (in shade and all around) and the moon's, red-brown in Abyssea, "
             "teal in Dynamis. Its brightness stays. With Ray Tracing or Path Tracing only. At 0: the game's own colour.")
@@ -986,13 +986,14 @@ std::vector<std::vector<Row>> all_rows(const Values &v) {
         const bool soft = r.key == "sun_soft" || r.key == "sun_size";
         const bool missing = features && ((soft && !(features & look::SunSoft))
             || (air && !(features & (maps ? look::MapShafts : look::RayShafts))));
-        const bool hdr = r.key.rfind("hdr", 0) == 0 || r.key.rfind("sky_", 0) == 0;   // (HDR and the sky work with XIris graphics off too)
+        const bool hdr = r.key.rfind("hdr", 0) == 0;   // (HDR works with XIris graphics off too)
+        const bool look = r.key.rfind("sky_", 0) == 0 || r.key == "lamps_far";   // (any card, but Lighting Off has the game's own)
         const bool graphics_off = c.is("look", "0") && !hdr && (lighting_own || needs_own || from == "effects");
         const bool away = from == "vr" && !c.vr, rays = needs_rays(r, from);
         const bool reflections = r.key == "traced_shine" || r.key == "traced_rough" || r.key == "traced_surfaces" ||
                                  r.key == "traced_water";
         const bool needs_pt = from == "traced" && !reflections && mode != 3;
-        const bool no_lighting = !chosen && ((lighting_own && !r.any_card) || air);
+        const bool no_lighting = !chosen && ((lighting_own && !r.any_card) || air || look);
         const bool strength = r.key == "sun_strength" && !(mode == 1 && !c.on("sun_own"));
         const bool own_off = r.off;   // (the maker's: what it is under is off, or cannot run)
         r.off = own_off || graphics_off || missing || away || needs_pt || no_lighting || strength ||

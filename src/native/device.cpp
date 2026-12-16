@@ -2641,7 +2641,7 @@ namespace xi12::native
 			effect_view_all=effect_view_site && effect_view_mode!=0 && stereo_.mode;
 			element_gate_all=element_gate && element_gate_mode!=0 && stereo_.mode;
 			view_box_all=view_box && view_box_mode!=0 && stereo_.mode;
-			effect_lamp_far=look_used_.look ? look_used_.lamps_far : 1.f;
+			effect_lamp_far=look_used_.lamps_far;
 			scenery_->registry.lamp_pieces=effect_lamp_far>1.f;
 			scenery_->registry.far_distance=look_used_.look ? look_used_.draw_distance : 0.f;   // (Draw Distance)
 			scenery_->registry.far_fog=!look_used_.look || look_used_.draw_fog;

@@ -851,7 +851,7 @@ int main() {
                   look_apply_command(d, "draw light off") && !d.draw_light && look_values(d).find("\ndraw_fog=0\n") != npos);
         }
         // The living sky, a trial: off at first, its dials at the trial's own amount; its commands, saved values and
-        // description; kept with XIris's graphics off (the sky part draws into the game's own sky).
+        // description; nothing with Lighting Off or XIris's graphics off (the game's own sky), the pick kept.
         CHECK(LookOptions{}.sky_living == 0 && look_start().sky_living == 0 && LookOptions{}.sky_colour == 1.f &&
               LookOptions{}.sky_glow == 1.f && LookOptions{}.sky_sunlight == 1.f && LookOptions{}.sky_tint == 0.25f && look_values(LookOptions{}).find("\nsky_living=0\n") != npos);
         {
@@ -863,8 +863,12 @@ int main() {
             CHECK(look_describe(d).find("tint 50 %)") != npos);
             CHECK(look_values(d).find("\nsky_living=1\n") != npos && look_values(d).find("\nsky_colour=1.500\n") != npos &&
                   look_describe(d).find("the living sky (a trial: colour 150 %, glow 0 %, sunlight 200 %, tint 50 %)") != npos);
-            LookOptions off = d; off.look = 0;
-            CHECK(look_effective(off).sky_living == 1 && look_effective(off).sky_colour == 1.5f);
+            LookOptions lit = d; lit.look = lit.sun = lit.gear_shine = 1; lit.sun_maps = 0; lit.lamps_far = 3.f;   // (the lamps' distance and the gear's shine too)
+            LookOptions maps = lit; maps.sun_maps = 1;
+            LookOptions dark = lit; dark.sun = 0;
+            LookOptions off = lit; off.look = 0;
+            for (const LookOptions &o : {lit, maps}) CHECK(look_effective(o).sky_living == 1 && look_effective(o).gear_shine == 1 && look_effective(o).lamps_far == 3.f);
+            for (const LookOptions &o : {dark, off}) CHECK(look_effective(o).sky_living == 0 && look_effective(o).gear_shine == 0 && look_effective(o).lamps_far == 1.f && o.lamps_far == 3.f);
             CHECK(look_apply_command(d, "sky living off") && d.sky_living == 0);
         }
         // The game's water, a trial: off at first and from XIris's start; its command, saved value and description.
