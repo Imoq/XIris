@@ -72,7 +72,7 @@ float water_level(float3 at) {
  if(!(asfloat(w.x)<1e29)) return 1e30;
  return w.y && at.y<float(asint(w.y)>>16)/64 ? float(asint(w.y<<16)>>16)/64 : asfloat(w.x);
 }
-// How much of the painted shade Baked Shading leaves by the water (1 all of it): under the water's level and up to .3
+// How much of the painted shade Original Surface Shading leaves by the water (1 all of it): under the water's level and up to .3
 // over it all (the shore's corners are painted with the bed's), none from a unit over it; and by distance, all within 8
 // squares of the water, none from 16 (WaterMap::kShore). Smooth both ways: a rule that stopped where the water's squares
 // stopped was a straight line on Valkurm's beach.

@@ -464,8 +464,8 @@ namespace xi12::native
 				char exe[MAX_PATH] = "";
 				GetModuleFileNameA(nullptr, exe, MAX_PATH);
 				const char *name = strrchr(exe, '\\');
-				memory_notice_ = std::string("This game has 2 GB of memory to work with, not 4: ") + (name ? name + 1 : exe) +
-					" is not large-address-aware. Zones can fail to load once it runs out; XIris's README says how to fix it.";
+				memory_notice_ = std::string("The game is limited to 2 GB of address space: ") + (name ? name + 1 : exe) +
+					" is not Large Address Aware. This can cause zones to fail to load. See the XIris README for instructions to enable 4 GB support.";
 				log("native: %s (%llu MB of address space)", memory_notice_.c_str(), m.ullTotalVirtual >> 20);
 			}
 			game_time_.init();

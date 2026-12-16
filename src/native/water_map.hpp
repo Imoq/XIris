@@ -25,7 +25,7 @@ struct WaterMap {
     unsigned stacked = 0;
     std::vector<float> marked;   // the levels its faces gave (0 among them where a face gave none)
     // Near the water (kShore squares round it, the map's margin): the level of the nearest water and how many squares
-    // away it is (0 on the water itself; kNone and 255 beyond). Baked Shading keeps the paint by it, fading by height and
+    // away it is (0 on the water itself; kNone and 255 beyond). Original Surface Shading keeps the paint by it, fading by height and
     // by distance (scenery_renderer.cpp): a rule that ended with the water's own squares drew a straight line on Valkurm's
     // beach (its wet sand marked, the dry sand beside it at the level) and left Bibiki's cyan bed beside the marking glaring.
     static constexpr int kShore = 16;

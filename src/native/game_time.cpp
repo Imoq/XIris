@@ -79,7 +79,7 @@ size_t tick_calls_move(ClientText text, const uintptr_t (&ticks)[2], uintptr_t a
 }
 
 bool GameTime::installed_ = false, GameTime::other_tool_ = false;
-const char *GameTime::why_ = "not started";
+const char *GameTime::why_ = "not initialized";
 unsigned GameTime::routines_ = 0;
 GameClockSites GameTime::sites_{};
 CutsceneSites GameTime::cutscene_{};
@@ -95,13 +95,13 @@ void GameTime::init() {
     if (tried) return;
     tried = true;
     if (const char *tool = other_frame_tool()) {
-        why_ = tool[0] == 'T' ? "TrueFPS is loaded (XIris's timing replaces it)" : "FrameFix is loaded (XIris's timing replaces it)";
+        why_ = tool[0] == 'T' ? "TrueFPS is loaded (XIris provides its own game timing)" : "FrameFix is loaded (XIris provides its own game timing)";
         log("native: frame rate: %s is loaded, so the game's timing stays as it has it (XIris's own is off)", tool); return;
     }
     const auto base = reinterpret_cast<uintptr_t>(GetModuleHandleW(L"FFXiMain.dll"));
     const auto text = ClientText::loaded(base);
     if (const char *missing = discover_game_clock(text, sites_)) {
-        why_ = "its clock was not found in this game build";
+        why_ = "the game's clock could not be located in this build";
         log("native: frame rate: the game's timing stays as it has it (%s not found)", missing); return;
     }
     // Smooth motion's routines and their answers first: the tick functions answer through them from the moment they are ours.
@@ -111,7 +111,7 @@ void GameTime::init() {
     // The tick functions answer through ours. The calls are found now, after smooth motion has taken the ones it answers itself.
     const size_t calls = tick_calls_move(text, sites_.tick, reinterpret_cast<uintptr_t>(&tick_stub));
     if (!calls) {
-        why_ = "its tick functions could not be written";
+        why_ = "the game's timing routines could not be patched";
         log("native: frame rate: the game's timing stays as it has it (its tick functions could not be written)"); return;
     }
     for (const uintptr_t tick : sites_.tick) smooth_tick_entry(tick, tick + kTickLength);
@@ -233,8 +233,8 @@ void GameTime::frame(FrameLimit limit, HWND window, long player, uintptr_t entit
         tools_checked_ = ms;
         if (const char *tool = other_tool_ ? nullptr : other_frame_tool()) {
             other_tool_ = true;
-            why_ = tool[0] == 'T' ? "TrueFPS was loaded after XIris and holds the frame rate (unload it)"
-                                  : "FrameFix was loaded after XIris and holds the frame rate (unload it)";
+            why_ = tool[0] == 'T' ? "TrueFPS is controlling the frame rate. Unload TrueFPS to use XIris frame timing"
+                                  : "FrameFix is controlling the frame rate. Unload FrameFix to use XIris frame timing";
             log("native: frame rate: %s was loaded after XIris's timing: its own frame limit holds from now (unload it: XIris's "
                 "timing replaces it)", tool);
         }

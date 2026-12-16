@@ -701,7 +701,7 @@ void look_bounce_frame(const SceneRegistry &scene,const ZoneLight &light,bool ow
     long state; unsigned result;
     link.bounce_status(state,result);
     if (state!=look::PartReady || !link.bounce_light() || !link.bounce_reach()) {   // (made at its first use: helper_light_key)
-        bounce_state(state==look::PartFailed || link.bounce_unmade() ? "unavailable in the helper (xiris-helper.log says why)" : "waiting for the helper");
+        bounce_state(state==look::PartFailed || link.bounce_unmade() ? "unavailable in the lighting helper; see xiris-helper.log for details" : "waiting for the lighting helper");
         return;
     }
     if (bounce_link_!=link.serial()) {   // a new helper: its pictures are new, and nothing is lit yet
@@ -716,7 +716,7 @@ void look_bounce_frame(const SceneRegistry &scene,const ZoneLight &light,bool ow
         }
         bounce_link_=link.serial();
     }
-    if (bounce_srvs_[0]==UINT_MAX || bounce_srvs_[1]==UINT_MAX) { bounce_state("unavailable (no room for its pictures' views)"); return; }
+    if (bounce_srvs_[0]==UINT_MAX || bounce_srvs_[1]==UINT_MAX) { bounce_state("unavailable: could not allocate the required rendering resources"); return; }
     // The finest grid's meter spacing in units (native.rt_bounce_spacing, 0.5 to 4; each next grid four times coarser).
     static const float spacing=[] {
         const std::string text=cfg("native.rt_bounce_spacing","2");
@@ -797,7 +797,7 @@ void look_bounce_frame(const SceneRegistry &scene,const ZoneLight &light,bool ow
         bounce_ff_addr_=0;
         if (!b.alone) bounce_ff_frame_=r_.frame;
     }
-    bounce_state(lit ? "on" : "its light probes are being lit");
+    bounce_state(lit ? "on" : "calculating indirect lighting");
 }
 // At the cut, for a hand-off that traces our own light: the meters are re-lit around the character (light_centre_), not
 // the eye: in third person the eye circles the character, and grids that followed it slid with every turn of the
@@ -2593,7 +2593,7 @@ void helper_slot_fill(look::Slot &slot,UINT w,UINT h,const float (&jitter)[2],bo
     else sun_body_pool_.idle(r_.frame);   // none cast: what was kept for kSunBodyKeepFrames goes
     if (look_used_.sun && sun_light_frame_==r_.frame) {   // (otherwise look_sun_frame said why)
         sun_frames_+=slot.sun;
-        sun_state(slot.sun ? "active" : !helper_tex_.sun_term ? "waiting for its shared pictures" : !slot.motion_valid ?
+        sun_state(slot.sun ? "active" : !helper_tex_.sun_term ? "waiting for the images shared with the lighting helper" : !slot.motion_valid ?
                   "no motion picture this frame" : !targets.written(r_.frame) ? "our scenery did not draw this frame" :
                   "its pictures are another size");
     }
@@ -3225,11 +3225,11 @@ bool dlss_impossible() const {
 const char *dlss_blocked() const {
     static const char *why=[this] {
         DXGI_ADAPTER_DESC1 d{};
-        if (r_.adapter && SUCCEEDED(r_.adapter->GetDesc1(&d)) && d.VendorId!=0x10DE) return "not an NVIDIA graphics card";
+        if (r_.adapter && SUCCEEDED(r_.adapter->GetDesc1(&d)) && d.VendorId!=0x10DE) return "NVIDIA GPU required";
         const auto has=[](const std::wstring &folder) {
             return !folder.empty() && GetFileAttributesW((folder+L"\\nvngx_dlss.dll").c_str())!=INVALID_FILE_ATTRIBUTES;
         };
-        if (!has(nvidia_dir()) && !has(helper_dir())) return "NVIDIA's DLSS file (nvngx_dlss.dll) is not beside xiris-helper.exe";
+        if (!has(nvidia_dir()) && !has(helper_dir())) return "nvngx_dlss.dll is missing from the folder containing xiris-helper.exe";
         return "";
     }();
     return why;
@@ -3241,7 +3241,7 @@ const char *fsr_blocked() const {
     static const char *why=[] {
         for (const wchar_t *file:{L"\\amd_fidelityfx_loader_dx12.dll",L"\\amd_fidelityfx_upscaler_dx12.dll"})
             if (GetFileAttributesW((helper_dir()+file).c_str())==INVALID_FILE_ATTRIBUTES)
-                return "AMD's FSR files (amd_fidelityfx_loader_dx12.dll, amd_fidelityfx_upscaler_dx12.dll) are not beside xiris-helper.exe";
+                return "AMD FSR files (amd_fidelityfx_loader_dx12.dll and amd_fidelityfx_upscaler_dx12.dll) are missing from the folder containing xiris-helper.exe";
         return "";
     }();
     return why;
@@ -3261,12 +3261,12 @@ static const char *upscaler_name(uint32_t upscaler) { return upscaler==UpscalerF
 const char *dlss5_blocked() const {
     static const char *why=[this] {
         DXGI_ADAPTER_DESC1 d{};
-        if (r_.adapter && SUCCEEDED(r_.adapter->GetDesc1(&d)) && d.VendorId!=0x10DE) return "not an NVIDIA graphics card";
+        if (r_.adapter && SUCCEEDED(r_.adapter->GetDesc1(&d)) && d.VendorId!=0x10DE) return "NVIDIA GPU required";
         const auto has=[](const std::wstring &folder) {
             return !folder.empty() && GetFileAttributesW((folder+L"\\nvngx_dlssnr.dll").c_str())!=INVALID_FILE_ATTRIBUTES;
         };
         return has(nvidia_dir()) || has(helper_dir()) ? "" :
-            "NVIDIA's DLSS 5 file (nvngx_dlssnr.dll) is not beside xiris-helper.exe; XIris does not include it";
+            "nvngx_dlssnr.dll is missing from the folder containing xiris-helper.exe; XIris does not include this file";
     }();
     return why;
 }
@@ -3280,7 +3280,7 @@ const char *dlss5_why() const {
         dlss5_refused_=state==look::PartFailed;
     }
     return *dlss5_blocked() ? dlss5_blocked() : dlss5_refused_ ?
-        "NVIDIA's DLSS 5 would not start on this graphics card (NVIDIA's file runs on the RTX 50 series)" : "";
+        "DLSS 5 failed to initialize on this GPU; the NVIDIA library requires an RTX 50-series GPU" : "";
 }
 // On: asked for, not in the headset (each eye would need a DLSS 5 of its own, with its own pictures: not built), and
 // nothing in its way. From the first picture, the title screen included, as DLSS itself is.
@@ -3302,7 +3302,7 @@ const char *dlssg_blocked() const {
         const auto has=[](const std::wstring &folder) {
             return !folder.empty() && GetFileAttributesW((folder+L"\\nvngx_dlssg.dll").c_str())!=INVALID_FILE_ATTRIBUTES;
         };
-        return has(nvidia_dir()) || has(helper_dir()) ? "" : "NVIDIA's frame generation file (nvngx_dlssg.dll) is not beside xiris-helper.exe";
+        return has(nvidia_dir()) || has(helper_dir()) ? "" : "nvngx_dlssg.dll is missing from the folder containing xiris-helper.exe";
     }();
     return why;
 }
@@ -3313,14 +3313,15 @@ const char *framegen_dlss_why() const {
         fg_refused_=state==look::PartFailed && r_.look_link.between_most()==0;
     }
     return *dlss_blocked() ? dlss_blocked() : *dlssg_blocked() ? dlssg_blocked() : fg_refused_ || dlss_refused_ ?
-        "NVIDIA's frame generation is not available on this card (an RTX 40 or newer makes it)" : "";
+        "NVIDIA Frame Generation requires an RTX 40-series or newer GPU" : "";
 }
 // AMD's cannot run here: its loader or frame generation file is not beside the helper.
 const char *fsr_fg_blocked() const {
     static const char *why=[] {
         for (const wchar_t *file:{L"\\amd_fidelityfx_loader_dx12.dll",L"\\amd_fidelityfx_framegeneration_dx12.dll"})
             if (GetFileAttributesW((helper_dir()+file).c_str())==INVALID_FILE_ATTRIBUTES)
-                return "AMD's frame generation files (amd_fidelityfx_loader_dx12.dll, amd_fidelityfx_framegeneration_dx12.dll) are not beside xiris-helper.exe";
+                return "AMD Frame Generation files (amd_fidelityfx_loader_dx12.dll and amd_fidelityfx_framegeneration_dx12.dll) "
+                    "are missing from the folder containing xiris-helper.exe";
         return "";
     }();
     return why;
@@ -3407,7 +3408,7 @@ std::string look_values_state(const LookOptions &want) const {
     const char *rt=sun==look::PartReady ? (features & look::SunRays ? "yes" : "maps") : sun==look::PartFailed ? "no" : "unknown";
     const char *rt_why=sun==look::PartFailed ? "the helper could not start sun shadows" : "";
     const char *dlss_why=*dlss_blocked() ? dlss_blocked() : dlss_refused_ || (sr==look::PartFailed && sr_code==0xBAD00001u && want.upscaler==UpscalerDlss) ?
-        "NVIDIA says this graphics card has no DLSS" : "";
+        "this GPU does not support DLSS" : "";
     const char *dlss_available=*dlss_why ? "no" : want.upscaler==UpscalerDlss && (sr==look::PartReady || sr==look::PartStalled) ? "yes" : "unknown";
     // FSR the same way (any DirectX 12 card: only AMD's files can stand in its way before the helper tries).
     const char *fsr_why=*fsr_blocked() ? fsr_blocked() : "";
@@ -3424,9 +3425,9 @@ std::string look_values_state(const LookOptions &want) const {
     long traced_part=look::PartOff; unsigned traced_code=0;
     link.traced_status(traced_part,traced_code);
     const char *traced=!want.look || !look_.traced ? "off" : traced_frame_+1==r_.frame ? "on" :
-        !strcmp(rt,"maps") ? "no ray tracing on this graphics card" :
+        !strcmp(rt,"maps") ? "this GPU does not support Ray Tracing" :
         !want.traced ? (needs.empty() ? "starting" : needs.c_str()) :
-        want.view && want.view!=ViewBounce ? "a diagnostic view is shown" : traced_part==look::PartFailed && link.state()==LookLink::Ready &&
+        want.view && want.view!=ViewBounce ? "a diagnostic view is active" : traced_part==look::PartFailed && link.state()==LookLink::Ready &&
         link.acknowledged(helper_tex_.generation) ? "failed" : "starting";   // (a stopped helper's last word is not today's light)
     char s[2048];
     snprintf(s,sizeof s,"state_look=%s\nstate_look_reason=%s\nstate_helper=%s\nstate_dlss=%s\nstate_dlss_code=0x%08X\n"
@@ -3499,8 +3500,8 @@ std::string look_values_state(const LookOptions &want) const {
         // What the game itself lacks, for the panel (the zone's also on the screen): a zone it could not load, kept 5 s
         // first (a zone that loads late would start a new scene), and a game with 2 GB of address space (issue 26).
         "state_zone_notice="+(scenery_ && scenery_->registry.empty_zone_since && GetTickCount64()-scenery_->registry.empty_zone_since>=5000 ?
-            "The game could not load this zone, most likely for want of memory: only characters are drawn until the game is "
-            "restarted. xiris.log and XIris's README say more." : "")+"\n"+
+            "The zone could not load, likely due to insufficient game memory. Only characters will be visible until you restart "
+                "the game. See xiris.log and the XIris README for details." : "")+"\n"+
         "state_memory_notice="+memory_notice_+"\n"+
         // (Expanded Texture Memory: whether it runs, why not, and the size the game has)
         "texture_memory="+(!strcmp(texture_memory::state(),"on") || !strcmp(texture_memory::state(),"other") ? "1" : "0")+"\n"+
@@ -3621,11 +3622,11 @@ bool look_sun_frame(const SceneRegistry &scene,const DirectX::XMFLOAT3 &eye,cons
         }
         return false;
     }
-    if (link.state()!=LookLink::Ready || !link.scene()) { sun_state("waiting for the helper"); return false; }
+    if (link.state()!=LookLink::Ready || !link.scene()) { sun_state("waiting for the lighting helper"); return false; }
     {
         long state; unsigned result,casters,assets;
         link.sun_status(state,result,casters,assets);
-        if (state!=look::PartReady) { sun_state(state==look::PartFailed ? "unavailable in the helper" : "waiting for the helper to open the sun"); return false; }
+        if (state!=look::PartReady) { sun_state(state==look::PartFailed ? "unavailable in the lighting helper" : "waiting for the lighting helper to start shadow rendering"); return false; }
     }
     if (sun_link_!=link.serial() || !sun_assets_) {   // a new helper: its ring is new, every asset goes again
         sun_assets_=std::make_unique<RtAssets>(*this,r_);
@@ -3679,7 +3680,7 @@ bool look_sun_frame(const SceneRegistry &scene,const DirectX::XMFLOAT3 &eye,cons
             light_centre_.x,light_centre_.y,light_centre_.z,eye.x,eye.y,eye.z);
     }
     const D3DVECTOR &d=light.light.Direction;
-    if (light.light.Type!=D3DLIGHT_DIRECTIONAL || !(d.x!=0 || d.y!=0 || d.z!=0)) { sun_state("no directional light this frame"); return false; }
+    if (light.light.Type!=D3DLIGHT_DIRECTIONAL || !(d.x!=0 || d.y!=0 || d.z!=0)) { sun_state("no sunlight or moonlight to render this frame"); return false; }
     sun_light_[0]=d.x; sun_light_[1]=d.y; sun_light_[2]=d.z;
     sun_light_diffuse_[0]=light.light.Diffuse.r; sun_light_diffuse_[1]=light.light.Diffuse.g; sun_light_diffuse_[2]=light.light.Diffuse.b;
     {   // the same light in the world view's space (the view our scenery is about to be drawn with), for the game's layers
@@ -3694,7 +3695,7 @@ bool look_sun_frame(const SceneRegistry &scene,const DirectX::XMFLOAT3 &eye,cons
     // stays until then: our scenery drawn for our light with no light yet was a dull picture between the two. (The casters
     // above are sent meanwhile.)
     if (!link.acknowledged(helper_tex_.generation)) {
-        sun_state(link.in_first_run() ? LookLink::first_run_why : sun_opened_link_!=link.serial() ? "waiting for the helper to open its first pictures" : "waiting for the helper to open new pictures");
+        sun_state(link.in_first_run() ? LookLink::first_run_why : sun_opened_link_!=link.serial() ? "waiting for the lighting helper to open its first images" : "waiting for the lighting helper to open new images");
         return false;
     }
     sun_opened_link_=link.serial();
@@ -3703,7 +3704,7 @@ bool look_sun_frame(const SceneRegistry &scene,const DirectX::XMFLOAT3 &eye,cons
     const bool own=look_used_.sun_own && scenery_->color.own_ready();
     // (Into the helper's shared pictures themselves: none until it has them at this size.)
     if (!into.begin(helper_tex_,width,height,r_.frame,own,own && (look_used_.lamps_own || look_rt_mirrors()) && link.lamps_ready(),targets)) {
-        sun_state("waiting for the helper's pictures at this size");
+        sun_state("waiting for the lighting helper's images at this resolution");
         return false;
     }
     const uint32_t own_state=!look_used_.sun_own ? SunOwnOff : !own ? SunOwnNoShaders : !targets[2].ptr ? SunOwnNoPicture : SunOwnOn;

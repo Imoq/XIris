@@ -169,7 +169,7 @@ int main() {
             }
             ++checks;
         }
-        CHECK(seen >= 27);   // HDR's five, Flame-First Lamps, Water, DLSS 5 and its nineteen
+        CHECK(seen >= 27);   // HDR's five, Realistic Light Sources, Enhanced Water Rendering, DLSS 5 and its nineteen
     }
     // The Diagnostics page's box: the lines of xiris.ini it takes, read as the renderer reads the file (the last of a key counts, a
     // remark is not the value), and the file's other lines kept as they are.
@@ -198,15 +198,15 @@ int main() {
             return line;
         };
         bool off = true;
-        CHECK(says("1", "on", "320", off) == "The game has 320 MB of texture memory now." && !off);
-        CHECK(says("1", "on", "192", off) == "There was no room for more at this start: the game has 192 MB." && !off);
-        CHECK(says("0", "off", "192", off) == "The game has 192 MB of texture memory now." && !off);
-        CHECK(says("1", "other", "320", off) == "The game has 320 MB of texture memory now." && !off);
+        CHECK(says("1", "on", "320", off) == "Current texture memory: 320 MB." && !off);
+        CHECK(says("1", "on", "192", off) == "Not enough available address space to expand texture memory at startup. Current allocation: 192 MB." && !off);
+        CHECK(says("0", "off", "192", off) == "Current texture memory: 192 MB." && !off);
+        CHECK(says("1", "other", "320", off) == "Current texture memory: 320 MB." && !off);
         CHECK(says("1", "on", "0", off).empty() && says("1", "", "", off).empty());
-        for (const char *got : { "on", "other" }) CHECK(says("0", got, "320", off) == "Counts from the game's next start." && !off);
-        CHECK(says("1", "off", "192", off) == "Counts from the game's next start." && !off);
-        CHECK(says("1", "small", "192", off).find("only 2 GB") != std::string::npos && off);
-        CHECK(says("1", "unavailable", "0", off).find("did not find") != std::string::npos && off);
+        for (const char *got : { "on", "other" }) CHECK(says("0", got, "320", off) == "Requires a game restart." && !off);
+        CHECK(says("1", "off", "192", off) == "Requires a game restart." && !off);
+        CHECK(says("1", "small", "192", off).find("limited to 2 GB") != std::string::npos && off);
+        CHECK(says("1", "unavailable", "0", off).find("could not locate") != std::string::npos && off);
     }
     for (const char *vr : { "0", "1" })
         for (const char *traced : { "0", "1" })
@@ -247,7 +247,7 @@ int main() {
             CHECK(has("brightness", v, "cave_light") && !find(every(v), "cave_light").off && !find(every(v), "shaft_strength").off);
             // (the choice says so when it is not what the card runs)
             bool told = false;
-            for (const Row &r : rows("top", v)) told |= r.kind == Kind::State && r.label.find("can't ray trace") != std::string::npos;
+            for (const Row &r : rows("top", v)) told |= r.kind == Kind::State && r.label.find("not supported by this GPU") != std::string::npos;
             CHECK(told == (rt == "maps"));
         }
         for (const char *rt : {"yes", "maps", "no"}) {
@@ -302,10 +302,10 @@ int main() {
         const auto noted = [](const std::vector<Row> &list, const std::string &text) {
             return std::any_of(list.begin(), list.end(), [&](const Row &r) { return r.kind == Kind::State && r.label == text; });
         };
-        CHECK(noted(every(pt), "DLSS or FSR is required for Path Tracing.") && !noted(every(v), "DLSS or FSR is required for Path Tracing."));
+        CHECK(noted(every(pt), "Path Tracing requires DLSS or FSR.") && !noted(every(v), "Path Tracing requires DLSS or FSR."));
         // Path tracing that could not start (the helper's own state): said so, and the lighting that runs instead; nothing
         // while its parts are being made; on a card without rays only the choice's own line (Shadow Maps run there).
-        const std::string failed = "Path Tracing could not start: Ray Tracing runs instead. xiris-helper.log says why.";
+        const std::string failed = "Path Tracing failed to start. Using Ray Tracing instead. See xiris-helper.log for details.";
         Values told = pt;
         told["state_rt"] = "yes", told["state_traced"] = "failed";
         CHECK(noted(rows("top", told), failed));
@@ -346,7 +346,7 @@ int main() {
             hdr["sharpen"] = "0.300", hdr["default_sharpen"] = "0.100";   // (outside it)
             const Row h = section(hdr, "HDR (Trial)");
             CHECK(h.head && h.key == "hdr" && !h.reset && h.resets == (std::vector<std::string>{ "hdr", "hdr_white", "hdr_peak", "hdr_sun", "hdr_sky" }));
-            CHECK(find(every(hdr), "hdr_white").off && find(every(hdr), "hdr_white").reset && find(every(hdr), "hdr_white").needs == "Needs HDR (Trial).");
+            CHECK(find(every(hdr), "hdr_white").off && find(every(hdr), "hdr_white").reset && find(every(hdr), "hdr_white").needs == "Requires HDR (Trial)");
             CHECK(defaults_of(h.resets, hdr) == (Defaults{ { "hdr_white", "0" }, { "hdr_sky", "1.00" } }));
         }
         // DLSS 5 holds a preset that moves others: it is not sent, and follows the dials back to its own default.
@@ -367,11 +367,11 @@ int main() {
             const auto light = [&](const Values &with) { return usable(rows("light", with)); };
             CHECK(section(v, "Global Illumination (GI)").head && !find(light(v), "bounce_strength").key.empty());
             CHECK(!find(light(gi_off), "sun_bounce").key.empty() && find(light(gi_off), "bounce_strength").key.empty());
-            CHECK(find(every(gi_off), "bounce_strength").needs == "Needs Global Illumination (GI).");
+            CHECK(find(every(gi_off), "bounce_strength").needs == "Requires Global Illumination (GI)");
             Values traced = gi_off;
             traced["traced"] = "1";
             CHECK(section(traced, "Global Illumination").kind == Kind::Heading && !find(light(traced), "bounce_strength").key.empty());
-            CHECK(find(light(v), "traced_bounces").key.empty() && find(every(v), "traced_bounces").needs == "Needs Path Tracing.");
+            CHECK(find(light(v), "traced_bounces").key.empty() && find(every(v), "traced_bounces").needs == "Requires Path Tracing");
             for (const Row &r : light(v)) CHECK(r.label != "Path Tracing" && !r.off);
             Values maps = v;   // (no ray-traced lamps there: what is left of the page is how far lamps show)
             maps["sun_maps"] = "1";
@@ -380,12 +380,12 @@ int main() {
             Values off = v;
             off["sun"] = "0";
             CHECK(light(off).empty() && usable(rows("sky", off)).empty() && usable(rows("vr", v)).empty() && !usable(rows("preferences", off)).empty());
-            CHECK(find(every(off), "sun_tilt").needs == "Needs XIris's lighting: choose one at the top.");
+            CHECK(find(every(off), "sun_tilt").needs == "Requires XIris lighting. Select a lighting mode in the top bar.");
             off = v, off["look"] = "0";
-            CHECK(find(every(off), "sun_tilt").needs == "Needs XIris Graphics." && !usable(rows("display", off)).empty());
+            CHECK(find(every(off), "sun_tilt").needs == "Requires XIris Graphics" && !usable(rows("display", off)).empty());
             for (const Row &r : every(off)) CHECK(r.off ? !r.needs.empty() : r.needs.empty());
             off = v, off["dlss"] = "2";
-            CHECK(find(every(off), "world").needs.find("Set by the upscaler") == 0 && find(every(v), "world").needs.empty());
+            CHECK(find(every(off), "world").needs.find("Render Scale is controlled") == 0 && find(every(v), "world").needs.empty());
         }
         // The search: by name first, then by help, section and page; every word; greyed settings too; English names in
         // every language; nothing for no words.
@@ -399,6 +399,20 @@ int main() {
             CHECK(!lamp.empty() && lamp[0] == "lamp_strength" && std::count(dark.begin(), dark.end(), "min_light") == 1 && dark[0] == "sun_darkness");
             CHECK(!bounces.empty() && bounces[0] == "traced_bounces" && names("").empty() && names("   ").empty() && names("zzzz").empty());
             CHECK(search("water", all_rows(v))[0].page == page_of("surfaces"));
+            // ... and by the name a setting had before.
+            for (const auto &[old, key] : std::map<std::string, std::string>{ { "Brightness (Paper White)", "hdr_white" }, { "Sun & Moon Path Tilt", "sun_tilt" },
+                     { "Sun & Moon Size", "sun_size" }, { "Baked Shading", "paint_shade" }, { "Lamp GI Intensity", "bounce_lamp_strength" }, { "lamp size", "lamp_size" },
+                     { "Crystals Give Light", "lamps_crystals" }, { "Glowing Plant Lights", "lamps_plants" }, { "Flame-First Lamps", "lamps_flames" },
+                     { "Lanterns Glow From Within", "lamps_body" }, { "Most Effect Lights", "spell_most" }, { "Material Maps", "material_maps" },
+                     { "Reflections by Surface", "traced_surfaces" }, { "Water (Trial)", "water" }, { "Line Distance", "cel_fade" }, { "NVIDIA's Skin Mask", "dlss5_automask" },
+                     { "XIris's Mixing", "dlss5_mix" }, { "Keep XIris's Lighting", "dlss5_keep" }, { "DLSS 5 Colors", "dlss5_colors" }, { "Keep Bright Lights", "dlss5_lights" },
+                     { "Compare: Left Half", "dlss5_compare" }, { "Panel Size", "panel_size" }, { "Hold Sun & Moon", "sun_stage" }, { "Hour", "sun_hour" },
+                     { "Speed Up the Day", "sun_run" }, { "Minutes for a Whole Day", "sun_day_minutes" } }) {
+                const auto found = names(old.c_str());
+                const auto end = found.begin() + (std::min)(found.size(), size_t(2));   // (two: "Hour" is in both held-sun names)
+                if (std::find(found.begin(), end, key) == end) { std::printf("FAIL: the search for \"%s\" starts with %s\n", old.c_str(), found.empty() ? "nothing" : found[0].c_str()); return 1; }
+                ++checks;
+            }
             for (const Found &x : search("a", all_rows(v))) CHECK(x.row.kind != Kind::Heading && x.row.kind != Kind::State && !x.row.head);
         }
         // Cave Brightness, with a line saying what XIris takes the zone to be; path tracing runs in
@@ -410,28 +424,28 @@ int main() {
             return false;
         };
         CHECK(!find(every(cave), "traced_bodies").off && !find(every(cave), "cave_light").off &&
-              zone_said(cave, "a cave (the game's own marker)"));
+              zone_said(cave, "cave (game-defined)"));
         Values turning = cave;
         turning["state_zone_kind"] = "to_outdoors", turning["state_zone_change"] = "40";
-        CHECK(zone_said(turning, "turning cave light into sunlight, 40% done") && !zone_said(turning, "a cave ("));
+        CHECK(zone_said(turning, "Transitioning to outdoor lighting (40% complete)") && !zone_said(turning, "cave ("));
         Values judged = cave;
         judged["state_zone_kind"] = "outdoors", judged["state_zone_by"] = "light";
-        CHECK(zone_said(judged, "outdoors (judged by its light"));
+        CHECK(zone_said(judged, "outdoors (detected by XIris)"));
         Values open_fixed = cave;   // (Al'Taieu: marked fixed, lit as a held sun)
         open_fixed["state_zone_kind"] = "open_fixed";
-        CHECK(zone_said(open_fixed, "Al'Taieu") && !zone_said(open_fixed, "a cave ("));
+        CHECK(zone_said(open_fixed, "Al'Taieu") && !zone_said(open_fixed, "cave ("));
         Values dark = cave;
         dark["sun_own"] = "0", dark["state_rt"] = "maps";   // (shadow maps without our own light: nothing for it to keep)
-        CHECK(find(every(dark), "cave_light").off && !zone_said(dark, "This zone"));
+        CHECK(find(every(dark), "cave_light").off && !zone_said(dark, "Zone lighting"));
         CHECK(command("cave_light", "1.5") == "cave light 1.500" && remembered("cave_light") && !remembered("bounce_fill"));
         for (const char *gone : { "lamps_indoors", "lamps_indoor_light", "lamps_indoor_characters" })
             CHECK(!remembered(gone) && command(gone, "1").empty() && !shows("light", v, gone));
         CHECK(!remembered("gear_shine") && !remembered("bounce_ours") && !remembered("bounce_floor") && !remembered("bounce_caves"));
         // Always on now (look_always_on): no row, command or saved value for them; Character AO goes with AO, Lamps &
-        // Torches in GI with Lamp GI Intensity at 0 %, Show Baked Shading with Baked Shading at 0 %.
+        // Torches in GI with Indirect Lamp Lighting at 0 %, Show Baked Shading with Original Surface Shading at 0 %.
         // So are the ones kept at their starting values (foliage shadows, covered areas, the lamp fixes, GI's speed, path
         // tracing's sky) and the game's daylight layers (by the lighting). The Experimental tab, which held only those, now
-        // holds the trials: Flame-First Lamps, there and not on the Light tab, greyed without Ray-Traced Lamps.
+        // holds the trials: Realistic Light Sources, there and not on the Light tab, greyed without Ray-Traced Lamps.
         for (const char *k : { "sun_characters", "bodies_pixel", "lamps_marked", "sun_layers", "bounce_lamps", "ao_bodies",
                                "sun_cutouts", "plant_self", "sun_all", "bounce_speed", "lamps_place", "lamps_add", "lamps_single",
                                "lamps_models", "traced_sky", "traced_dome", "sun_layers_drawn" }) {
@@ -511,11 +525,11 @@ int main() {
             for (const Row &r : every(n)) active = active || (r.kind == Kind::State && r.label == "Active.");
             n["state_dlss5_available"] = "no", n["state_dlss5_why"] = "no file";
             for (const Row &r : every(n))
-                why = why || (r.kind == Kind::State && r.label == "DLSS 5 is unavailable: no file.");
+                why = why || (r.kind == Kind::State && r.label == "DLSS 5 unavailable: no file");
             CHECK(active && why && find(every(n), "dlss5").off && find(every(n), "dlss5_amount").off);
             // (its page says why, so the missing file can be added; on another maker's card there is no such page)
             CHECK(!usable(rows("dlss5", n)).empty());
-            n["state_dlss5_why"] = "not an NVIDIA graphics card";
+            n["state_dlss5_why"] = "NVIDIA GPU required";
             CHECK(usable(rows("dlss5", n)).empty());
             for (const Found &x : search("dlss 5", all_rows(n))) CHECK(x.row.key.rfind("dlss5", 0) != 0);   // (nor does the search find it)
             n["state_dlss5_why"] = "no file", n["state_vr"] = "1";
@@ -568,8 +582,8 @@ int main() {
         };
         Values normals = pt, classes = v;
         normals["traced_view"] = "6", classes["material_check"] = "1";
-        CHECK(said("checks", normals, "Floors purple") && !said("checks", pt, "Floors purple"));
-        CHECK(said("checks", classes, "terracotta ceramic") && !said("checks", v, "terracotta ceramic"));
+        CHECK(said("checks", normals, "Purple = floors") && !said("checks", pt, "Purple = floors"));
+        CHECK(said("checks", classes, "terracotta = ceramic") && !said("checks", v, "terracotta = ceramic"));
     }
 
     wchar_t temp[MAX_PATH];
@@ -645,7 +659,7 @@ int main() {
     CHECK(command("character Iris") == 1);
     frame();
     CHECK(sent == (std::vector<std::string>{ "defaults", command("sun_maps", "1"), command("traced", "1"), command("dlss", "1") }));
-    // Lamps & Torches in GI saved off comes over as Lamp GI Intensity at 0 %; the settings the lighting always has now
+    // Lamps & Torches in GI saved off comes over as Indirect Lamp Lighting at 0 %; the settings the lighting always has now
     // (look_always_on), saved by 1.0.13 away from what it has, are read no more and change nothing else.
     write(characters / L"Juno.txt", "format=2\nbounce_lamps=0\nbounce_lamp_strength=1.5\nsun_characters=0\nao_bodies=0\n");
     sent.clear();
@@ -721,7 +735,7 @@ int main() {
     init(nullptr, root.wstring());
     frame();
     CHECK(sent == std::vector<std::string>{ command("aniso", "4") });
-    // The panel's size is the player's: made larger it stays so, page after page, and another Panel Size takes it along.
+    // The panel's size is the player's: made larger it stays so, page after page, and another Panel Scale takes it along.
     {
         const auto size = [] { ImGuiWindow *w = ImGui::FindWindowByName("###xiris_panel"); return w ? w->Size : ImVec2(); };
         CHECK(command("") == 1);
@@ -846,8 +860,8 @@ int main() {
     const auto opened = [&] { command("hide"); command(""); return drawn(); };   // (opening reads the values again at once)
     const int plain = opened();
     CHECK(plain > 0 && opened() == plain);
-    const std::string zone = "The game could not load this zone, most likely for want of memory: only characters are drawn until "
-        "the game is restarted.", memory = "This game has 2 GB of memory to work with, not 4: pol.exe is not large-address-aware.";
+    const std::string zone = "The zone could not load, likely due to insufficient game memory. Only characters will be visible until "
+        "you restart the game.", memory = "The game is limited to 2 GB of address space: pol.exe is not Large Address Aware.";
     renderer["state_zone_notice"] = zone;
     CHECK(opened() >= plain + quads(zone));
     command("hide");
@@ -863,7 +877,7 @@ int main() {
     for (const char *why : { "", "missing", "other version" }) {
         renderer["state_helper_why"] = why;
         const std::string said = helper_stopped({ { "state_helper_why", why } }, restart);
-        CHECK(restart == (std::strcmp(why, "other version") != 0) && (said.find("xiris-helper.exe is not in the xiris folder") != std::string::npos) == !std::strcmp(why, "missing"));
+        CHECK(restart == (std::strcmp(why, "other version") != 0) && (said.find("xiris-helper.exe is missing") != std::string::npos) == !std::strcmp(why, "missing"));
         CHECK(opened() >= plain + quads(said) + (restart ? quads("Restart Lighting & Upscaling") : 0));
     }
     renderer.erase("state_helper");
@@ -974,7 +988,7 @@ int main() {
     ImGui::SetNextFrameWantCaptureMouse(true);
     command("hide");
     CHECK(frame() == nullptr && read(mouse) == "0");
-    // Panel Size: the panel's own (never sent), 100% at start, saved with the character's settings; with no window, the
+    // Panel Scale: the panel's own (never sent), 100% at start, saved with the character's settings; with no window, the
     // panel's size is the interface's own times it.
     CHECK(local("panel_size") && local_start("panel_size") == "100" && local_start("show_fps") == "0" && command("panel_size", "150").empty());
     // Check for Updates: the panel's own, on at start, never in a settings code. A release is newer part by part, as numbers.
@@ -994,16 +1008,17 @@ int main() {
     CHECK(!std::filesystem::exists(mouse));
 
     // i18n: strict format_safe checks (including field width/precision, flags, lone `%`, and mismatched specifiers).
-    CHECK(format_safe("Settings for %s.", "当前角色配置：%s"));
+    CHECK(format_safe("Settings for %s", "当前角色配置：%s"));
     CHECK(format_safe("%.0f%% darker", "变暗 %.0f%%"));
     CHECK(format_safe("0%: off.", "0% 为关闭。"));
-    CHECK(!format_safe("Settings for %s.", "缺少占位符"));
-    CHECK(!format_safe("Settings for %s.", "%s 多一个 %s"));
-    CHECK(!format_safe("Settings for %s.", "类型不对 %d"));
-    CHECK(!format_safe("Settings for %s.", "%999999999s"));
+    CHECK(format_safe("0% disables it.", "0% 关闭。"));
+    CHECK(!format_safe("Settings for %s", "缺少占位符"));
+    CHECK(!format_safe("Settings for %s", "%s 多一个 %s"));
+    CHECK(!format_safe("Settings for %s", "类型不对 %d"));
+    CHECK(!format_safe("Settings for %s", "%999999999s"));
     CHECK(!format_safe("%.2f units", "%.999f 单位"));
     CHECK(!format_safe("%+.0f%%", "%.0f%%"));
-    CHECK(!format_safe("Settings for %s.", "%s 孤立百分号 %"));
+    CHECK(!format_safe("Settings for %s", "%s 孤立百分号 %"));
     CHECK(!format_safe("%.0f%% darker", "未转义 %.0f%"));
     CHECK(!format_safe("Display", "孤立百分号 %"));
     CHECK(!format_safe("Display", "多出格式符 %s"));
@@ -1043,6 +1058,7 @@ int main() {
     write(settings / L"lang" / L"zh-CN.txt",
         "# override test\n"
         "Display=自定义显示\n"
+        "dred \\= 1 \\= on=等号 = 键\n"
         "Settings for %s.=%999999999s\n"
         "%.0f%% darker=未转义 %.0f%\n"
         "V-Sync=带格式符 %s\n");
@@ -1064,13 +1080,13 @@ int main() {
     CHECK(command("lang zh") == 1);
     frame();
     CHECK(read(settings / L"language.txt") == "2\n");
-    CHECK(pages()[0].title == "自定义显示");
-    CHECK(std::string(tr("Settings for %s.")) == "当前角色配置：%s");   // field-width override dropped
+    CHECK(pages()[0].title == "自定义显示" && std::string(tr("dred = 1 = on")) == "等号 = 键");   // (an equals sign in the English)
+    CHECK(std::string(tr("Settings for %s")) == "%s 的设置");   // field-width override dropped
     CHECK(std::string(tr("%.0f%% darker")) == "变暗 %.0f%%");          // lone-% override dropped
     CHECK(std::string(tr("V-Sync")) == "垂直同步 (V-Sync)");            // stray-%s override dropped
     // Dropped override log names both the file and the offending key.
     CHECK(std::any_of(log_lines.begin(), log_lines.end(), [](const std::string &l) {
-        return l.find("zh-CN.txt") != std::string::npos && l.find("Settings for %s.") != std::string::npos;
+        return l.find("zh-CN.txt") != std::string::npos && l.find("Settings for %s") != std::string::npos;
     }));
     CHECK(ImGui::GetIO().Fonts->Fonts.Size == 2);                       // lazy Chinese font loaded once
     CHECK(command("character Wren") == 1);
@@ -1110,7 +1126,7 @@ int main() {
             "%.0f%%", "%+.0f%%", "%.1f", "%.0f", "%.2f", "%.0f°", "%.2f°", "%.0fpx"
         };
         if (exact.count(s)) return true;
-        if (lang == 3 && s == "%.2f m") return true;   // meters unit in Japanese
+        if (lang == 3 && (s == "%.2f m" || s == "GPU")) return true;   // the same in Japanese
         return false;
     };
     // Extract every `tr("...")` string literal directly from src/native/panel/panel.cpp so rewording panel.cpp
@@ -1203,6 +1219,7 @@ int main() {
           { "framegen", "1" }, { "state_framegen", "waiting" }, { "sun", "0" }, { "sun_own", "0" }, { "state_sun", "starting" }, { "view", "9" } },
     };
 
+    log_lines.clear();
     for (int lang : { 2, 3 }) {
         set_panel_lang(lang, false);
         for (const std::string &s : panel_chrome) {
@@ -1213,6 +1230,21 @@ int main() {
             ++checks;
         }
         for (const StartLine &l : start_lines()) CHECK(std::string(tr(l.says)) != l.says);
+        for (const std::string &l : log_lines) CHECK(l.find("dropped unsafe") == std::string::npos);   // (every shipped translation is taken)
+        // The renderer's reasons inside a message too, one by one where it gives a list.
+        {
+            const auto said = [](const Values &v, const std::string &text) {
+                for (const Row &r : every(v)) if (r.kind == Kind::State && r.label.find(text) != std::string::npos) return true;
+                return false;
+            };
+            const std::string nvidia = "NVIDIA GPU required", sun_on = "Sun & Moon Shadow Rendering", pack = "some maps could not be loaded";
+            CHECK(tr(nvidia.c_str()) != nvidia && said({ { "state_dlss_available", "no" }, { "state_dlss_why", nvidia } }, tr(nvidia.c_str())));
+            const Values holds = { { "check_on", sun_on + ", Path Tracing" } };
+            CHECK(said(holds, std::string(tr(sun_on.c_str())) + ", " + tr("Path Tracing")) && !said(holds, sun_on));
+            const Values maps = { { "sun", "1" }, { "sun_own", "1" }, { "material_maps", "1" }, { "state_materials",
+                "Active: 12 textures with maps (3 matched by name), 4 without (" + pack + "); using XIris roughness values because the pack has none" } };
+            CHECK(said(maps, "12") && !said(maps, "Active") && !said(maps, pack) && !said(maps, "roughness"));
+        }
         // Check all three helper_stopped() messages translate in zh-CN and ja.
         for (const char *why : { "", "missing", "other version" }) {
             bool r1 = false, r2 = false;
@@ -1279,12 +1311,12 @@ int main() {
     {
         const Values v = { { "look", "1" }, { "sun", "1" }, { "sun_maps", "0" }, { "traced", "0" }, { "preset", "3" }, { "state_card", "Card X, driver 1.2.3.4" },
             { "state_window", "1600x900" }, { "state_world", "1600x900" }, { "state_zone", "246" }, { "sharpen", "0.500" }, { "default_sharpen", "0.100" },
-            { "aniso", "16" }, { "panel_size", "100" }, { "update_check", "1" }, { "state_dlss_why", "not an NVIDIA graphics card" } };
+            { "aniso", "16" }, { "panel_size", "100" }, { "update_check", "1" }, { "state_dlss_why", "NVIDIA GPU required" } };
         const auto has = [](const std::string &s, const char *part) { return s.find(part) != std::string::npos; };
         const Loaded ashita{ "Ashita 4.3.0.2", { "Addons 4.3", "thirdparty" } }, windower{ "Windower 4.7", { "LuaCore" } };
         const std::string a = report_text("1.0.15", "Windows 11 (build 26300)", ashita, "xiris 1.0|fps 1.1", { { "d3d12_debug", "1" } }, v);
         for (const char *part : { "XIris 1.0.15\n", "Launcher: Ashita 4.3.0.2\n", "Windows 11 (build 26300)", "Card X, driver 1.2.3.4", "Ray Tracing, preset High",
-                                  "Zone number: 246", "Changed settings (1): sharpen=0.500\n", "In xiris.ini: d3d12_debug=1", "dlss_why: not an NVIDIA graphics card",
+                                  "Zone number: 246", "Changed settings (1): sharpen=0.500\n", "In xiris.ini: d3d12_debug=1", "dlss_why: NVIDIA GPU required",
                                   "Plugins (2): Addons 4.3, thirdparty\n", "Add-ons (2): xiris 1.0, fps 1.1\n" }) {
             CHECK(has(a, part));
         }
@@ -1298,9 +1330,9 @@ int main() {
                                           { "state_cost_dlss5", "0.00" }, { "state_cost_limit", "card" } }) timed[k] = x;
         CHECK(frame_costs(v).empty() && frame_costs(timed).size() == 2 && !std::strcmp(frame_costs(timed)[0].name, "The Game"));
         CHECK(has(report_text("1", "", {}, "", {}, timed),
-            "Frame time: 8.3 ms, graphics card 7.9 ms (The Game 4.8, Lighting 3.1), Held back by the graphics card\n"));
+            "Frame time: 8.3 ms, graphics card 7.9 ms (The Game 4.8, Lighting 3.1), GPU limited\n"));
         timed["state_cost_limit"] = "framegen";
-        CHECK(!std::strcmp(frame_limit(timed), "Held by Frame Generation"));
+        CHECK(!std::strcmp(frame_limit(timed), "Limited by Frame Generation"));
         CHECK(!has(a, "Frame time"));
         CHECK(loaded_now().launcher.empty() && !system_name().empty());
     }
