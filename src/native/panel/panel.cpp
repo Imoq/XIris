@@ -65,7 +65,7 @@ std::atomic<bool> active{false}, mouse_taken{false};
 struct Event { int button; bool down; float wheel; };
 std::mutex event_mutex;
 std::vector<Event> events;
-bool swallowed[3] = {};   // a button whose press the game never saw: its release is kept from it too
+char swallowed[3] = {};   // a button whose press the game never saw (1) nor the add-ons (2): its release is kept from the same
 // Under Windower the game gets its clicks ahead of the filter here: Windower's add-on keeps them from it instead, by
 // this file beside the game's command file ("1" while the panel has the mouse), once it asks for it ("mouse-file").
 // Other authors' add-ons use it too, under Ashita (XIHQ): its name, place and words stay (docs/PLUGINS.md).
@@ -423,12 +423,7 @@ void run(const std::string &words) {
 // GetAsyncKeyState). Returns true when the game must not see the message: a press the panel takes, its release, and the
 // wheel while the panel has the mouse. Until a press the panel took is let go, the game's mouse messages say that button
 // is up (under Windower too, whose add-on keeps the press itself from here).
-bool keep_from_game(UINT m, WPARAM &w) {
-    static WPARAM held = 0, hidden = 0;
-    const WPARAM buttons = w & (MK_LBUTTON | MK_RBUTTON | MK_MBUTTON);
-    if (mouse_taken.load()) hidden |= buttons & ~held;
-    held = buttons, hidden &= buttons;
-    w &= ~hidden;
+bool take_mouse(UINT m, short wheel, bool ahead) {   // ahead: before the add-ons too; what is not the panel's comes again, from the loop
     int button = -1;
     bool down = false;
     switch (m) {
@@ -438,17 +433,51 @@ bool keep_from_game(UINT m, WPARAM &w) {
     case WM_RBUTTONUP: button = 1; break;
     case WM_MBUTTONDOWN: case WM_MBUTTONDBLCLK: button = 2, down = true; break;
     case WM_MBUTTONUP: button = 2; break;
-    case WM_MOUSEWHEEL:
-        if (!active.load()) return false;
-        { std::lock_guard<std::mutex> lock(event_mutex); events.push_back({-1, false, GET_WHEEL_DELTA_WPARAM(w) / float(WHEEL_DELTA)}); }
-        return mouse_taken.load();
+    case WM_MOUSEWHEEL: break;
     default: return false;
     }
-    if (active.load()) { std::lock_guard<std::mutex> lock(event_mutex); events.push_back({button, down, 0}); }
-    if (down) return swallowed[button] = mouse_taken.load();
-    const bool was = swallowed[button];
-    swallowed[button] = false;
-    return was;
+    const bool kept = button < 0 || down ? mouse_taken.load() : swallowed[button] > char(ahead);
+    if (ahead && !kept) return false;
+    if (active.load()) { std::lock_guard<std::mutex> lock(event_mutex); events.push_back({button, down, button < 0 ? wheel / float(WHEEL_DELTA) : 0}); }
+    if (button >= 0) swallowed[button] = down && kept ? char(1 + ahead) : 0;
+    return kept;
+}
+bool keep_from_game(UINT m, WPARAM &w) {
+    static WPARAM held = 0, hidden = 0;
+    const WPARAM buttons = w & (MK_LBUTTON | MK_RBUTTON | MK_MBUTTON);
+    if (mouse_taken.load()) hidden |= buttons & ~held;
+    held = buttons, hidden &= buttons;
+    w &= ~hidden;
+    return take_mouse(m, m == WM_MOUSEWHEEL ? GET_WHEEL_DELTA_WPARAM(w) : 0, false);
+}
+
+// Ashita and its add-ons see a click or a key before the game's loop does: a click on the panel also pressed the add-on's
+// window under it, and a search typed here opened an add-on's chat and was said in it. Windows asks the newest hook first,
+// so the panel's are set anew each time it opens.
+HHOOK mouse_hook = nullptr, key_hook = nullptr;
+LRESULT CALLBACK first_mouse(int code, WPARAM m, LPARAM l) {
+    const auto &e = *reinterpret_cast<const MOUSEHOOKSTRUCTEX *>(l);
+    // (not the click that brings the game forward: taken here, Windows would leave the game behind)
+    if (code == HC_ACTION && e.hwnd == window && GetForegroundWindow() == window && take_mouse(UINT(m), short(HIWORD(e.mouseData)), true)) return 1;
+    return CallNextHookEx(nullptr, code, m, l);
+}
+LRESULT CALLBACK first_key(int code, WPARAM key, LPARAM l) {
+    if (code == HC_ACTION && keep_key(unsigned(key), l)) return 1;
+    return CallNextHookEx(nullptr, code, key, l);
+}
+void go_first(bool shows, bool opened) {
+    static int now = 0;
+    const int want = !window || !shows ? 0 : opened ? 2 : 1;
+    if (want == now) return;
+    now = want;
+    if (mouse_hook) UnhookWindowsHookEx(mouse_hook);
+    if (key_hook) UnhookWindowsHookEx(key_hook);
+    mouse_hook = key_hook = nullptr;
+    if (!want) return;
+    const DWORD thread = GetWindowThreadProcessId(window, nullptr);
+    mouse_hook = SetWindowsHookExW(WH_MOUSE, first_mouse, nullptr, thread);
+    key_hook = SetWindowsHookExW(WH_KEYBOARD, first_key, nullptr, thread);
+    if (!mouse_hook || !key_hook) xi12::log("native: panel: add-ons may see the panel's clicks and keys (error %lu)", GetLastError());
 }
 using Peek = BOOL(WINAPI *)(LPMSG, HWND, UINT, UINT, UINT);
 Peek game_peek = nullptr;
@@ -458,8 +487,6 @@ BOOL WINAPI peek(LPMSG msg, HWND h, UINT first, UINT last, UINT remove) {
     // shortcut: a message only looked at (PM_NOREMOVE) is passed as it is; FFXI takes each one off the queue as it reads it
     if (got && msg && (remove & PM_REMOVE) && msg->hwnd == window && msg->message >= WM_MOUSEFIRST && msg->message <= WM_MOUSELAST &&
         keep_from_game(msg->message, msg->wParam))
-        msg->message = WM_NULL;
-    if (got && msg && (remove & PM_REMOVE) && msg->hwnd == window && msg->message >= WM_KEYFIRST && msg->message <= WM_KEYLAST && keep_key_message(*msg))
         msg->message = WM_NULL;
     return got;
 }
@@ -1380,6 +1407,7 @@ void init(HWND w, const std::wstring &dll_folder) {
 void shutdown() {
     xi12::native::look_settings_panel(nullptr);
     active = false, mouse_taken = false;
+    go_first(false, false);
     unfollow_game_mouse();
     if (!mouse_file.empty()) DeleteFileW(mouse_file.c_str());
     mouse_file.clear(), mouse_written = -1;
@@ -1412,6 +1440,7 @@ ImDrawData *frame(unsigned width, unsigned height) {
     const bool labels = lamp_labels_fresh(now);
     const bool shows = open || fps_on || !notice.empty() || labels;
     active = shows;
+    go_first(shows, open);
     if (!shows || !width || !height) {
         mouse_taken = false, fps_since = -1;
         tell_mouse(false);
