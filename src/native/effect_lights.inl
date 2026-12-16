@@ -491,9 +491,9 @@ void effect_sea_note(D3DPRIMITIVETYPE type,UINT primitives) {
             return size_t(at)-from.first;
         });
     }
-    // (its colour factor's alpha, which each of the game's sheets fades by: 0.12 and more on those that show; one that
+    // (its colour factor's alpha, which each of the game's sheets fades by: an eighth and more on those that show; one that
     // does not is looked at again every 64 frames, as it may come up: Ro'Maeve's water by the moon)
-    const bool shown=(rs_[D3DRS_TEXTUREFACTOR]>>24)>=24;
+    const bool shown=(rs_[D3DRS_TEXTUREFACTOR]>>24)>=32;
     const auto water=scene.note_water_body(s,shown);
     if(water.changed && effect_sea_said_<16)
         log("native: water: the game's sheet at %.2f over %.0f %.0f to %.0f %.0f %s%s",s.height,s.x0,s.z0,s.x1,s.z1,
