@@ -1250,7 +1250,23 @@ int main(int argc,char **argv) {
             away.view_origin={0,-2,250};CHECK(!audit.view_admits(away,1,audit.view_main_eye));   // beyond the draw distance
             away.view_origin={0,-2,50};CHECK(!audit.view_admits(away,1,audit.view_main_eye));    // near: the game's rules alone
             away.view_origin={0,-2,150};away.admission=SceneryAdmission::Fixed;CHECK(!audit.view_admits(away,1,audit.view_main_eye));   // doors keep theirs
+            away.admission=SceneryAdmission::Ordinary;
+            for(auto &m:away.lods) m=std::make_shared<SceneryAsset>();
+            CHECK(audit.view_admits(away,1,audit.view_main_eye));
+            for(auto &m:away.lods) m->untextured=true;
+            CHECK(!audit.view_admits(away,1,audit.view_main_eye));   // no texture: never brought in from afar
             audit.far_distance=0;
+        }
+        {   // The stand-ins for list 1: a piece it leaves out over a listed one. Where list 2 holds both, only an untextured one.
+            auto held=std::make_unique<SceneRegistry>(); auto &r=*held;   // (on the heap: main's stack is full)
+            r.view_grid.lists.push_back({{1,0,0,0,0}}); r.view_grid.lists.push_back({{1,1,1,0,1}});
+            for(uint32_t i=0;i<5;++i) {
+                auto &p=r.objects[i+1]; p.owned=true; p.view_pool=0; p.view_index=i; p.world_bounds_any=true;
+                const float x=i==4?10.f:0.f; p.world_bounds={{x,0,0},{x+4,4,4}};
+                for(auto &m:p.lods) { m=std::make_shared<SceneryAsset>(); m->untextured=i==2 || i==4; }
+            }
+            // 1 textured, listed with 0 elsewhere: kept. 2 untextured over 0: out. 3 never with 0: out. 4 untextured over nothing: kept.
+            CHECK((r.stand_ins(1)==std::vector<uint8_t>{0,0,1,1,0}));
         }
         selected.view_index=2;CHECK(!audit.selected_for_view(selected,0));audit.record_view_selection(selected,1);
         CHECK(audit.selected_for_view(selected,1) && !audit.selected_for_view(selected,0));
@@ -2200,6 +2216,15 @@ int main(int argc,char **argv) {
             decoded=read_scenery_asset(uintptr_t(asset_memory),world,scenery,true);
             CHECK(decoded->covered && decoded->empty && decoded->plain_stream && decoded->kind==3);
             CHECK(refresh_scenery_textures(*decoded,world,scenery));
+            {   // Untextured: no part has a texture record (one still loading has), and the model is not the game's water.
+                SceneryAsset flat; flat.source=uintptr_t(asset_memory); flat.kind=3; flat.covered=flat.plain_stream=true; flat.surfaces.resize(1);
+                store(part_memory,world.mesh_buffer,0x10); store(texture_record,world.cutout.texture_alternate,0);
+                CHECK(refresh_scenery_textures(flat,world,scenery) && flat.untextured);
+                store(part_memory,scenery.texture,uint32_t(uintptr_t(texture_record)));
+                CHECK(refresh_scenery_textures(flat,world,scenery) && !flat.untextured);
+                store(part_memory,scenery.texture,0); memcpy(flat.name,"water0",7);
+                CHECK(refresh_scenery_textures(flat,world,scenery) && !flat.untextured);
+                store(part_memory,world.mesh_buffer,0); }
             store(part_memory,scenery.bump_vertices,0);   // the scenery reading's revision does read it
             const auto plain=scenery_asset_revision(uintptr_t(asset_memory),world,scenery,true);
             CHECK(plain!=scenery_asset_revision(uintptr_t(asset_memory),world,scenery));
