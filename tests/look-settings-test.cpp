@@ -1530,6 +1530,10 @@ int main() {
             // noon, none.
             CHECK(look_sky_dawn(0xb4af76) == 1.f && look_sky_dawn(0xe2a65c) == 1.f && look_sky_dawn(0x5c5b52) > 0.6f && look_sky_dawn(0x5c5b52) < 0.8f);
             CHECK(look_sky_dawn(0x5c7578) == 0.f && look_sky_dawn(0x0e0e14) == 0.f && look_sky_dawn(0x9ab9da) == 0.f && look_sky_dawn(0) == 0.f);
+            // The sun's glow: whole at noon and at half of it, less under a weather, none when none is drawn; with the sun
+            // right behind the camera, where the game never draws it, the last reading.
+            CHECK(look_sky_clear(0.376f, 0.f, 0.f) == 1.f && look_sky_clear(0.2f, -1.f, 0.f) == 1.f && std::fabs(look_sky_clear(0.094f, 1.f, 1.f) - 0.5f) < 1e-5f);
+            CHECK(look_sky_clear(0.f, 0.96f, 0.7f) == 0.7f && look_sky_clear(0.f, 0.5f, 0.7f) == 0.f && look_sky_clear(0.f, -1.f, 1.f) == 0.f);
         }
         LookOptions off = w; off.look = 0;
         const LookOptions e = look_effective(off);
