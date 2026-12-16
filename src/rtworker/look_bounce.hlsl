@@ -807,10 +807,11 @@ float3 water_sky(float3 toward, inout uint rng) {
 }
 // The game's own water where it is not our scenery: a sheet the game draws with depth over our scenery or over nothing
 // of ours (Valkurm's open sea over its sea floor; the moving water on Bastok Markets' canals, over their water plane).
-// Told by what the picture's depth holds: nearer than our scenery there, under the eye, and level (the same height
-// twelve pixels up or down the picture, to a fiftieth of a unit and a two-thousandth of its distance: a fish or a
-// rider's leg is not). `at`: its point. Taken for the game's own draw, as everything else the game draws is, such
-// water mirrored nothing: a straight line across Valkurm's sea, teal outlines along its cliffs.
+// Told by what the picture's depth holds: nearer than our scenery there, under the eye, and level or sloping gently (the
+// same height twelve pixels up or down the picture, to a fiftieth of a unit, a two-thousandth of its distance and a slope
+// of twenty degrees, as Eastern Altepa's sea falls away and Fort Karugo-Narugo's rises: a fish or a rider's leg is
+// not). `at`: its point. Taken for the game's own draw, as everything else the game draws is, such water
+// mirrored nothing: a straight line across Valkurm's sea, teal outlines along its cliffs.
 bool truth_cover(int2 px, out float3 at) {
     at = 0;
     if (any(px < 0) || px.x >= int(size.x) || px.y >= int(size.y)) return false;
@@ -828,7 +829,8 @@ bool truth_sheet(int2 px, out float3 at) {
     if ((traced_job.x & 768) == 768 && view_sun_depth[uint3(px, 0)] < 1 && view_paint[uint3(px, 0)].a > 0.998) return false;
     const float near = 0.02 + 0.0005 * length(at - from);
     float3 by;
-    return (truth_cover(px + int2(0, 12), by) && abs(by.y - at.y) < near) || (truth_cover(px - int2(0, 12), by) && abs(by.y - at.y) < near);
+    return (truth_cover(px + int2(0, 12), by) && abs(by.y - at.y) < near + 0.36 * length(by.xz - at.xz)) ||
+           (truth_cover(px - int2(0, 12), by) && abs(by.y - at.y) < near + 0.36 * length(by.xz - at.xz));
 }
 // A character nearer than `reach` along a ray, from `near` on (characters are in the rays where they cast, show.w):
 // how far, and its colour (its textures' average, look_bodies.cpp: after the job's 128 fades, look::max_bodies). A body
