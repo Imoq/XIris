@@ -858,7 +858,10 @@ int main() {
         const auto press = [](const char *where, const char *name) {
             for (ImGuiWindow *w : ImGui::GetCurrentContext()->Windows) {
                 const char *match = std::strstr(w->Name, where);
-                if (w->WasActive && match && !std::strchr(match + 1, '/')) ImGui::ActivateItemByID(w->GetID(name));
+                if (!w->WasActive || !match || std::strchr(match + 1, '/')) continue;
+                // The wide Diagnostics page scopes its buttons to the support table.
+                const ImGuiID seed = std::strcmp(where, "##xiris_page") == 0 ? w->GetID("##support") : w->ID;
+                ImGui::ActivateItemByID(ImHashStr(name, 0, seed));
             }
             frame(), frame(), frame();
         };
@@ -1046,7 +1049,7 @@ int main() {
             "2x", "3x", "4x", "30", "60", "90", "120", "144", "165", "240", "360", "64", "128", "256", "512",
             "5 FPS", "10 FPS", "15 FPS", "30 FPS", "60 FPS", "HDR", "100 nits", "150 nits", "200 nits", "250 nits", "300 nits", "400 nits", "600 nits", "800 nits", "1000 nits", "1500 nits", "2000 nits",
             "50%", "60%", "70%", "75%", "80%", "90%", "100%", "110%", "125%", "150%", "175%", "200%",
-            "%.0f%%", "%+.0f%%", "%.1f", "%.0f"
+            "%.0f%%", "%+.0f%%", "%.1f", "%.0f", "%.2f", "%.0f°", "%.2f°", "%.0fpx"
         };
         if (exact.count(s)) return true;
         if (lang == 3 && s == "%.2f m") return true;   // meters unit in Japanese

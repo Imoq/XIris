@@ -253,7 +253,7 @@ std::vector<Row> display(const C &c) {
             "blurring into the distance."),
         slider("sharpen", "Sharpening", 0, 100, PCT, 100, "Edges and fine detail made crisper after upscaling, or at Render "
             "Scale 100%. Menus and names are not affected. 0%: off."),
-        slider("draw_distance", "Draw Distance", 0, 2000, "%.0f units", 1, "How far away the zone's land is drawn. The game "
+        slider("draw_distance", "Draw Distance", 0, 2000, "%.0f", 1, "How far the land is drawn, in game units. The game "
             "stops drawing it well before the edge of the zone, wherever you stand, whatever its own draw distance. Nearer "
             "than 100 units the game decides as before. Farther costs frame rate. 0: off, the game's own."),
         toggle("draw_fog", "Distant Fog", "The game's fog stays as it is near you, and far land shows faintly through it, "
@@ -358,14 +358,14 @@ std::vector<Row> sun(const C &c) {
         slider("rock_soft", "Terrain Shadow Smoothing", 0, 100, PCT, 100, "Where a rock turns from the light, Smooth cuts "
             "the light face by face. Higher: the cut follows the rock's rounded shape, a soft fade across its faces.")
             .indent(3).off(!own || c.num("sun_rock") != 0),
-        slider("sun_tilt", "Sun & Moon Path Tilt", 0, 45, "%.0f degrees", 1, "The sun and moon cross the sky a little to "
+        slider("sun_tilt", "Sun & Moon Path Tilt", 0, 45, "%.0f°", 1, "The sun and moon cross the sky a little to "
             "the south: south walls lit, north walls in shade, shadows lean. 0: straight overhead, as in the game.")
             .indent(1).off(!own),
         slider("night", "Night Darkness", 0, 100, PCT, 100, "Outdoors, nights get darker from dusk and lighter again by "
             "morning, while lamps keep their light. 0%: the game's nights.").indent(1).off(!own),
         toggle("sun_soft", "Soft Shadows", "A shadow's edge is sharp near what casts it and softer the farther away it "
             "is, as with real sunlight. Off: hard edges.").indent(1).off(!own),
-        slider("sun_size", "Sun & Moon Size", 0.1, 2, "%.2f degrees", 1, "How wide the sun and moon are in the sky, which "
+        slider("sun_size", "Sun & Moon Size", 0.1, 2, "%.2f°", 1, "How wide the sun and moon are in the sky, which "
             "sets how soft shadow edges get. 0.53 is the real size.").indent(2).off(!own || !c.on("sun_soft")),
         slider("material_maps", "Material Maps", 0, 125, PCT, 100, "Surface detail from a material pack (none is included): "
             "stone, sand and wood catch the sun, moon and ray-traced lamps in their grain; with reflections, "
@@ -436,7 +436,7 @@ std::vector<Row> shade(const C &c) {
     return {
         slider("sun_darkness", "Shadow Darkness", -100, 100, "%+.0f%%", 100, "How dark the shade is on ground, rock, "
             "buildings and plants: cast shadows and faces turned from the light. Above 0% darker, below lighter."),
-        slider("sun_characters_shade", "Character Shadow Darkness", 0, 100, "%.0f%% darker", 100, "How dark players, NPCs and "
+        slider("sun_characters_shade", "Character Shadow Darkness", 0, 100, "%.0f%%", 100, "How dark players, NPCs and "
             "monsters are where the sun doesn't reach them. The game keeps them about twice as bright as the ground "
             "there; about 50% matches the ground.").why("Path Tracing lights characters itself"),
         slider("paint_shade", "Baked Shading", 0, 100, PCT, 100, "How much of the shade the game painted into the "
@@ -448,7 +448,7 @@ std::vector<Row> shade(const C &c) {
             "and lamp light are not touched; plants and fences don't count.").rays(),
         slider("ao_strength", "AO Intensity", 0, 100, PCT, 100, "How much of that light a fully closed-in spot loses.")
             .indent(1).off(ao).rays(),
-        slider("ao_radius", "AO Radius", 0.25, 4, "%.2f units", 1, "How far away something still counts as closing a spot "
+        slider("ao_radius", "AO Radius", 0.25, 4, "%.2f", 1, "The distance in game units that counts as closing a spot "
             "in. Small: thin lines in creases. Large: wide, soft shading.").indent(1).off(ao).rays(),
     };
 }
@@ -474,7 +474,7 @@ std::vector<Row> lamps(const C &c) {
         slider("lamp_strength", "Lamp Intensity", 0, 300, PCT, 100, "100%: the game's own strength.").indent(1).off(off),
         slider("lamp_reach", "Lamp Range", 100, 400, PCT, 100, "How far a lamp's light carries. 100% fades out where "
             "the game stops it; higher lets it thin out farther away, as real light does.").indent(1).off(off),
-        slider("lamp_size", "Lamp Size", 0, 1, "%.2f units", 1, "How wide a lamp is, which sets how soft its "
+        slider("lamp_size", "Lamp Size", 0, 1, "%.2f", 1, "Lamp width in game units sets how soft its "
             "shadows are. 0: a point of light, hard edges.").indent(1).off(off),
         slider("lamps_far", "Lamp Draw Distance", 100, 500, PCT, 100, "How far away the game keeps showing a lamp's "
             "flame, glow and crystal, and the glass they hang in (Port Jeuno's wall lanterns go out at about 25 units, "
@@ -500,7 +500,7 @@ std::vector<Row> lamps(const C &c) {
         toggle("effect_mine", "Your Effects", "What you use.").off(fx_off),
         toggle("effect_players", "Other Players' Effects", "What other players use.").off(fx_off),
         toggle("effect_others", "Monsters' & NPCs' Effects", "What monsters and NPCs use, on you or anyone.").off(fx_off),
-        slider("spell_reach", "Effect Light Range", 3, 15, "%.1f units", 1, "How far an effect's light carries.").off(fx_off),
+        slider("spell_reach", "Effect Light Range", 3, 15, "%.1f", 1, "How far the light reaches, in game units.").off(fx_off),
         choice("spell_most", "Most Effect Lights", { { 64, "64" }, { 128, "128" }, { 256, "256" }, { 512, "512" } },
             "The most effect lights at once; past it the farthest from the camera go dark first. Lower it if big fights slow "
             "your card down.").off(fx_off),
@@ -783,7 +783,7 @@ std::vector<Row> vr(const C &c) {
         heading("Image Quality"),
         row(Kind::Modes, "vr_dlss", c.is("state_upscaler", "fsr") ? "VR FSR / Native AA" : "VR DLSS / DLAA",
             "The headset's own upscaling mode (with the upscaler on the Image Quality page), apart from the desktop one.").off(u.blocked).dlaa(u.dlaa),
-        slider("vr_edge", "Lens Edge Optimization", 0, 60, "%.0f degrees", 1, "Beyond this angle from the middle of each "
+        slider("vr_edge", "Lens Edge Optimization", 0, 60, "%.0f°", 1, "Beyond this angle from the middle of each "
             "lens, where the lens blurs the picture anyway, shadows, lamp light and AO are worked out for one pixel in "
             "four, and Volumetric Lighting takes half its steps: faster. 0: every pixel in full."),
         toggle("vr_spacewarp", "Spacewarp", "A new picture at every headset refresh, also between the game's frames: the "
@@ -798,13 +798,13 @@ std::vector<Row> vr(const C &c) {
         heading("Menu Panel"),
         slider("headset_ui_dist", "Menu Distance", 0.5, 5, "%.2f m", 1, "How far in front of you the game's menus hang.")
             .headset().indent(1),
-        slider("headset_ui_size", "Menu Size", 20, 140, "%.0f degrees", 1, "How wide the menus are, as an angle of your view.")
+        slider("headset_ui_size", "Menu Size", 20, 140, "%.0f°", 1, "How wide the menus are, as an angle of your view.")
             .headset().indent(1),
-        slider("headset_ui_down", "Menu Vertical Offset", -60, 60, "%.0f degrees", 1, "How far below straight ahead the menus hang "
+        slider("headset_ui_down", "Menu Vertical Offset", -60, 60, "%.0f°", 1, "How far below straight ahead the menus hang "
             "(below 0: above it).").headset().indent(1),
-        slider("headset_menu_width", "Menu Resolution Width", 640, 7680, "%.0f pixels", 1, "The game's menu resolution, from "
+        slider("headset_menu_width", "Menu Resolution Width", 640, 7680, "%.0fpx", 1, "The game's menu resolution, from "
             "the next game start (when your launch profile takes it).").headset().indent(1),
-        slider("headset_menu_height", "Menu Resolution Height", 480, 4320, "%.0f pixels", 1, "As the width: from the next game start.")
+        slider("headset_menu_height", "Menu Resolution Height", 480, 4320, "%.0fpx", 1, "As the width: from the next game start.")
             .headset().indent(1),
         heading("Names & Target"),
         slider("headset_labelscale", "Nameplate Size", 0.25, 3, "%.2f x", 1, "The names over characters.").headset().indent(1),
