@@ -809,8 +809,9 @@ float3 water_sky(float3 toward, inout uint rng) {
 // of ours (Valkurm's open sea over its sea floor; the moving water on Bastok Markets' canals, over their water plane).
 // Told by what the picture's depth holds: nearer than our scenery there, under the eye, and level or sloping gently (the
 // same height twelve pixels up or down the picture, to a fiftieth of a unit, a two-thousandth of its distance and a slope
-// of twenty degrees, as Eastern Altepa's sea falls away and Fort Karugo-Narugo's rises: a fish or a rider's leg is not). `at`: its point. Taken for the game's own draw, as everything else the game draws is, such
-// water mirrored nothing: a straight line across Valkurm's sea, teal outlines along its cliffs.
+// of twenty degrees, as Eastern Altepa's sea falls away and Fort Karugo-Narugo's rises: a fish or a rider's leg is
+// not). `at`: its point. Taken for the game's own draw, as everything else the game draws is, such water
+// mirrored nothing: a straight line across Valkurm's sea, teal outlines along its cliffs.
 bool truth_cover(int2 px, out float3 at) {
     at = 0;
     if (any(px < 0) || px.x >= int(size.x) || px.y >= int(size.y)) return false;
