@@ -50,20 +50,28 @@ Loaded loaded_now() {
 
 std::vector<Cost> frame_costs(const Values &v) {
     static const struct { const char *key; Cost cost; } kinds[] = {
-        { "state_cost_light", { "Lighting", 0, 0xFFFF9BA7 } }, { "state_cost_reflect", { "Reflections", 0, 0xFFC9B64F } },
-        { "state_cost_upscale", { "Upscaling", 0, 0xFF5BB8F2 } }, { "state_cost_dlss5", { "DLSS 5", 0, 0xFF7BC96F } },
-        { "state_cost_framegen", { "Frame Generation", 0, 0xFFB48CE8 } }, { "state_cost_world", { "World & Interface", 0, 0xFFD0AA86 } },
-        { "state_cost_other", { "Other", 0, 0xFF8A8A8A } } };
+        { "state_cost_light", { "Lighting", 0, 0xFFFF9BA7,
+            "Sun and moon, lamps, spells, global illumination, ambient occlusion and path tracing." } }, { "state_cost_reflect", { "Reflections", 0, 0xFFC9B64F,
+            "Ray-traced reflections on water and surfaces." } },
+        { "state_cost_upscale", { "Upscaling", 0, 0xFF5BB8F2,
+            "DLSS or FSR, with the grain remover where it is theirs." } }, { "state_cost_dlss5", { "DLSS 5", 0, 0xFF7BC96F,
+            "DLSS 5's own pass." } },
+        { "state_cost_framegen", { "Frame Generation", 0, 0xFFB48CE8,
+            "Making the frames between the game's own." } }, { "state_cost_world", { "The Game", 0, 0xFFD0AA86,
+            "Drawing the game itself: scenery, characters, effects, menus and text. XIris does not change the menus, but the graphics card still draws them." } },
+        { "state_cost_other", { "Other", 0, 0xFF8A8A8A,
+            "Small steps between the rest." } } };
     std::vector<Cost> out;
     for (const auto &k : kinds)
-        if (const double ms = num(v, k.key); ms >= 0.05) out.push_back({ k.cost.name, ms, k.cost.colour });
+        if (const double ms = num(v, k.key); ms >= 0.05) out.push_back(k.cost), out.back().ms = ms;
     std::stable_sort(out.begin(), out.end(), [](const Cost &a, const Cost &b) { return a.ms > b.ms; });
     return out;
 }
 const char *frame_limit(const Values &v) {
     const auto it = v.find("state_cost_limit");
     const std::string by = it == v.end() ? "" : it->second;
-    return by == "card" ? "Held back by the graphics card" : by == "fps" ? "Held by the FPS limit" : by == "vsync" ? "Held by V-Sync" :
+    return by == "card" ? "Held back by the graphics card" : by == "fps" ? "Held by the FPS limit" : by == "framegen" ? "Held by Frame Generation" :
+           by == "vsync" ? "Held by V-Sync" :
            by == "processor" ? "Held back by the processor" : "";
 }
 

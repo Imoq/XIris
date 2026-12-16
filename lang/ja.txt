@@ -33,7 +33,6 @@ Where the graphics card's time goes. The largest part is the first place to look
 Measuring...=計測中...
 Frame=フレーム
 Graphics Card=グラフィックカード
-World & Interface=世界と画面表示
 Other=その他
 Held back by the graphics card=グラフィックカードが上限
 Held back by the processor=CPU が上限
@@ -41,6 +40,17 @@ Held by the FPS limit=FPS の上限で制限中
 Held by V-Sync=V-Sync で制限中
 Frame Time Breakdown=フレーム時間の内訳
 Under the FPS: how long a frame takes, where the graphics card's time goes, and what holds the frame rate. Measured on one frame in eight, and only while it shows.=FPS の下に、1 フレームにかかる時間、グラフィックカードの時間の内訳、フレームレートを制限しているものを表示します。8 フレームに 1 回、表示中のみ計測します。
+The Game=ゲーム本体
+Held by Frame Generation=フレーム生成で制限中
+Settings You Can Use Here=ここで使用できる設定
+Click one to write its name in the box, then add its value.=クリックすると名前が入力欄に入ります。続けて値を入力してください。
+Sun and moon, lamps, spells, global illumination, ambient occlusion and path tracing.=太陽と月、ランプ、魔法、グローバルイルミネーション、アンビエントオクルージョン、パストレーシング。
+Ray-traced reflections on water and surfaces.=水面や物の表面のレイトレーシング反射。
+DLSS or FSR, with the grain remover where it is theirs.=DLSS または FSR（付属のノイズ除去を含む）。
+DLSS 5's own pass.=DLSS 5 の処理。
+Making the frames between the game's own.=ゲームのフレームの間に入るフレームの作成。
+Drawing the game itself: scenery, characters, effects, menus and text. XIris does not change the menus, but the graphics card still draws them.=ゲーム自体の描画：背景、キャラクター、エフェクト、メニュー、文字。XIris はメニューを変更しませんが、描画はグラフィックカードが行います。
+Small steps between the rest.=その他の細かな処理。
 Report a Problem=問題を報告する
 Copies what a report needs: your XIris, graphics card and driver, changed settings, plugins and add-ons. Paste it into your report. No character or folder names are in it.=報告に必要な情報（XIris、グラフィックカードとドライバー、変更した設定、プラグイン、アドオン）をコピーします。報告に貼り付けてください。キャラクター名やフォルダー名は含まれません。
 Copy Report Info=報告用の情報をコピー
@@ -48,7 +58,6 @@ Copied:=コピーしました：
 Settings for Problem Solving=問題解決用の設定
 Type a setting, or paste one from a reply to your report. It is kept in xiris.ini for every character, and counts from the game's next start.=報告への返信に書かれた設定を貼り付けるか、自分で入力してください。xiris.ini に保存され、全キャラクターに適用されます。次回のゲーム起動時から有効です。
 One setting a line: its name, an equals sign and its value. Ctrl+V pastes, and so does the Paste button.=1 行に 1 つ、「名前 = 値」の形で入力します。Ctrl+V または「貼り付け」ボタンで貼り付けできます。
-The settings it takes (click one to write its name):=使用できる設定（「名前 = 値」の形。クリックすると名前が入力されます）：
 Save=保存
 Remove=削除
 xiris.ini could not be changed.=xiris.ini を変更できませんでした。

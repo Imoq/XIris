@@ -3375,9 +3375,10 @@ void frame_cost_rate(const LookOptions &want) {
     if (first || !frames || world<=0) return;
     const double frame=seconds*1000/frames;
     card=world; for (const double p:part) card+=p;
-    // (the cap first: at it, a card nearly as busy is not what holds the rate)
+    // (the cap first: at it, a card nearly as busy is not what holds the rate. With frame generation it is the rate shown over
+    // the frames shown for each the game draws, with no limit set too: FrameLimit::per_second)
     const double cap=game_time_.interval()*1000;
-    const char *limit=stereo_.mode ? "" : cap>0 && frame>=cap*0.97 && frame<=cap*1.05 ? "fps" :
+    const char *limit=stereo_.mode ? "" : cap>0 && frame>=cap*0.97 && frame<=cap*1.05 ? presenter_.running() ? "framegen" : "fps" :
         card>=frame*0.95 ? "card" : want.vsync ? "vsync" : waited>=frame*0.03 ? "card" : "processor";
     char s[512];
     snprintf(s,sizeof s,"state_cost_frame=%.2f\nstate_cost_card=%.2f\nstate_cost_light=%.2f\nstate_cost_reflect=%.2f\nstate_cost_upscale=%.2f\n"
