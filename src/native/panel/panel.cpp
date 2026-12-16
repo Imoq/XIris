@@ -1158,7 +1158,7 @@ void start_settings() {
     static char wanted[2048] = "";
     const bool keys = follow_game_keyboard();
     ImGui::InputTextMultiline("##xiris_start", wanted, sizeof wanted, ImVec2(-FLT_MIN, ImGui::GetTextLineHeight() * 3 + 2 * ImGui::GetStyle().FramePadding.y),
-                              keys ? 0 : ImGuiInputTextFlags_ReadOnly);
+                              ImGuiInputTextFlags_WordWrap | (keys ? 0 : ImGuiInputTextFlags_ReadOnly));
     tell_item(tr("Settings for Problem Solving"), tr("One setting a line: its name, an equals sign and its value. Ctrl+V pastes, and so does the Paste button."));
     std::string text = wanted;
     text.erase(std::remove(text.begin(), text.end(), '`'), text.end());   // (a post's marks round a line of code)
@@ -1224,7 +1224,8 @@ void your_settings(ULONGLONG now) {
         heading(tr("Import a Look"));
         dim_line(tr("Paste a settings code someone shared, or type one."));
         static char wanted[16384] = "";
-        ImGui::InputTextMultiline("##xiris_code", wanted, sizeof wanted, ImVec2(-FLT_MIN, box), follow_game_keyboard() ? 0 : ImGuiInputTextFlags_ReadOnly);
+        ImGui::InputTextMultiline("##xiris_code", wanted, sizeof wanted, ImVec2(-FLT_MIN, box),
+                                  ImGuiInputTextFlags_WordWrap | (follow_game_keyboard() ? 0 : ImGuiInputTextFlags_ReadOnly));
         const char *const help = tr("Takes a settings code someone posted. Your frame rate, upscaling, DLSS, frame generation and VR settings are kept, and so are HDR's switch and its two brightness values.");
         tell_item(tr("Import"), help);
         const bool code = !from_code(wanted).empty();
@@ -1246,9 +1247,7 @@ void your_settings(ULONGLONG now) {
         ImGui::SameLine();
         if (ImGui::Button((std::string(tr("Paste")) + "##xiris_code").c_str())) {
             const char *clip = ImGui::GetClipboardText();
-            std::string lines;   // (a setting a line, to be read: the code is one long one)
-            for (const char *p = clip ? clip : ""; *p; ++p) if (lines += *p; *p == ';') lines += '\n';
-            snprintf(wanted, sizeof wanted, "%s", lines.c_str());
+            snprintf(wanted, sizeof wanted, "%s", clip ? clip : "");
             ImGui::ClearActiveID();   // (the box, if it has the keyboard, would put its own text back)
         }
         if (!code && std::strspn(wanted, " \t\r\n") != std::strlen(wanted)) dim_line(tr("This is not an XIris settings code."));

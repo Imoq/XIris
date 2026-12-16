@@ -283,7 +283,7 @@ OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR
 ### Dear ImGui
 
 The settings panel's windows and widgets in `third_party/imgui` are Dear ImGui (https://github.com/ocornut/imgui, docking
-branch, commit `a28cb615`, version 1.92.3 WIP), compiled into `d3d8.dll` unchanged.
+branch, commit `3912b3d9`, version 1.92.5), compiled into `d3d8.dll` unchanged.
 
 The MIT License (MIT)
 
