@@ -274,7 +274,7 @@ std::vector<Row> display(const C &c) {
             : c.is("state_detail", "changed") ? "Maximum LOD applies only to XIris scenery because another tool controls the game's original detail setting." : ""),
         toggle("aniso", "Anisotropic Filtering (16x)", "Keeps textures such as roads, floors and walls sharp when viewed at an angle."),
         slider("sharpen", "Sharpening", 0, 100, PCT, 100, "Adjusts how crisp edges and fine details appear after upscaling or at "
-            "100% render scale. 0% disables sharpening; menus and nameplates are unaffected."),
+            "100% render scale. Menus and nameplates are unaffected."),
         slider("draw_distance", "Draw Distance", 0, 2000, "%.0f", 1, "Extends how far away scenery is drawn. Higher values "
             "reveal more of the zone but can reduce performance. Values from 0 to 100 retain the game's original "
             "draw distance; this setting cannot shorten it. Adjust distant fog and lighting on their respective "
@@ -375,17 +375,16 @@ std::vector<Row> sun(const C &c) {
         slider("rock_soft", "Terrain Shadow Smoothing", 0, 100, PCT, 100, "Smooths lighting transitions across rocks and uneven "
             "ground. Lower values reveal individual polygon faces; higher values create smoother shading.").indent(1).off(!own),
         slider("sun_tilt", "Sun & Moon Light Angle", 0, 45, "%.0f°", 1, "Tilts the direction of sunlight and moonlight southward, "
-            "changing the angle of shadows without moving the visible sun or moon. 0° retains the original overhead "
-            "light path.")
+            "changing the angle of shadows without moving the visible sun or moon.")
             .indent(1).off(!own),
         slider("night", "Night Darkness", 0, 100, PCT, 100, "Adjusts how dark outdoor areas become at night while preserving "
-            "lamp lighting. 0% retains the game's original night brightness.").indent(1).off(!own),
+            "lamp lighting.").indent(1).off(!own),
         toggle("sun_soft", "Soft Shadows", "Makes shadows soften farther from the objects casting them, rather than retaining hard edges.").indent(1).off(!own),
         slider("sun_size", "Sun & Moon Shadow Softness", 0.1, 2, "%.2f°", 1, "Controls the apparent size of the sun and moon as light "
             "sources. Higher values soften shadow edges; 0.53° is approximately their real-world apparent size.").indent(2).off(!own || !c.on("sun_soft")),
         slider("material_maps", "Material Detail (Trial)", 0, 125, PCT, 100, "Adds surface detail from a compatible material pack "
             "so textures respond more naturally to lighting and reflections. By default, place the pack in the "
-            "materials folder beside d3d8.dll. 0% disables the effect.")
+            "materials folder beside d3d8.dll.")
             .indent(1).off(!own),
         state(c.num("material_maps") > 0 && c.has("state_materials") && !c.is("state_materials", "off")
             ? f(tr("Material maps: %s"), materials_said(c.str("state_materials", "")).c_str()) : ""),
@@ -423,20 +422,17 @@ std::vector<Row> bounce(const C &c) {
             "its first bounce. Higher values brighten deep shade and enclosed spaces; in Path Tracing this affects "
             "light beyond the last traced bounce.").indent(1).off(b).part(probes),
         slider("bounce_colour", "Color Bleeding", 0, 100, PCT, 100, "Controls how much bounced light picks up the color of "
-            "nearby surfaces. At 0%, bounced light has no surface color tint.").indent(1).off(b),
+            "nearby surfaces.").indent(1).off(b),
         slider("bounce_lamp_strength", "Indirect Lamp Lighting", 0, 300, PCT, 100, "Adjusts how much light from nearby lamps bounces "
-            "onto surrounding surfaces. 0% disables this contribution; 100% uses the original light strength as its "
-            "reference.").indent(1).off(b)
+            "onto surrounding surfaces.").indent(1).off(b)
             .part("In Path Tracing, affects indirect lamp lighting on vegetation, in reflections and beyond the last traced "
                 "bounce. Lamp Intensity controls directly traced lamp light."),
         state(c.on("sun_bounce") && c.num("bounce_lamp_strength") > 0 && s == "on"
             ? f(tr("%lld nearby lamps contribute to indirect lighting."), (long long)c.num("state_bounce_lamps")) : ""),
         slider("min_light", "Minimum Brightness", 0, 300, PCT, 100, "Adds a minimum level of ambient light to prevent caves, "
-            "rooms and other shaded areas from becoming too dark. Does not change direct sunlight or lamp lighting; "
-            "0% uses XIris's lighting without this minimum.").indent(1).off(b),
+            "rooms and other shaded areas from becoming too dark. Does not change direct sunlight or lamp lighting.").indent(1).off(b),
         // (any card: without GI it sets how much of the game's light cave zones keep)
-        slider("cave_light", "Cave Brightness", 0, 200, PCT, 100, "Adjusts brightness in caves and areas sheltered from the sky. "
-            "100% uses the game's original cave light level. Without GI, it adjusts original ambient lighting in "
+        slider("cave_light", "Cave Brightness", 0, 200, PCT, 100, "Adjusts brightness in caves and areas sheltered from the sky. Without GI, it adjusts original ambient lighting in "
             "cave zones.").indent(1).off(!c.on("sun") || !c.on("sun_own"))
             .any_card(),
         state(zone_line(c)),
@@ -486,7 +482,7 @@ std::vector<Row> lamps(const C &c) {
         slider("lamp_size", "Lamp Shadow Softness", 0, 1, "%.2f", 1, "Controls shadow softness by changing the effective size of "
             "environmental lights. 0 creates hard-edged lamp shadows, but crystals retain their own softness.").indent(1).off(off),
         slider("lamps_far", "Lamp Draw Distance", 100, 500, PCT, 100, "Controls how far away visible lamps, flames, glows and "
-            "crystals are drawn. 100% uses the game's original distances.").any_card(),
+            "crystals are drawn.").any_card(),
         // Effect Lighting: its switch here, the rest in its own window (the "effect_lights" layout; panel.cpp's effects_window).
         toggle("effect_light", "Effect Lighting", "Allows spells, abilities, weapon glows and other effects to cast light and shadows on their surroundings.").indent(1).off(off),
         slider("spell_light", "Spells", 0, 300, PCT, 100, "Adjusts the brightness of light produced by spell effects.").off(fx_off),
@@ -539,7 +535,7 @@ std::vector<Row> traced(const C &c) {
         state(c.on("traced") && u.fsr && c.on("traced_regen") && c.is("state_regen", "unavailable")
             ? "AMD Ray Regeneration is unavailable. Using XIris's built-in noise reduction." : ""),
         slider("traced_shine", "Reflection Strength", 0, 100, PCT, 100, "Adjusts how strongly scenery and characters reflect "
-            "their surroundings. 0% disables surface reflections; Ray Tracing requires Global Illumination.").indent(1).off(mirrors_off),
+            "their surroundings.").indent(1).off(mirrors_off),
         slider("traced_rough", "Surface Roughness", 5, 100, PCT, 100, "Controls how sharp or blurred surface reflections appear. "
             "Lower values produce mirror-like reflections; higher values make surfaces more matte.")
             .indent(2).off(mirrors_off || !shine),
@@ -548,8 +544,7 @@ std::vector<Row> traced(const C &c) {
             "floors, and some polished surfaces remain sharp regardless of Surface Roughness. Turn off for uniform "
             "reflections.").indent(2).off(mirrors_off || !shine),
         slider("traced_water", "Water Reflections", 0, 100, PCT, 100, "Adjusts reflection strength on water. Enhanced Water "
-            "Rendering extends reflections to water that otherwise does not reflect, including in some zones. Ray "
-            "Tracing requires Global Illumination.").indent(1).off(mirrors_off),
+            "Rendering extends reflections to water that otherwise does not reflect, including in some zones.").indent(1).off(mirrors_off),
     };
 }
 
@@ -561,21 +556,19 @@ std::vector<Row> experimental(const C &c) {
     const bool nr_mix_off = nr_off || !c.on("dlss5_mix");   // XIris's own mixing off: its tools greyed (they do nothing)
     return {
         toggle("lamps_flames", "Realistic Light Sources (Trial)", "Places lights at visible flames, adds light to lamps that the game "
-            "leaves unlit, and adjusts brightness and range based on the type and size of each light source. "
-            "Requires Ray-Traced Lamps.").off(!c.on("lamps_own")).rays(),
+            "leaves unlit, and adjusts brightness and range based on the type and size of each light source.").off(!c.on("lamps_own")).needs(f(tr("Requires %s"), tr("Ray-Traced Lamps"))).rays(),
         toggle("water", "Enhanced Water Rendering (Trial)", "Preserves the game's painted water when Original Surface Shading is reduced and "
-            "extends reflection coverage, including open seas. Requires Ray Tracing or Path Tracing; reflections "
-            "also require Water Reflections above 0%.").rays(),
+            "extends reflection coverage, including open seas. Reflections require Water Reflections above 0%.").rays(),
         toggle("sky_living", "Living Sky (Trial)", "Enhances the original sky with richer colors, sunrise and sunset glows, and "
             "cooler moonlit nights while retaining the original moon, stars and weather character. Also adjusts "
             "sunlight and moonlight colors; disabling Living Sky or XIris lighting restores the original sky.").any_card(),
-        slider("sky_colour", "Sky Color", 0, 200, PCT, 100, "Adjusts the richness of the sky's colors. 0% uses the original colors.").off(!c.on("sky_living")).any_card(),
+        slider("sky_colour", "Sky Color", 0, 200, PCT, 100, "Adjusts the richness of the sky's colors.").off(!c.on("sky_living")).any_card(),
         slider("sky_glow", "Sunset Glow", 0, 200, PCT, 100, "Adjusts the glow around the sun and moon, illuminated clouds and "
-            "the twilight horizon. 0% disables the added glow.").off(!c.on("sky_living")).any_card(),
+            "the twilight horizon.").off(!c.on("sky_living")).any_card(),
         slider("sky_sunlight", "Sunlight Color", 0, 200, PCT, 100, "Controls how warm sunlight becomes near sunrise and sunset "
-            "and how cool moonlight appears. 0% uses the original colors.").off(!c.on("sky_living")).any_card(),
+            "and how cool moonlight appears.").off(!c.on("sky_living")).any_card(),
         slider("sky_tint", "Sky Tint", 0, 100, PCT, 100, "Allows sky colors to tint indirect skylight and moonlight without "
-            "changing their brightness. Requires Ray Tracing or Path Tracing; 0% retains the original light colors.")
+            "changing their brightness. Requires Ray Tracing or Path Tracing.")
             .off(!c.on("sky_living")).any_card(),
         // DLSS 5: any lighting, any upscaler; NVIDIA's file for it is the player's own to add (look_helper.inl's dlss5_why).
         toggle("dlss5", "DLSS 5 (Trial)", "Uses NVIDIA's neural rendering to change lighting and surface detail. Requires an RTX "
@@ -604,12 +597,11 @@ std::vector<Row> experimental(const C &c) {
             "additional pass adds significant GPU time and about 1 GB of VRAM, and may darken the image or distort "
             "faces. One pass is recommended.")
             .off(nr_off).vr_why("Unavailable in VR.").any_card(),
-        slider("dlss5_amount", "DLSS 5 Amount", 0, 800, PCT, 100, "Controls the overall strength of DLSS 5. 0% disables "
-            "processing, 100% applies its normal effect, and values above 100% exaggerate the changes and may "
+        slider("dlss5_amount", "DLSS 5 Amount", 0, 800, PCT, 100, "Controls the overall strength of DLSS 5. Values above 100% exaggerate the changes and may "
             "amplify artifacts.")
             .off(nr_off).vr_why("Unavailable in VR.").any_card(),
         slider("dlss5_tone", "DLSS 5 Light and Color", 0, 300, PCT, 100, "Controls how strongly the model changes brightness and "
-            "color. 0% preserves the original values; above 100% exceeds NVIDIA's normal range and may introduce "
+            "color. Values above 100% exceed NVIDIA's normal range and may introduce "
             "artifacts.").off(nr_off).vr_why("Unavailable in VR.").any_card(),
         slider("dlss5_detail", "DLSS 5 Detail", 0, 150, PCT, 100, "Controls how much fine shading and surface detail the model "
             "adds. Values above 100% exceed NVIDIA's normal range and may introduce artifacts.")
@@ -617,19 +609,17 @@ std::vector<Row> experimental(const C &c) {
         toggle("dlss5_automask", "NVIDIA Skin Mask", "Lets DLSS 5 identify faces and skin so their detail can be adjusted "
             "separately. When off, skin uses the general Detail setting.").off(nr_off).vr_why("Unavailable in VR.").any_card(),
         slider("dlss5_skin", "DLSS 5 Faces and Skin", 0, 400, PCT, 100, "Adjusts the added detail on faces and skin. Higher "
-            "values can make the game's painted faces look rougher or darker; 0% adds no skin detail. Requires "
-            "NVIDIA Skin Mask.").off(nr_off || !c.on("dlss5_automask")).vr_why("Unavailable in VR.").any_card(),
+            "values can make the game's painted faces look rougher or darker.").off(nr_off || !c.on("dlss5_automask")).vr_why("Unavailable in VR.").any_card(),
         toggle("dlss5_mix", "Custom Blending", "Allows XIris to blend DLSS 5's changes with its own rendering and control which "
             "changes are retained. When off, the blending controls have no effect.").off(nr_off).vr_why("Unavailable in VR.").any_card(),
         slider("dlss5_keep", "Preserve XIris Lighting", 0, 100, PCT, 100, "Controls how much of XIris's original lighting and "
             "shadows are preserved while retaining DLSS 5's fine detail. 0% uses DLSS 5's lighting.").off(nr_mix_off).vr_why("Unavailable in VR.").any_card(),
         slider("dlss5_colors", "DLSS 5 Color Strength", 0, 100, PCT, 100, "Controls how much of DLSS 5's color changes are applied. 0% "
             "preserves XIris's colors while retaining DLSS 5's brightness changes.").off(nr_mix_off).vr_why("Unavailable in VR.").any_card(),
-        slider("dlss5_brighten", "Max Brightening", 0, 100, PCT, 100, "Limits how much DLSS 5 can brighten any area. 0% prevents brightening; 100% removes the limit.").off(nr_mix_off).vr_why("Unavailable in VR.").any_card(),
-        slider("dlss5_darken", "Max Darkening", 0, 100, PCT, 100, "Limits how much DLSS 5 can darken any area. 0% prevents darkening; 100% removes the limit.").off(nr_mix_off).vr_why("Unavailable in VR.").any_card(),
-        slider("dlss5_characters", "DLSS 5 on Characters", 0, 100, PCT, 100, "Controls how strongly DLSS 5 affects characters. "
-            "0% preserves XIris's character rendering. Requires XIris lighting to be enabled.")
-            .off(nr_mix_off || !c.on("sun")).vr_why("Unavailable in VR.").any_card(),
+        slider("dlss5_brighten", "Max Brightening", 0, 100, PCT, 100, "Limits how much DLSS 5 can brighten any area. 100% removes the limit.").off(nr_mix_off).vr_why("Unavailable in VR.").any_card(),
+        slider("dlss5_darken", "Max Darkening", 0, 100, PCT, 100, "Limits how much DLSS 5 can darken any area. 100% removes the limit.").off(nr_mix_off).vr_why("Unavailable in VR.").any_card(),
+        slider("dlss5_characters", "DLSS 5 on Characters", 0, 100, PCT, 100, "Controls how strongly DLSS 5 affects characters.")
+            .off(nr_mix_off || !c.on("sun")).needs(nr_mix_off ? "" : "Requires XIris lighting. Select a lighting mode in the top bar.").vr_why("Unavailable in VR.").any_card(),
         slider("dlss5_effects", "DLSS 5 on Spells and Effects", 0, 100, PCT, 100, "Controls how strongly DLSS 5 affects spells, glows and particles.")
             .off(nr_mix_off).vr_why("Unavailable in VR.").any_card(),
         slider("dlss5_sky", "DLSS 5 on the Sky", 0, 100, PCT, 100, "Controls how strongly DLSS 5 affects the sky. Lower values "
@@ -651,8 +641,8 @@ std::vector<Row> experimental(const C &c) {
                 "highlights in nits. Use Display Default uses the value reported by your display; use your display's "
                 "calibrated peak if setting this manually.").indent(1).off(!c.on("hdr")).any_card(),
         slider("hdr_sun", "Sunlight Brightness", 100, 300, PCT, 100, "Adjusts the HDR brightness of surfaces lit by the sun or "
-            "moon without changing shadows. 100% uses the original brightness. Requires XIris lighting.").indent(1).off(!c.on("hdr")).any_card(),
-        slider("hdr_sky", "Sky Brightness", 100, 300, PCT, 100, "Adjusts the sky's brightness in HDR. 100% uses the original brightness. Requires XIris lighting.").indent(1).off(!c.on("hdr")).any_card(),
+            "moon without changing shadows. Requires XIris lighting.").indent(1).off(!c.on("hdr")).any_card(),
+        slider("hdr_sky", "Sky Brightness", 100, 300, PCT, 100, "Adjusts the sky's brightness in HDR. Requires XIris lighting.").indent(1).off(!c.on("hdr")).any_card(),
     };
 }
 
@@ -660,9 +650,9 @@ std::vector<Row> effects(const C &c) {
     const bool sun = c.on("sun");
     return {
         slider("shaft_strength", "Volumetric Lighting", 0, 200, PCT, 100, "Adjusts visible shafts of sunlight and moonlight "
-            "through trees, arches and openings. 0% disables the effect; it is unavailable in caves and fixed-light "
+            "through trees, arches and openings. Unavailable in caves and fixed-light "
             "interiors.").off(!sun),
-        slider("mist", "Ground Mist", 0, 100, PCT, 100, "Adds low-lying mist using the zone's original fog color. Higher values increase the effect; 0% disables it.").off(!sun),
+        slider("mist", "Ground Mist", 0, 100, PCT, 100, "Adds low-lying mist using the zone's original fog color.").off(!sun),
         slider("air_fog", "Weather-Based Fog", 0, 100, PCT, 100, "Controls how closely volumetric lighting and ground mist "
             "respond to the game's weather-related fog. At 0%, atmospheric density no longer varies with the game's "
             "fog.").off(!sun),
@@ -671,7 +661,7 @@ std::vector<Row> effects(const C &c) {
         heading("Cel Shading"),
         toggle("cel", "Cel Shading (Toon)", "Gives the game an illustrated look with outlines and flat shading. Menus and nameplates are unaffected.").vr_why(CEL_VR).any_card(),
         slider("cel_outline", "Outline Strength", 0, 100, PCT, 100, "Controls how dark and prominent outlines appear around "
-            "characters and scenery. 0% removes the outlines.").vr_why(CEL_VR).off(!c.on("cel")).any_card(),
+            "characters and scenery.").vr_why(CEL_VR).off(!c.on("cel")).any_card(),
         slider("cel_width", "Outline Width", 0.5, 4, "%.1f", 1, "Adjusts outline thickness, scaled to the window resolution for "
             "a consistent appearance. Distant scenery and fine surface details use thinner lines.").vr_why(CEL_VR).off(!c.on("cel") || !c.on("cel_outline")).any_card(),
         slider("cel_detail", "Detail Lines", 0, 100, PCT, 100, "Adds outlines to smaller surface details such as ledges, armor "
@@ -680,8 +670,7 @@ std::vector<Row> effects(const C &c) {
         slider("cel_fade", "Outline Fade Distance", 0, 200, "%.0f", 1, "Controls how far away outlines begin to fade. Lower values fade "
             "distant outlines sooner; 200 disables distance fading.")
             .vr_why(CEL_VR).off(!c.on("cel") || !c.on("cel_outline")).any_card(),
-        slider("cel_shade", "Flat Shading", 0, 100, PCT, 100, "Adjusts the strength of the illustrated, stepped lighting effect. "
-            "0% retains normal shading; textures and sky are unaffected.").vr_why(CEL_VR).off(!c.on("cel")).any_card(),
+        slider("cel_shade", "Flat Shading", 0, 100, PCT, 100, "Adjusts the strength of the illustrated, stepped lighting effect. Textures and sky are unaffected.").vr_why(CEL_VR).off(!c.on("cel")).any_card(),
         slider("cel_tones", "Shading Tones", 2, 8, "%.0f", 1, "Sets the number of distinct lighting shades. Fewer tones create a "
             "bolder illustrated look; more tones look closer to normal shading.").vr_why(CEL_VR).off(!c.on("cel") || !c.on("cel_shade")).any_card(),
     };
@@ -787,7 +776,7 @@ std::vector<Row> vr(const C &c) {
         row(Kind::Modes, "vr_dlss", c.is("state_upscaler", "fsr") ? "VR FSR / Native AA" : "VR DLSS / DLAA",
             "Sets the headset's upscaling or anti-aliasing mode independently of desktop rendering. Uses the upscaler selected on the Image Quality page.").off(u.blocked).dlaa(u.dlaa),
         slider("vr_edge", "Lens Edge Optimization", 0, 60, "%.0f°", 1, "Reduces lighting detail toward the outer edges of the "
-            "headset's lenses to improve performance. The angle sets where optimization begins; 0 disables it."),
+            "headset's lenses to improve performance. The angle sets where optimization begins."),
         toggle("vr_spacewarp", "Spacewarp", "Updates each headset image to match your latest head position and fills in frames "
             "when the game falls behind, making head movement and in-game motion smoother."),
         toggle("vr_ahead", "Run One Frame Ahead", "Allows the game to prepare its next frame while the GPU finishes rendering "

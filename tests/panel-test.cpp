@@ -462,7 +462,7 @@ int main() {
         {
             Values no_lamps = v;
             no_lamps["lamps_own"] = "0";
-            CHECK(find(every(no_lamps), "lamps_flames").off && command("lamps_flames", "1") == "lamps flames on");
+            CHECK(find(every(no_lamps), "lamps_flames").off && find(every(no_lamps), "lamps_flames").needs == "Requires Ray-Traced Lamps" && command("lamps_flames", "1") == "lamps flames on");
         }
         // DLSS 5, a trial: its switch and five dials on the Experimental tab, remembered, each with its command; never greyed
         // for the lighting (any card's rule), greyed with its reason where it cannot run, its dials greyed while it is off.
@@ -509,13 +509,16 @@ int main() {
             // our own mixing on, and none of NVIDIA's dials waits for it.
             n["dlss5_automask"] = "0";
             CHECK(find(every(n), "dlss5_skin").off && !find(every(n), "dlss5_detail").off);
+            CHECK(find(every(n), "dlss5_skin").needs == "Requires NVIDIA Skin Mask");
             n["dlss5_automask"] = "1";
             for (const char *k : { "dlss5_keep", "dlss5_colors", "dlss5_brighten", "dlss5_darken", "dlss5_characters", "dlss5_effects", "dlss5_sky", "dlss5_lights" })
                 CHECK(find(every(n), k).off && find(every(n), k).indent == 1);
             for (const char *k : { "dlss5_amount", "dlss5_tone", "dlss5_detail", "dlss5_look", "dlss5_model", "dlss5_size", "dlss5_preset", "dlss5_mix", "dlss5_compare" })
                 CHECK(!find(every(n), k).off);
+            CHECK(find(every(n), "dlss5_characters").needs == "Requires Custom Blending");
             n["dlss5_mix"] = "1";
             // The share characters take is told only where our own lighting draws.
+            CHECK(find(every(n), "dlss5_characters").needs == "Requires XIris lighting. Select a lighting mode in the top bar.");
             CHECK(find(every(n), "dlss5_characters").off && !find(every(n), "dlss5_effects").off &&
                   !find(every(n), "dlss5_sky").off && !find(every(n), "dlss5_keep").off);
             n["sun"] = "1";

@@ -774,12 +774,6 @@ std::string shown(const Row &r, const std::string &v) {
 std::string start_shown(const Row &r) {
     return shown(r, local(r.key) ? local_start(r.key) : r.key == "panel_lang" ? "0" : value("default_" + r.key));
 }
-// The first line of a changed setting's help: what it goes back to, and how.
-std::string default_line(const Row &r) {
-    char s[512];
-    snprintf(s, sizeof s, tr("Default: %s. Click the reset arrow or right-click the setting to restore it."), start_shown(r).c_str());
-    return s;
-}
 // What the renderer says the game itself lacks, in the panel's language: whole, or around the program's name.
 std::string notice_said(const std::string &s) {
     const std::string fmt = "The game is limited to 2 GB of address space: %s is not Large Address Aware. This can cause zones to fail to load. See the XIris README for instructions to enable 4 GB support.";
@@ -1066,7 +1060,7 @@ void row(const Row &r, const std::vector<Row> &page_rows, int where = -1, bool a
     const bool hot = ImGui::IsWindowHovered(ImGuiHoveredFlags_AllowWhenBlockedByActiveItem) && ImGui::IsMouseHoveringRect(at, ImVec2(at.x + wide, at.y + row_height));
     if (hot) {
         ImGui::GetWindowDrawList()->AddRectFilled(ImVec2(at.x - 4 * scale_now, at.y), ImVec2(at.x + wide, at.y + row_height), ImGui::GetColorU32(ImGuiCol_Text, 0.05f), style.FrameRounding);
-        tell(r.label, (r.off ? r.needs + "\n" : r.reset ? default_line(r) + "\n" : std::string()) + r.help);
+        tell(r.label, (r.off ? r.needs + "\n" : std::string()) + r.help);
         if (ImGui::IsMouseClicked(ImGuiMouseButton_Right) && r.reset) to_default(r.key);
     }
     ImGui::BeginDisabled(r.off);
