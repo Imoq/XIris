@@ -277,6 +277,7 @@ inline uint32_t water_shore_packed(const WaterMap &map, size_t i) {
 struct WaterSheet {
     static constexpr float kCell = 4;
     static constexpr float kLies = 0.04f;
+    static constexpr uint8_t kUnseen = 12;   // (a share up to this cannot be seen)
     float height, x0, z0, x1, z1;
     std::vector<uint8_t> share;
     int left() const { return int(std::floor(x0 / kCell)); }
@@ -342,6 +343,12 @@ template<class Corner> void water_sheet_shape(WaterSheet &s, const std::vector<W
             const float sum = parts == 1 ? 4 * shows(i) : shows(i) + shows(i + 1) + shows(i + wide * 2) + shows(i + wide * 2 + 1);
             s.share[z * wide + x] = uint8_t(sum / 4 * 255 + 0.5f);
         }
+}
+// The open sea past the marked water counts over its sheet's whole box, where the bed lies deep under it: beside its
+// triangles the game may draw no more than a bed painted as water (a strip off Bibiki's west shore). A pond's sheet, the
+// surface of a body (water_body_sheet), keeps to its triangles: a lower floor beside the pond is dry.
+inline void water_sheet_open(WaterSheet &s) {
+    for (uint8_t &v : s.share) v = (std::max)(v, uint8_t(WaterSheet::kLies * 255 + 0.5f));
 }
 // A sheet of the game's over water the zone's file gives no height (WaterMap::unlevelled): the body takes the sheet's,
 // where the sheet lies over half of it, or half of the sheet and a tenth of the body lie over each other. Of several the
@@ -422,7 +429,10 @@ inline WaterSheets water_sheets_build(const std::vector<WaterSheet> &sheets, int
                 const uint8_t shown = s.share.empty() ? 255 : s.share[size_t(z) * across + x];
                 if (!shown) continue;
                 const size_t i = size_t(z0 + z) * map.width + (x0 + x);
-                map.level[i] = (std::min)(map.level[i], s.height);   // (+y is down: the highest)
+                // (+y is down: the highest, of those that can be seen there if any can)
+                const bool seen = shown > WaterSheet::kUnseen, had = map.share[i] * 255 > WaterSheet::kUnseen;
+                if (seen && !had) map.level[i] = s.height;
+                else if (seen || !had) map.level[i] = (std::min)(map.level[i], s.height);
                 map.share[i] = (std::max)(map.share[i], shown / 255.f);
             }
     }

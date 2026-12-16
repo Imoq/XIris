@@ -508,6 +508,7 @@ void effect_sea_note(D3DPRIMITIVETYPE type,UINT primitives) {
     bool near_level=false;
     for(const float l:scene.water_map.marked) near_level=near_level || std::fabs(l-s.height)<=1.f;
     if(!water.body && (!near_level || !water_sheet_past_marked(scene.water_map,points,count,s.height))) return;
+    if(!water.body) water_sheet_open(s);
     if(!scene.note_water_sheet(s)) return;
     if(effect_sea_said_<16) log("native: water: the game's sea sheet at %.2f over %.0f %.0f to %.0f %.0f taken as water (%zu sheets, the map %d x %d squares of %.0f units)%s",
         s.height,s.x0,s.z0,s.x1,s.z1,scene.water_sheet_list.size(),scene.water_sheets.width,scene.water_sheets.height,WaterSheets::kCell,++effect_sea_said_==16 ? "; no more said this zone" : "");
