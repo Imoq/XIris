@@ -243,7 +243,7 @@ int main() {
             CHECK(has("light", v, "lamps_far") && !find(every(v), "lamps_far").off && has("light", v, "sun_own"));
             CHECK(!shows("brightness", v, "traced_bodies") && !shows("shadows", v, "ao"));
             CHECK(has("shadows", v, "sun_darkness") && !find(every(v), "sun_darkness").off);
-            CHECK(find(every(v), "ao_view").off && find(every(v), "view").items.size() == 9 && find(every(v), "lamp_halos").off);
+            CHECK(find(every(v), "ao_view").off && find(every(v), "view").items.size() == 9);
             CHECK(has("brightness", v, "cave_light") && !find(every(v), "cave_light").off && !find(every(v), "shaft_strength").off);
             // (the choice says so when it is not what the card runs)
             bool told = false;
@@ -254,13 +254,13 @@ int main() {
             const Values off = { {"state_rt", rt}, {"sun", "0"}, {"cel", "1"}, {"lamps_own", "1"} };
             CHECK(!find(every(off), "cel").off && !find(every(off), "cel_outline").off);
             CHECK(!shows("effects", off, "gear_shine"));
-            CHECK(find(every(off), "lamps_far").off && find(every(off), "lamp_halos").off);
+            CHECK(find(every(off), "lamps_far").off);
             CHECK(find(every(off), "shaft_strength").off && find(every(off), "cave_light").off);
             CHECK(find(rows("top", off), "preset").off && !find(rows("top", off), "lighting").off);
         }
         const Values v = { { "ready", "1" }, { "sun", "1" }, { "sun_own", "1" }, { "sun_cutouts", "1" }, { "state_rt", "yes" },
                            { "sun_bounce", "1" }, { "lamps_own", "1" } };
-        CHECK(!find(every(v), "sun_bounce").off && !find(every(v), "sun_soft").off && !find(every(v), "lamp_halos").off);
+        CHECK(!find(every(v), "sun_bounce").off && !find(every(v), "sun_soft").off);
         CHECK(has("shadows", v, "ao") && !shows("quality", v, "traced_dlss") && has("surfaces", v, "material_maps"));
         // Reflections run with ray tracing too: their rows there, greyed without bounce light, and none
         // under Shadow Maps. Roughness and surfaces greyed while nothing mirrors.
@@ -1148,7 +1148,7 @@ int main() {
         for (const Values *v : { &no_rt, &sun_off }) {
             for (const char *key : { "cel", "cel_outline", "cel_width", "cel_shade" })
                 CHECK(greyed("effects", *v, key) == 0);
-            for (const char *key : { "shaft_strength", "mist", "streaks", "lamp_halos" }) CHECK(greyed("effects", *v, key) == 1);
+            for (const char *key : { "shaft_strength", "mist", "streaks" }) CHECK(greyed("effects", *v, key) == 1);
             CHECK(greyed("light", *v, "lamps_far") == (v == &sun_off ? 1 : 0));
             CHECK(greyed("light", *v, "lamps_own") == 1);
             CHECK(greyed("checks", *v, "view") == 0 && greyed("checks", *v, "sun_stage") == 0);
@@ -1159,7 +1159,7 @@ int main() {
             if (r.key == "view") for (const Item &i : r.items) sun_views += i.value >= 5 && i.value <= 12;
         CHECK(sun_views == 0);
         const Values lit = { { "ready", "1" }, { "state_rt", "yes" }, { "sun", "1" }, { "sun_own", "1" }, { "lamps_own", "1" }, { "shaft_strength", "0.5" } };
-        for (const char *key : { "shaft_strength", "mist", "lamp_halos", "cel" }) CHECK(greyed("effects", lit, key) == 0);
+        for (const char *key : { "shaft_strength", "mist", "cel" }) CHECK(greyed("effects", lit, key) == 0);
     }
 
     // Multiple value scenarios so state lines, failure notices, diagnostic view keys and notes are all exercised.

@@ -256,7 +256,7 @@ std::vector<Row> display(const C &c) {
         slider("draw_distance", "Draw Distance", 0, 2000, "%.0f", 1, "How far the land is drawn, in game units. The game "
             "stops drawing it well before the edge of the zone, wherever you stand, whatever its own draw distance. Nearer "
             "than 100 units the game decides as before. Farther costs frame rate. 0: off, the game's own. Its fog is on the Sky & Air "
-            "page, its lighting on Lamps & Glows."),
+            "page, its lighting on Light & Shadow."),
         toggle("draw_fog", "Distant Fog", "The game's fog stays as it is near you, and far land shows faintly through it, "
             "fading out by the Draw Distance. Off: the game's fog is stretched out to the Draw Distance, so far land shows "
             "clearly and the haze near you thins too, as raising the game's own draw distance does.").off(c.num("draw_distance") == 0).needs(f(tr("Needs %s."), tr("Draw Distance"))),
@@ -542,8 +542,8 @@ std::vector<Row> traced(const C &c) {
     };
 }
 
-// The air (shafts, mist, streaks) is the helper's sun pass: it needs the sun's switch, not our own light. Lamp glow cards
-// are hidden only beside our own lamps (lamp_halo_card), which need our own light. The rest is any card's.
+// The air (shafts, mist, streaks) is the helper's sun pass: it needs the sun's switch, not our own light. The rest is
+// any card's.
 // The Experimental tab: trials, off at first, beside what they would replace.
 std::vector<Row> experimental(const C &c) {
     const bool nr_no = c.is("state_dlss5_available", "no"), nr_off = nr_no || !c.on("dlss5");   // DLSS 5 cannot run here; its dials greyed
@@ -652,9 +652,6 @@ std::vector<Row> effects(const C &c) {
             "Mist: at 100% it follows the game's fog (thick on a foggy day). 0%: the same air everywhere.").off(!sun),
         slider("streaks", "God Rays", 0, 100, PCT, 100, "The bright sky near the sun streaks out past roof edges and through "
             "branches. Only with the sun in front of you (a screen effect, apart from Volumetric Lighting).").off(!sun),
-        toggle("lamp_halos", "Lamp Glow Cards", "The game's flat orange glow around lamps: a card turned to face the "
-            "camera, so it swings as you turn. Off: only the lamp's own light and flame. Needs Ray-Traced Lamps (without "
-            "them, the cards are all the light a lamp has).").off(!c.on("lamps_own") || !sun || !c.on("sun_own")).rays(),
         heading("Cel Shading"),
         toggle("cel", "Cel Shading (Toon)", "A drawn look: inked outlines and light painted in flat tones. Off: none of "
             "it, whatever the settings below. Menus and names are not affected.").vr_why(CEL_VR).any_card(),
@@ -843,13 +840,14 @@ const std::vector<Page> &layout() {
             { "Night & Dark Places", nullptr, { "night", "min_light", "cave_light" } },
             { "Global Illumination", "sun_bounce", { "bounce_strength", "bounce_sky", "bounce_back", "bounce_colour" } },
             { "Ambient Occlusion", "ao", { "ao_strength", "ao_radius" } },
-            { "Path Tracing", nullptr, { "traced_bounces", "traced_lamps", "traced_preset", "traced_regen" } } } },
+            { "Path Tracing", nullptr, { "traced_bounces", "traced_lamps", "traced_preset", "traced_regen" } },
+            { "Distance", nullptr, { "draw_light" } } } },
         { "lamps", "Lamps & Glows", nullptr, {
             { "Lamps", "lamps_own", { "lamp_strength", "bounce_lamp_strength", "lamp_reach", "lamp_size", "lamps_all" } },
             { "What Gives Light", nullptr, { "lamps_crystals", "lamps_plants", "lamps_flames" } },
-            { "Glows", nullptr, { "lamps_body", "halos", "lamp_halos" } },
+            { "Glows", nullptr, { "lamps_body", "halos" } },
             { "Characters", nullptr, { "traced_bodies", "glow_light" } },
-            { "Distance", nullptr, { "lamps_far", "draw_light" } } } },
+            { "Distance", nullptr, { "lamps_far" } } } },
         { "effects", "Spells & Effects", nullptr, {
             { "Effect Lighting", "effect_light", {} },
             { "Strength of Each Kind", nullptr, { "spell_light", "ability_light", "skill_light", "monster_light", "pet_light", "item_light",
@@ -1165,7 +1163,7 @@ const std::vector<std::string> &order() {
         "traced", "effect_light", "spell_light", "ability_light", "skill_light", "monster_light", "pet_light", "item_light",
         "craft_light", "weapon_light", "emote_light", "effect_mine", "effect_players", "effect_others", "spell_reach", "spell_most", "paint_shade", "air_fog", "streaks", "halos", "mist",
         "traced_surfaces", "traced_water", "traced_regen", "material_maps", "ao", "shaft_strength",
-        "lamp_halos", "sun_own",
+        "sun_own",
         "sun_strength", "sun_darkness", "sun_characters_shade", "sun", "upscaler", "dlss", "vr_dlss", "vr_edge", "vr_spacewarp", "vr_ahead", "framegen_by",
         "framegen", "dlss5_preset", "dlss5_mix", "dlss5_model", "dlss5_passes", "dlss5_size", "dlss5_look", "dlss5_amount", "dlss5_tone", "dlss5_detail", "dlss5_automask", "dlss5_skin", "dlss5_keep", "dlss5_colors",
         "dlss5_lights", "dlss5_brighten", "dlss5_darken", "dlss5_characters", "dlss5_effects", "dlss5_sky", "dlss5", "show_fps", "show_times", "panel_size", "update_check" };

@@ -28,7 +28,7 @@ static void __fastcall halo_position(uintptr_t element,void *) {
 }
 static void __cdecl halo_eye_dispatch(EyeHalo *halo) { halo->device->draw_eye_halo(*halo); }
 void queue_eye_halo(uintptr_t element) {
-    if (!halo_consumer_enabled() || lamp_halo_card(element)) return;   // (a lamp's glow card, lamp_halos off: none for the eyes either)
+    if (!halo_consumer_enabled() || lamp_halo_card(element)) return;   // (a lamp's glow card: none for the eyes either)
     DirectX::XMFLOAT3 world;
     if (!eye_visibility_->glow_position(element,world)) return;
     auto u32=[&](unsigned offset) {return *reinterpret_cast<const uint32_t *>(element+offset);};

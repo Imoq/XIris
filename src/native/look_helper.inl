@@ -571,11 +571,11 @@ std::array<float,3> crystal_colour(uint64_t kind) const {
     if (most>0) for (int i=0;i<3;++i) c[i]=s[i]/most;
     return c;
 }
-bool lamp_halo_hidden_=false;   // this effect draw is a lamp's glow card, not drawn (lamp_halos off; effect_order_dispatch)
-// A lamp's glow card (lamp_halos off): a card kept turned to the screen whose generator is a placed flat picture of a kind
+bool lamp_halo_hidden_=false;   // this effect draw is a lamp's glow card, not drawn (effect_order_dispatch)
+// A lamp's glow card, never drawn beside our own lamps (their light is in its place): a card kept turned to the screen whose generator is a placed flat picture of a kind
 // that is a light source's (flame_by_ bit 4, from the lamp pairing), so a fountain's spray, smoke or a spell keeps its own.
 bool lamp_halo_card(uintptr_t element) const {
-    if (look_used_.lamp_halos || !look_used_.look || !look_used_.lamps_own || flame_by_.empty() || !scenery_ || !scenery_->registry.lamps) return false;
+    if (!look_used_.look || !look_used_.lamps_own || flame_by_.empty() || !scenery_ || !scenery_->registry.lamps) return false;
     const int32_t f=LampRegistry::flame_of(effect_card_generator(element));
     const auto &flames=scenery_->registry.lamps->flames();
     return f>=0 && size_t(f)<flames.size() && size_t(f)<flame_by_.size() && !flames[size_t(f)].sheet && (flame_by_[size_t(f)]&4);

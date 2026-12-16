@@ -852,7 +852,7 @@ size_t trial_at(const Row &r) {   // where the label's bracket begins (the full-
     const size_t round = r.label.rfind('('), wide = r.label.rfind("\xEF\xBC\x88");
     return round == std::string::npos ? wide : wide == std::string::npos ? round : (std::max)(round, wide);
 }
-float name_cut(const Row &r, float from, float to, float y, ImGuiCol colour = ImGuiCol_Text, bool under = false) {   // returns where it ends; `under`: the tag on a line of its own
+float name_cut(const Row &r, float from, float to, float y, ImGuiCol colour = ImGuiCol_Text) {   // returns where it ends
     const size_t at = trial_at(r);
     std::string name = r.label.substr(0, at), tag;
     if (at != std::string::npos) {
@@ -860,15 +860,15 @@ float name_cut(const Row &r, float from, float to, float y, ImGuiCol colour = Im
         tag = r.label.substr(at + open, r.label.size() - at - 2 * open);
         while (!name.empty() && name.back() == ' ') name.pop_back();
     }
-    const float pad = 6 * scale_now, tag_wide = tag.empty() ? 0 : ImGui::CalcTextSize(tag.c_str()).x + 2 * pad, room = to - (tag.empty() || under ? 0 : tag_wide + pad);
+    const float pad = 6 * scale_now, tag_wide = tag.empty() ? 0 : ImGui::CalcTextSize(tag.c_str()).x + 2 * pad, room = to - (tag.empty() ? 0 : tag_wide + pad);
     text_cut(name, from, room, y, colour);
     const float end = (std::min)(from + ImGui::CalcTextSize(name.c_str()).x, room);
     if (tag.empty()) return end;
-    const float left = under ? from : end + pad, top = y + ImGui::GetStyle().FramePadding.y + (under ? ImGui::GetTextLineHeight() + 2 * scale_now : 0);
+    const float left = end + pad, top = y + ImGui::GetStyle().FramePadding.y;
     ImDrawList *d = ImGui::GetWindowDrawList();
     d->AddRectFilled(ImVec2(left, top - scale_now), ImVec2(left + tag_wide, top + ImGui::GetTextLineHeight() + scale_now), ImGui::GetColorU32(AMBER), 4 * scale_now);
     d->AddText(ImVec2(left + pad, top), ImGui::GetColorU32(IM_COL32(0x20, 0x18, 0x06, 0xFF)), tag.c_str());
-    return (std::max)(end, left + tag_wide);
+    return left + tag_wide;
 }
 // The cursor put at a place and left there (ImGui wants an item after it, or the window would not grow to it).
 void go_to(const ImVec2 &at) {
@@ -1029,11 +1029,14 @@ void row(const Row &r, const std::vector<Row> &page_rows, int where = -1, bool a
     }
     const Shown &s = pages_shown;
     const float number = (std::min)(r.number_width + style.ItemSpacing.x, wide * .28f);
-    const float column = (std::min)((std::max)({ s.list, number + 130 * scale_now, (std::min)(wide * 0.38f, 480 * scale_now) }), wide * (r.kind == Kind::Slider ? .53f : .48f)), taken = r.kind == Kind::Toggle ? high * 2 : column + style.ItemSpacing.x;
-    const float label_width = edge - taken - space - at.x - in;
+    float column = (std::min)((std::max)({ s.list, number + 130 * scale_now, (std::min)(wide * 0.38f, 480 * scale_now) }), wide * (r.kind == Kind::Slider ? .53f : .48f));
     const bool trial = trial_at(r) != std::string::npos;
-    const bool wrap = where < 0 && label_width > mark * 3 && ImGui::CalcTextSize(r.label.c_str()).x + (trial ? 18 * scale_now : 0) > label_width;
-    const float row_height = wrap && trial ? 2 * (ImGui::GetTextLineHeight() + scale_now + style.FramePadding.y) : wrap ? ImGui::CalcTextSize(r.label.c_str(), nullptr, false, label_width).y + 2 * style.FramePadding.y : high;
+    if (trial && r.kind == Kind::Slider)   // (a shorter slider, so the tag stays beside the name)
+        column = (std::max)(number + 60 * scale_now, (std::min)(column, edge - space - style.ItemSpacing.x - at.x - in - ImGui::CalcTextSize(r.label.c_str()).x - 18 * scale_now));
+    const float taken = r.kind == Kind::Toggle ? high * 2 : column + style.ItemSpacing.x;
+    const float label_width = edge - taken - space - at.x - in;
+    const bool wrap = !trial && where < 0 && label_width > mark * 3 && ImGui::CalcTextSize(r.label.c_str()).x > label_width;
+    const float row_height = wrap ? ImGui::CalcTextSize(r.label.c_str(), nullptr, false, label_width).y + 2 * style.FramePadding.y : high;
     next.y = at.y + row_height + style.ItemSpacing.y;
     const bool hot = ImGui::IsWindowHovered(ImGuiHoveredFlags_AllowWhenBlockedByActiveItem) && ImGui::IsMouseHoveringRect(at, ImVec2(at.x + wide, at.y + row_height));
     if (hot) {
@@ -1043,11 +1046,11 @@ void row(const Row &r, const std::vector<Row> &page_rows, int where = -1, bool a
     }
     ImGui::BeginDisabled(r.off);
     float name_end;
-    if (wrap && !trial) {
+    if (wrap) {
         const ImVec2 pos(at.x + in, at.y + style.FramePadding.y);
         ImGui::GetWindowDrawList()->AddText(nullptr, 0, pos, ImGui::GetColorU32(ImGuiCol_Text), r.label.c_str(), nullptr, label_width);
         name_end = pos.x + label_width;
-    } else name_end = name_cut(r, at.x + in, edge - taken - space, at.y, ImGuiCol_Text, wrap);
+    } else name_end = name_cut(r, at.x + in, edge - taken - space, at.y);
     if (r.kind == Kind::Toggle) {   // (its whole line)
         ImGui::SetNextItemAllowOverlap();
         if (ImGui::InvisibleButton(r.label.c_str(), ImVec2(edge - at.x, row_height))) set(r.key, current != 0 ? "0" : "1");

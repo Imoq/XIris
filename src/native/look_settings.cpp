@@ -69,7 +69,7 @@ bool gone_setting(const char *verb, const char *word, const char *value) {
     static const char *gone[][2] = {{"sun", "cutouts"}, {"sun", "characters"}, {"sun", "layers"}, {"sun", "gamelayers"},
         {"sun", "everything"}, {"sun", "pixel"}, {"sun", "plantself"}, {"sun", "fadeheight"},
         {"sun", "horizon"}, {"sun", "tuning"}, {"sun", "charambient"}, {"dlss", "effects"}, {"traced", "screen"}, {"lamps", "windows"},
-        {"glows", "still"}, {"lamps", "place"}, {"lamps", "add"}, {"lamps", "single"},
+        {"glows", "still"}, {"glows", "lamps"}, {"lamps", "place"}, {"lamps", "add"}, {"lamps", "single"},
         {"lamps", "models"}, {"lamps", "characters"}, {"traced", "sky"}, {"traced", "dome"}, {"ao", "bodies"},
         {"bounce", "speed"}, {"bounce", "lamps"}};
     for (const auto &g : gone)
@@ -203,7 +203,6 @@ LookOptions look_start() {
     o.lamp_strength = 1.75f, o.lamp_reach = 3.f;
     o.lamps_body = 1;
     o.ao_strength = 1.f, o.ao_radius = 2.5f;
-    o.lamp_halos = 0;   // the game's glow cards at lamps hidden: the lamps' own light instead
     // What a preset sets (look_preset_keys) is Medium's, for when the lighting is switched on without a preset picked.
     look_preset(o, 2);
     look_preset(o, LookPresetOff);   // starting with the game's own lighting: the player picks a preset to add ours
@@ -626,7 +625,6 @@ std::string look_describe(const LookOptions &o) {
         }
     }
     if (o.lamps_enclosed && o.sun && o.sun_own && o.sun_bounce) s += ", where no sky is seen the game's own light (our lamps)";
-    if (!o.lamp_halos) s += ", the game's glow cards at lamps not drawn";
     if (!o.dlss && !o.sun)   // DLSS and the sun run in the helper, whatever its own switch says
         s += o.helper == HelperMark ? ", the helper's round trip with its marked corner" : o.helper ? ", the helper's round trip" : ", no helper";
     // (Each view holds what it needs: look_hold_for_check.)

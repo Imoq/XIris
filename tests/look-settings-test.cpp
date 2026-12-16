@@ -942,15 +942,6 @@ int main() {
             CHECK(look_apply_command(without, "sun own off") && without.rock_soft == 0.75f && look_effective(without).rock_soft == 0.f);
             CHECK(look_apply_command(rs, "sun rocksoft 0.001") && rs.rock_soft == 0.f);
         }
-        // The game's glow cards at lamps: one switch; the game's own with the look off.
-        CHECK(LookOptions{}.lamp_halos == 1);
-        {
-            LookOptions lh = s;
-            CHECK(look_apply_command(lh, "glows lamps off") && lh.lamp_halos == 0 && look_values(lh).find("\nlamp_halos=0\n") != npos &&
-                  look_describe(lh).find("glow cards at lamps not drawn") != npos && look_apply_command(lh, "glows lamps on") && lh.lamp_halos == 1);
-            lh.lamp_halos = 0;
-            CHECK(!look_apply_command(lh, "glows lamps maybe") && look_apply_command(lh, "off") && look_effective(lh).lamp_halos == 1);
-        }
         // Lamps and torches as our own lights: off at start, a switch and a dial, nothing without our own sun light.
         CHECK(LookOptions{}.lamps_own == 0 && LookOptions{}.lamp_strength == 1.f);
         {
@@ -1481,7 +1472,7 @@ int main() {
               !look_apply_command(w, "lamps spellmost 32") && !look_apply_command(w, "lamps spellmost 1024") &&
               look_values(w).find("\nspell_most=128.000\n") != std::string::npos && look_apply_command(w, "lamps spellmost 512"));
         // Always on (or, the far glows, always hidden) since December 15, 2026: their old commands are taken, changing nothing.
-        for (const char *gone : {"dlss effects off", "traced screen off", "lamps windows off", "glows on", "glows still off"}) {
+        for (const char *gone : {"dlss effects off", "traced screen off", "lamps windows off", "glows on", "glows still off", "glows lamps on"}) {
             const LookOptions before = w; CHECK(look_apply_command(w, gone) && w == before);
         }
         CHECK(look_night_share(12 * 60) == 0.f && look_night_share(7 * 60) == 0.f && look_night_share(17 * 60) == 0.f);
@@ -1768,7 +1759,7 @@ int main() {
                                   "sun pixel off", "sun plantself 0.25", "lamps place off", "lamps add off", "lamps single off",
                                   "lamps models off", "lamps characters off", "traced sky 0.25", "traced dome off", "ao bodies on",
                                   "bounce speed 0.05", "bounce lamps off", "sun fadeheight 12", "sun horizon off", "sun tuning off",
-                                  "sun charambient off", "dlss effects off", "traced screen off", "lamps windows off", "glows on", "glows still off"}) {
+                                  "sun charambient off", "dlss effects off", "traced screen off", "lamps windows off", "glows on", "glows still off", "glows lamps on"}) {
                 LookOptions o = from;
                 CHECK(look_apply_command(o, c) && o == from && look_values(o) == look_values(from));
             }

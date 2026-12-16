@@ -326,7 +326,7 @@ How golden sunlight turns as the sun lowers, and how cool moonlight is. At 0: th
 Sky Tint=空の色合い
 How much the light takes the colour of the sky above, as the game paints it at this hour: the light from the sky (in shade and all around) and the moon's, red-brown in Abyssea, teal in Dynamis. Its brightness stays. With Ray Tracing or Path Tracing only. At 0: the game's own colour.=光がその時刻にゲームが描く空の色をどれだけ帯びるか。空からの光(日陰や周囲)と月の光が対象で、アビセアでは赤茶色、デュナミスでは青緑色になります。明るさは変わりません。レイトレーシングまたはパストレーシングのみ。0でゲーム本来の色。
 %.0f units=%.0f 単位
-How far the land is drawn, in game units. The game stops drawing it well before the edge of the zone, wherever you stand, whatever its own draw distance. Nearer than 100 units the game decides as before. Farther costs frame rate. 0: off, the game's own. Its fog is on the Sky & Air page, its lighting on Lamps & Glows.=ゾーンの地形をどこまで遠くに描くかを決めます。ゲームは、どこに立っていても、ゲーム自体の描画距離に関係なく、ゾーンの端よりずっと手前で地形を描くのをやめます。100 単位より近くは従来どおりゲームが決めます。遠くするほどフレームレートが下がります。0：オフ（ゲーム本来の表示）。距離はゲーム内の単位で表示します。遠景の霧は「空と大気」、遠景のライティングは「ランプとグロウ」のページにあります。
+How far the land is drawn, in game units. The game stops drawing it well before the edge of the zone, wherever you stand, whatever its own draw distance. Nearer than 100 units the game decides as before. Farther costs frame rate. 0: off, the game's own. Its fog is on the Sky & Air page, its lighting on Light & Shadow.=ゾーンの地形をどこまで遠くに描くかを決めます。ゲームは、どこに立っていても、ゲーム自体の描画距離に関係なく、ゾーンの端よりずっと手前で地形を描くのをやめます。100 単位より近くは従来どおりゲームが決めます。遠くするほどフレームレートが下がります。0：オフ（ゲーム本来の表示）。距離はゲーム内の単位で表示します。遠景の霧は「空と大気」、遠景のライティングは「光と影」のページにあります。
 Distant Fog=遠景の霧
 The game's fog stays as it is near you, and far land shows faintly through it, fading out by the Draw Distance. Off: the game's fog is stretched out to the Draw Distance, so far land shows clearly and the haze near you thins too, as raising the game's own draw distance does.=ゲームの霧は近くではそのまま残り、遠くの地形は霧の向こうにうっすら見え、描画距離までに消えていきます。オフ：ゲームの霧を描画距離まで引き伸ばすので、遠くの地形がはっきり見え、近くのかすみも薄くなります（ゲーム自体の描画距離を上げたときと同じです）。
 Distant Lighting=遠景のライティング
@@ -482,8 +482,6 @@ Weather-Based Fog=天候連動フォグ
 How thick the air is for Volumetric Lighting and Ground Mist: at 100% it follows the game's fog (thick on a foggy day). 0%: the same air everywhere.=ボリューメトリック光と地霧の濃さをゲーム内の天候フォグに連動させます。
 God Rays=ゴッドレイ
 The bright sky near the sun streaks out past roof edges and through branches. Only with the sun in front of you (a screen effect, apart from Volumetric Lighting).=太陽方向を向いた時に屋根や枝の間から放射状の光条を描きます（画面効果）。
-Lamp Glow Cards=ランプの元のグロウ板
-The game's flat orange glow around lamps: a card turned to face the camera, so it swings as you turn. Off: only the lamp's own light and flame. Needs Ray-Traced Lamps (without them, the cards are all the light a lamp has).=ランプ周囲の元の平面グロウ板を表示します。オフで XIris のリアルな光と炎のみになります。
 PS2-Style Gear Shine=PS2 風装備グロス
 Reflective gear (plate, helmets) shines as the PS2 drew it. Off: the PC game's own, which adds half.=金属装備などの環境光沢を PS2 版と同等の強さで再現します。
 Partly: only in reflections=一部のみ適用：反射内のみ
