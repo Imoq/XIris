@@ -826,7 +826,7 @@ bool needs_rays(const Row &r, const std::string &from) {
 
 // The pages (the sidebar) and their sections: each section's settings by key, in order (">" before a key: under the one
 // before it; "@<maker>": that row maker's lines before its first setting). `head`: the switch the section is, on its
-// heading. Every setting is on one page.
+// heading. Every setting is on one page, but the living sky's (not finished: look_effective holds it off).
 struct Section { const char *title, *head; std::vector<const char *> keys; const char *note = nullptr; };
 struct Page { const char *word, *title, *group; std::vector<Section> sections; };   // group: on the first page of one
 const std::vector<Page> &layout() {
@@ -859,7 +859,6 @@ const std::vector<Page> &layout() {
               "Pets' and trusts' effects give light while yours or other players' do." },
             { "Range & Limit", nullptr, { "spell_reach", "spell_most" } } } },
         { "sky", "Sky & Air", nullptr, {
-            { "Sky", "sky_living", { "sky_colour", "sky_glow", "sky_sunlight", "sky_tint" } },
             { "Light in the Air", nullptr, { "shafts", ">shaft_strength", "mist", "air_fog", "streaks" } } } },
         { "surfaces", "Surfaces & Water", nullptr, {
             { "Materials", nullptr, { "material_maps" } },

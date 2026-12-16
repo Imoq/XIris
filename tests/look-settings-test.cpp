@@ -850,8 +850,8 @@ int main() {
             CHECK(LookOptions{}.draw_fog == 1 && LookOptions{}.draw_light == 1 && look_apply_command(d, "draw fog off") && !d.draw_fog &&
                   look_apply_command(d, "draw light off") && !d.draw_light && look_values(d).find("\ndraw_fog=0\n") != npos);
         }
-        // The living sky, a trial: off at first, its dials at the trial's own amount; its commands, saved values and
-        // description; nothing with Lighting Off or XIris's graphics off (the game's own sky), the pick kept.
+        // The living sky: off at first, its dials at their own amount; its commands and saved values;
+        // drawn under no lighting (not finished: held off whatever is saved), and not said in the log; the pick kept.
         CHECK(LookOptions{}.sky_living == 0 && look_start().sky_living == 0 && LookOptions{}.sky_colour == 1.f &&
               LookOptions{}.sky_glow == 1.f && LookOptions{}.sky_sunlight == 1.f && LookOptions{}.sky_tint == 0.25f && look_values(LookOptions{}).find("\nsky_living=0\n") != npos);
         {
@@ -860,14 +860,13 @@ int main() {
                   d.sky_colour == 1.5f && look_apply_command(d, "sky glow 0") && d.sky_glow == 0.f &&
                   look_apply_command(d, "sky sunlight 2") && d.sky_sunlight == 2.f && !look_apply_command(d, "sky sunlight 3") &&
                   look_apply_command(d, "sky tint 0.5") && d.sky_tint == 0.5f && !look_apply_command(d, "sky tint 2"));
-            CHECK(look_describe(d).find("tint 50 %)") != npos);
             CHECK(look_values(d).find("\nsky_living=1\n") != npos && look_values(d).find("\nsky_colour=1.500\n") != npos &&
-                  look_describe(d).find("the living sky (a trial: colour 150 %, glow 0 %, sunlight 200 %, tint 50 %)") != npos);
+                  look_describe(d).find("the living sky") == npos);
             LookOptions lit = d; lit.look = lit.sun = lit.gear_shine = 1; lit.sun_maps = 0; lit.lamps_far = 3.f;   // (the lamps' distance and the gear's shine too)
             LookOptions maps = lit; maps.sun_maps = 1;
             LookOptions dark = lit; dark.sun = 0;
             LookOptions off = lit; off.look = 0;
-            for (const LookOptions &o : {lit, maps}) CHECK(look_effective(o).sky_living == 1 && look_effective(o).gear_shine == 1 && look_effective(o).lamps_far == 3.f);
+            for (const LookOptions &o : {lit, maps}) CHECK(look_effective(o).sky_living == 0 && o.sky_living == 1 && look_effective(o).gear_shine == 1 && look_effective(o).lamps_far == 3.f);
             for (const LookOptions &o : {dark, off}) CHECK(look_effective(o).sky_living == 0 && look_effective(o).gear_shine == 0 && look_effective(o).lamps_far == 1.f && o.lamps_far == 3.f);
             CHECK(look_apply_command(d, "sky living off") && d.sky_living == 0);
         }
@@ -1632,7 +1631,7 @@ int main() {
                     }
                 }
             }
-        for (const std::string &key : order()) CHECK(keys.count(key));   // what is saved and sent at login: all of it on some row
+        for (const std::string &key : order()) CHECK(keys.count(key) || key.rfind("sky_", 0) == 0);   // what is saved and sent at login: all of it on some row (but the living sky's, not finished)
         // (a headset slider let go, Restart Lighting & Upscaling, Reset to Defaults)
         for (const char *text : {"headset save", "helper on", "defaults"}) bare(text);
         for (const Line &l : lines) {

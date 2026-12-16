@@ -750,6 +750,7 @@ inline void look_always_on(LookOptions &o) {
 // What the frame uses: the choices when the master switch is on, today's path when it is off.
 inline LookOptions look_effective(const LookOptions &o) {
     LookOptions e = o;
+    e.sky_living = 0;   // the living sky is not finished: off for everyone, whatever is saved, and on no page of the panel
     look_hold_for_check(e);
     // Path tracing chosen with the lighting on: what it starts from is on with it (the panel hides their switches
     // meanwhile), so nothing chosen elsewhere turns it off. The sun's switch (Lighting Off), shadow maps and the master

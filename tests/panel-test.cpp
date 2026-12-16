@@ -117,7 +117,8 @@ int main() {
         for (const auto &[k, n] : times) CHECK(n == 1);
         for (const std::string &k : order()) {
             const bool top = k == "look" || k == "preset" || k == "sun" || k == "sun_maps" || k == "traced";   // (the line over the pages)
-            if (times[k] != (top ? 0 : 1)) { std::printf("FAIL %d: %s is on %d pages\n", __LINE__, k.c_str(), times[k]); return 1; }
+            const bool hidden = k.rfind("sky_", 0) == 0;   // (the living sky's: not finished)
+            if (times[k] != (top || hidden ? 0 : 1)) { std::printf("FAIL %d: %s is on %d pages\n", __LINE__, k.c_str(), times[k]); return 1; }
             ++checks;
         }
     }
@@ -520,21 +521,11 @@ int main() {
         }
         CHECK(has("surfaces", v, "water") && command("water", "1") == "water on" &&
               command("water", "0") == "water off" && remembered("water"));
-        // The living sky, a trial: beside it, any card, remembered; its dials greyed until it is on; all greyed with
-        // Lighting Off or XIris's graphics off (the game's sky), not under Shadow Maps.
-        CHECK(has("experimental", v, "sky_living") && command("sky_living", "1") == "sky living on" && remembered("sky_living") &&
-              find(every(v), "sky_living").any_card);
-        for (const char *dial : { "sky_colour", "sky_glow", "sky_sunlight", "sky_tint" })
+        // The living sky, not finished: on no page; what was picked stays kept.
+        for (const char *key : { "sky_living", "sky_colour", "sky_glow", "sky_sunlight", "sky_tint" })
         {
-            Values on = v;
-            on["sky_living"] = "1";
-            CHECK(has("experimental", v, dial) && find(every(v), dial).off && !find(every(on), dial).off &&
-                  remembered(dial));
-            Values maps = on, dark = on;
-            maps["sun"] = maps["sun_maps"] = "1", maps["traced"] = "0";
-            CHECK(!find(every(maps), dial).off && !find(every(maps), "sky_living").off);
-            dark["sun"] = dark["traced"] = "0", on["look"] = "0";
-            for (const Values &none : { dark, on }) CHECK(find(every(none), dial).off && find(every(none), "sky_living").off);
+            const std::vector<Row> all = every(v);
+            CHECK(remembered(key) && std::none_of(all.begin(), all.end(), [&](const Row &r) { return r.key == key; }));
         }
         CHECK(command("sky_colour", "1.5") == "sky colour 1.500" && command("sky_glow", "0") == "sky glow 0.000" &&
               command("sky_sunlight", "2") == "sky sunlight 2.000" &&
