@@ -386,8 +386,10 @@ OwnOut ps_sun_own(OwnVertex o) {
   // The sea's level is its sheet's: a point far under it is that deep. Taken as 0 deep, its mirror lay at the point
   // itself, so a gully under the sheet's box below the sea's level (Qufim's) mirrored up to the eye's height, a line.
   if(sea) deep=max(deep,-over);
-  // (so too where no water is marked and the sheet fades out over a bed under it: Ceizak's beach)
-  else if(deep>0 || (share>0 && over<0)) deep=max(deep,.4*saturate(2*share)*(1-smoothstep(.02,.22,over)));
+  else if(deep>0) deep=max(deep,.4*saturate(2*share)*(1-smoothstep(.02,.22,over)));
+  // So too where no water is marked and the sheet fades out over a bed that rises to it (Ceizak's beach). Not over a deep
+  // one: where a lower sheet fades out under another sea (Bibiki's west shore), the sea over it keeps its own mirror.
+  else if(share>0 && over<0) deep=.4*saturate(2*share)*(1-smoothstep(.8,1.6,-over));
  }
  // It receives the light where the game's own light here is the zone's (plain: either directional light; bump: its one).
  const bool receives=shadow_flags.y>.5 && (shadow_flags.z>.5 || (!bump && shadow_flags.w>.5));
