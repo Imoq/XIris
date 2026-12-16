@@ -73,7 +73,6 @@ std::vector<Event> events;
 char swallowed[3] = {};   // a button whose press the game never saw (1) nor the add-ons (2): its release is kept from the same
 // Under Windower the game gets its clicks ahead of the filter here: Windower's add-on keeps them from it instead, by
 // this file beside the game's command file ("1" while the panel has the mouse), once it asks for it ("mouse-file").
-// Other authors' add-ons use it too, under Ashita (XIHQ): its name, place and words stay (docs/PLUGINS.md).
 std::wstring mouse_file_name, mouse_file;
 int mouse_written = -1;
 void tell_mouse(bool taken) {
