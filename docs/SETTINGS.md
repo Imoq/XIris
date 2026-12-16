@@ -83,7 +83,7 @@ greyed with Lighting Off, and keeps its level under it.
 | Light & Shadow | Sun & Moon (Enhanced Sun & Moon Lighting and Shadow Strength under Shadow Maps, path tilt, sunrise and sunset, soft shadows, terrain shading), Global Illumination (its intensity, skylight, secondary bounces, color bleeding), Ambient Occlusion (AO, on characters too); with Path Tracing: light bounces, lamp sampling, Ray Reconstruction Model, AMD Ray Regeneration |
 | Lamps & Glows | Every light the game places in the scenery: intensity, Lamp GI Intensity (0 % leaves lamps out of GI), range, size, draw distance, Flame-First Lamps (a trial); which ones give light (crystals, plants; lit windows always do); light halos, lamp glow cards. The big glows the game draws around far houses show only with Lighting Off |
 | Spells & Effects | Effect Lighting: the strength of spells, job abilities, weapon skills, monster moves, pets, summons and trusts, items, crafting and weapon glows, 0 to 300 % each, 0 % that kind's light off; whose effects give light: yours, other players', monsters' and NPCs'; range; most lights at once |
-| Sky & Air | Living Sky (a trial); volumetric lighting, ground mist, weather-based fog, god rays |
+| Sky & Air | Volumetric lighting, ground mist, weather-based fog, god rays |
 | Surfaces & Water | Material Maps; reflections and water reflections (Ray Tracing and Path Tracing); Water (a trial) |
 | Cel Shading | Off at start: inked outlines with their strength, width, detail lines and distance, and flat shading with its number of tones |
 | DLSS 5 | A trial, off at first. Where its file from NVIDIA is missing, the page says so; on another maker's card there is no such page |
