@@ -219,8 +219,6 @@ How wide the sun and moon are in the sky, which sets how soft shadow edges get. 
 Dawn & Dusk=夜明けと夕暮れ
 Smooth Sunrise & Sunset=滑らかな日の出・日没
 Sunlight fades out as the sun sets and moonlight fades in as the moon rises, instead of switching at once at 06:00 and 18:00.=6:00 と 18:00 の瞬間切替ではなく、太陽と月の昇降に合わせて滑らかに明暗を切り替えます。
-Sunrise & Sunset Fade Angle=日の出・日没フェード角度
-How high above the horizon the fade starts. Higher: a longer, gentler dawn and dusk.=地平線から何度上でフェードを始めるか設定します。大きいほど長い朝焼け・夕焼けになります。
 Surfaces=マテリアル表面
 Material Maps=マテリアルマップ強度
 Surface detail from a material pack (none is included): stone, sand and wood catch the sun, moon and ray-traced lamps in their grain; with reflections, smooth spots reflect more than rough ones. Needs the pack in the "materials" folder beside XIris. 0%: off.=外部マテリアルパック（同梱なし）の法線・粗さ情報で石・砂・木の質感を高めます。XIris 横の materials フォルダに配置してください。0% でオフ。
