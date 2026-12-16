@@ -976,7 +976,8 @@ void pin(const Row &r, float x, float y, bool section, bool hot) {
     d->AddLine(pt(0,2), pt(0,7), c, 1.3f*u);
 }
 
-void row(const Row &r, const std::vector<Row> &page_rows, int where = -1, bool divider = true) {
+// `alone`: a heading with nothing under it, in a card of its own. `held`: its title drags the card, so only the switch itself switches.
+void row(const Row &r, const std::vector<Row> &page_rows, int where = -1, bool alone = false, bool held = false) {
     if (r.kind == Kind::State) { dim_line(r.label); return; }
     const ImGuiStyle &style = ImGui::GetStyle();
     const bool title = r.kind == Kind::Heading || r.head;
@@ -993,15 +994,17 @@ void row(const Row &r, const std::vector<Row> &page_rows, int where = -1, bool d
         if (r.head) {
             ImGui::BeginDisabled(r.off);
             ImGui::SetNextItemAllowOverlap();
-            if (ImGui::InvisibleButton(r.label.c_str(), ImVec2(edge - at.x, high))) set(r.key, current != 0 ? "0" : "1");
+            if (held) ImGui::SetCursorScreenPos(ImVec2(to, at.y));
+            if (ImGui::InvisibleButton(r.label.c_str(), ImVec2(edge - (held ? to : at.x), high))) set(r.key, current != 0 ? "0" : "1");
             if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) tell(r.label, r.off ? r.needs : r.help);
             draw_switch(current != 0, ImGui::IsItemHovered());
             ImGui::EndDisabled();
         }
         pin(r, end, at.y, true, ImGui::IsWindowHovered(ImGuiHoveredFlags_AllowWhenBlockedByActiveItem));
         if (!changes.empty() && reset_button(tr("Reset Group"), "group_" + r.label, to, at.y, changes)) reset(r.resets);
+        if (alone && r.note.empty()) { go_to(ImVec2(at.x, at.y + high)); return; }   // (no space under it: centred in its card)
         go_to(next);
-        if (divider || !r.note.empty()) rule();
+        rule();
         if (!r.note.empty()) dim_line(r.note);
         return;
     }
@@ -1164,14 +1167,18 @@ void start_settings() {
     static bool was_unknown = false;
     if (unknown && !was_unknown) ImGui::SetNextItemOpen(true);
     was_unknown = unknown;
-    if (!ImGui::TreeNodeEx((std::string(tr("Settings You Can Use Here")) + "##xiris_start_list").c_str(), ImGuiTreeNodeFlags_SpanAvailWidth)) return;
+    if (!ImGui::TreeNodeEx((std::string(tr("Settings You Can Use Here")) + "##xiris_start_list").c_str(), ImGuiTreeNodeFlags_SpanAvailWidth | ImGuiTreeNodeFlags_NoTreePushOnOpen)) return;
     dim_line(tr("Click one to write its name in the box, then add its value."));
+    if (!ImGui::BeginTable("##xiris_start_keys", 2, ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerH)) return;
+    ImGui::TableSetupColumn("", ImGuiTableColumnFlags_WidthFixed);
+    ImGui::TableSetupColumn("", ImGuiTableColumnFlags_WidthStretch);
     for (const StartLine &l : start_lines()) {
+        ImGui::TableNextColumn();
         if (ImGui::SmallButton(l.key)) snprintf(wanted, sizeof wanted, "%s = ", l.key), ImGui::ClearActiveID();
-        ImGui::SameLine();
+        ImGui::TableNextColumn();
         dim_line(tr(l.says));
     }
-    ImGui::TreePop();
+    ImGui::EndTable();
 }
 
 // Under the Preferences page's rows: the character's settings as a whole.
@@ -1400,6 +1407,7 @@ void cards(const Shown &s, bool on_home) {
     auto draw = [&](size_t p, const std::vector<Row> &rows, size_t first, const Favourite *fav) {
         const Row &head = rows[first];
         const auto &id = head.group_id;
+        const std::string &name = head.head ? head.section : head.label;
         const int col = !two ? 0 : fav ? fav->column : count % 2;
         ++count;
         const float x = start.x + col*(width+gap), y = bottom[col];
@@ -1407,27 +1415,29 @@ void cards(const Shown &s, bool on_home) {
         ImGui::BeginChild(id.c_str(), ImVec2(width, 0), ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeY |
             ImGuiChildFlags_AlwaysAutoResize, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
         if (fav) {
+            // The title line is the handle; the pin, the switch and Reset Group drawn over it keep their own clicks.
             const auto a = ImGui::GetCursorScreenPos();
-            const float h = ImGui::GetTextLineHeight();
-            ImGui::InvisibleButton("##move", ImVec2(ImGui::GetContentRegionAvail().x, h));
+            const ImVec2 size(ImGui::GetContentRegionAvail().x, ImGui::GetFrameHeight());
+            ImGui::SetNextItemAllowOverlap();
+            ImGui::InvisibleButton("##move", size);
             if (ImGui::IsItemActive() && ImGui::IsMouseDragging(0)) dragging = id;
-            if (ImGui::IsItemHovered()) tell(head.label, tr("Drag to move this section."));
-            const auto c = ImGui::GetColorU32(ImGui::IsItemHovered() ? ImGuiCol_Text : ImGuiCol_TextDisabled);
-            auto *d = ImGui::GetWindowDrawList();
-            for (int i = 0; i < 6; ++i)
-                d->AddCircleFilled(ImVec2(a.x + (2 + i%2*5)*scale_now, a.y + h*(.2f + .3f*(i/2))), 1.4f*scale_now, c);
-            d->AddText(ImVec2(a.x+h,a.y), c, pages()[p].title.c_str());
+            if (ImGui::IsItemHovered()) tell(pages()[p].title + ": " + name, tr("Drag a section by its title to move it."));
+            if (ImGui::IsItemHovered() || dragging == id)
+                ImGui::GetWindowDrawList()->AddRectFilled(ImVec2(a.x - 4*scale_now, a.y), ImVec2(a.x + size.x, a.y + size.y), ImGui::GetColorU32(ImGuiCol_FrameBgHovered), ImGui::GetStyle().FrameRounding);
+            ImGui::SetCursorScreenPos(a);
         }
         const bool whole = !fav || fav->has("*");
         const bool has_body = first + 1 < rows.size() && rows[first + 1].group_id == id;
-        if (whole) row(head, s.all[p], -1, has_body);
-        else heading((head.head ? head.section : head.label).c_str());
+        if (whole) row(head, s.all[p], -1, !has_body, fav != nullptr);
+        else heading(name.c_str());
         for (size_t j = first+1; j < rows.size() && rows[j].group_id == id; ++j) {
             const Row &r = rows[j];
             if (whole || fav->has(r.key)) row(r, s.all[p]);
         }
         ImGui::EndChild();
         bottom[col] = ImGui::GetItemRectMax().y + gap;
+        if (moving && id == dragging)
+            ImGui::GetWindowDrawList()->AddRect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax(), ImGui::GetColorU32(ImGuiCol_SliderGrab), gap, 0, 2*scale_now);
         if (moving && dest == col && id != dragging && target < 0 && mouse.y < (y+bottom[col])/2) {
             target = col;
             before = id;
@@ -1479,7 +1489,12 @@ void page_now(const Shown &s, ULONGLONG now) {
         return;
     }
     if (page != page_drawn) page_drawn = page, ImGui::SetScrollY(0);
-    if (page == -1) { page_title(tr("Home")); cards(s, true); return; }
+    if (page == -1) {
+        page_title(tr("Home"));
+        if (home.size() > 1) dim_line(tr("Drag a section by its title to move it."));
+        cards(s, true);
+        return;
+    }
     const Tab shown_page = pages()[size_t(page)];
     const std::vector<Row> &all = s.all[size_t(page)], &use = s.use[size_t(page)];
     const ImVec2 at = ImGui::GetCursorScreenPos();
@@ -1497,12 +1512,12 @@ void page_now(const Shown &s, ULONGLONG now) {
             ImGui::BeginTable("##support", 2, ImGuiTableFlags_SizingStretchSame);
         if (split) ImGui::TableNextColumn();
         report_info();
-        start_settings();
         if (split) ImGui::TableNextColumn();
         heading(tr("Frame Time"));
         dim_line(tr("Where the graphics card's time goes. The largest part is the first place to look for speed."));
         frame_times(true);
         if (split) ImGui::EndTable();
+        start_settings();
     }
     cards(s, false);
     if (use.empty())   // (what the page waits for)

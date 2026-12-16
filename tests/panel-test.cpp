@@ -721,6 +721,12 @@ int main() {
         bool found = false;
         for (ImGuiWindow *w : ImGui::GetCurrentContext()->Windows) found |= w->WasActive && std::strstr(w->Name, "##xiris_page") && w->ContentSize.y > 0;
         CHECK(found);
+        // A switched-off section's card is its title line alone, with the same space above and under it.
+        command("cel"), frame(), frame(), frame();
+        bool centred = false;
+        for (ImGuiWindow *w : ImGui::GetCurrentContext()->Windows)
+            centred |= w->WasActive && std::strstr(w->Name, "/cel.") && w->ContentSize.y == ImGui::GetFrameHeight();
+        CHECK(centred);
         // Home opens on its own, outside the numbered settings pages.
         command("home"), frame(), frame();
         ImGuiWindow *left = nullptr, *right = nullptr;
@@ -859,9 +865,7 @@ int main() {
             for (ImGuiWindow *w : ImGui::GetCurrentContext()->Windows) {
                 const char *match = std::strstr(w->Name, where);
                 if (!w->WasActive || !match || std::strchr(match + 1, '/')) continue;
-                // The wide Diagnostics page scopes its buttons to the support table.
-                const ImGuiID seed = std::strcmp(where, "##xiris_page") == 0 ? w->GetID("##support") : w->ID;
-                ImGui::ActivateItemByID(ImHashStr(name, 0, seed));
+                ImGui::ActivateItemByID(ImHashStr(name, 0, w->ID));
             }
             frame(), frame(), frame();
         };

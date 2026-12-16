@@ -1213,8 +1213,8 @@ const std::vector<StartLine> &start_lines() {
     static const std::vector<StartLine> list = {
         { "dred", "When the graphics card stops, xiris.log says what it was doing. 1: on. 0: off.", Takes::Switch },
         { "d3d12_debug", "Direct3D's own checks, written to xiris.log. Slow. 1: on. 0: off.", Takes::Switch },
-        { "native.fsr_framegen", "The version of AMD's frame generation that runs. auto: AMD picks.", Takes::Version },
-        { "native.leave_models", "Models left to the game's own drawing.", Takes::Names },
+        { "native.fsr_framegen", "The version of AMD's frame generation that runs. auto: AMD picks. 3.1: the older one, which every card can run.", Takes::Version },
+        { "native.leave_models", "Models left to the game's own drawing: their names, separated by commas.", Takes::Names },
         { "native.smooth_text", "The game's text and icons. 1: smoothed. 0: the game's own filter, with thinner, harder-edged letters.", Takes::Switch },
         { "native.distortion_replay", "Spells' heat haze. 1: drawn the fast way. 0: the game's own way, to compare.", Takes::Switch },
         { "native.helper_with_game", "The program that makes the lighting and upscaling. 1: starts with the game. 0: starts when it is first needed.", Takes::Switch },

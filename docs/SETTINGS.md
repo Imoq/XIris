@@ -9,7 +9,7 @@ in, changes last until you do: not saved).
 
 **Home** (`/xiris home`) starts empty. Hover over a section or a setting and click its pin. Click a filled pin
 to remove it. If you pin both a section and one of its settings, removing the section keeps that setting on Home.
-Drag the dotted handle above a Home section to move it. Widen the panel for two columns. Each character's pins and
+Drag a Home section by its title to move it. Widen the panel for two columns. Each character's pins and
 layout are kept separately from shared looks in `xiris\settings\characters\<name>.txt.home`.
 The header shows the game frame rate and average time per frame before frame generation.
 
