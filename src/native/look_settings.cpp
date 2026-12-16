@@ -193,7 +193,7 @@ LookOptions look_start() {
     o.sun_own = 1;
     o.rock_soft = 0.1f;
     o.sun_size = 0.65f;
-    o.sun_horizon = 1, o.sun_horizon_height = 20.f;
+    o.sun_horizon_height = 20.f;
     o.sun_tilt = 15.f, o.night = 0.5f;
     o.sun_darkness = 0.3f, o.sun_characters_shade = 0.2f;
     o.bounce_strength = 0.75f, o.bounce_colour = 0.75f, o.bounce_floor = 0.35f, o.bounce_lamp_strength = 1.5f;
@@ -201,8 +201,6 @@ LookOptions look_start() {
     o.lamp_strength = 1.75f, o.lamp_reach = 3.f;
     o.lamps_body = 1;
     o.ao_strength = 1.f, o.ao_radius = 2.5f;
-    o.dlss_effects = 1;
-    o.glows = 0, o.glows_still = 1;   // the big far glows hidden; held still if shown
     o.lamp_halos = 0;   // the game's glow cards at lamps hidden: the lamps' own light instead
     // What a preset sets (look_preset_keys) is Medium's, for when the lighting is switched on without a preset picked.
     look_preset(o, 2);
@@ -521,10 +519,8 @@ std::string look_describe(const LookOptions &o) {
             snprintf(text, sizeof text, ", soft shadow edges (the light %.2f degrees wide)", o.sun_size);
             s += text;
         }
-        if (o.sun_horizon) {
-            snprintf(text, sizeof text, ", the sun and moon fading at the horizon (below %.0f degrees)", o.sun_horizon_height);
-            s += text;
-        }
+        snprintf(text, sizeof text, ", the sun and moon fading at the horizon (below %.0f degrees)", o.sun_horizon_height);
+        s += text;
         if (o.lamps_own) {
             snprintf(text, sizeof text, ", lamps and torches as our own lights (%.2f, reach x%.2f)", o.lamp_strength, o.lamp_reach);
             s += text;
@@ -571,7 +567,6 @@ std::string look_describe(const LookOptions &o) {
             snprintf(text, sizeof text, ", characters in shade %.0f %% darker", 100 * o.sun_characters_shade);
             s += text;
         }
-        if (!o.sun_tuning && (o.sun_darkness != 0.f || o.sun_characters_shade != 0.f)) s += " (the tuning off: the start shown)";
         if (!o.game_light) s += ", FFXI's own light off on our scenery";
         if (!o.scenery_paint) s += ", the scenery's painted colours off";
         else if (o.paint_shade < 1.f) {
@@ -580,7 +575,6 @@ std::string look_describe(const LookOptions &o) {
             s += paint;
         }
         if (o.traced) s += o.traced_bounces > 1 ? ", path tracing (more bounces traced)" : ", path tracing";
-        if (!o.characters_ambient) s += ", characters' ambient light off";
     }
     else if (o.sun) s += ", faces turned from the sun take shadows";
     s += o.sun_smooth ? ", the sun and moon moving smoothly" : ", the sun and moon in the game's 2.4-second steps";
@@ -615,7 +609,6 @@ std::string look_describe(const LookOptions &o) {
         if (o.lamps_body) s += ", lamps lighting their own lantern";
         if (o.lamps_plants) s += ", glowing plants and mushrooms as lamps";   // (which glowing things count as lamps)
         if (!o.lamps_crystals) s += ", crystals not as lamps";
-        if (!o.lamps_windows) s += ", windows not as lamps";
     }
     if (o.lamps_all && ((o.sun && o.sun_own && o.lamps_own) || (o.sun_bounce && o.bounce_lamp_strength > 0.f))) s += ", every lamp in view lit";
     if (const LookOptions e = look_effective(o); e.sun && e.sun_own && !e.bounce_ours) {   // (without GI)
@@ -628,8 +621,6 @@ std::string look_describe(const LookOptions &o) {
     }
     if (o.lamps_enclosed && o.sun && o.sun_own && o.sun_bounce) s += ", where no sky is seen the game's own light (our lamps)";
     if (!o.lamp_halos) s += ", the game's glow cards at lamps not drawn";
-    if (!o.glows) s += ", the game's big far glows not drawn";
-    else if (!o.glows_still) s += ", the game's big far glows turning with the camera as the game draws them";
     if (!o.dlss && !o.sun)   // DLSS and the sun run in the helper, whatever its own switch says
         s += o.helper == HelperMark ? ", the helper's round trip with its marked corner" : o.helper ? ", the helper's round trip" : ", no helper";
     // (Each view holds what it needs: look_hold_for_check.)

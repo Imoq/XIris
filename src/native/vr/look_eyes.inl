@@ -563,7 +563,7 @@ void eyes_cut_look() {
 // (Flat's twin: look_effects_before, look_helper.inl. A change to when the copy is taken goes into both.)
 uint64_t eye_before_frame_[2]{UINT64_MAX,UINT64_MAX};
 bool eyes_effects_wanted() const {
-    return look_used_.dlss_effects && helper_tex_.effects && helper_tex_.right && helper_tex_.right->effects;
+    return helper_tex_.effects && helper_tex_.right && helper_tex_.right->effects;
 }
 void eyes_copy_before(bool effect=false, unsigned only=2) {
     if (effect) effects_seen_frame_=r_.frame;
@@ -601,7 +601,7 @@ void eyes_effects_mask() {
         }
         eye_effects_generation_=helper_tex_.generation;
     }
-    const bool effects=effects_before_frame_==r_.frame && effects_seen_frame_==r_.frame && look_used_.dlss_effects &&
+    const bool effects=effects_before_frame_==r_.frame && effects_seen_frame_==r_.frame &&
         sets[0]->before && sets[1]->before;
     r_.ensure_open();
     for (unsigned i=0;i<2;++i) {

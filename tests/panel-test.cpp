@@ -249,9 +249,9 @@ int main() {
             CHECK(told == (rt == "maps"));
         }
         for (const char *rt : {"yes", "maps", "no"}) {
-            const Values off = { {"state_rt", rt}, {"sun", "0"}, {"glows", "1"}, {"cel", "1"}, {"lamps_own", "1"} };
+            const Values off = { {"state_rt", rt}, {"sun", "0"}, {"cel", "1"}, {"lamps_own", "1"} };
             CHECK(!find(every(off), "cel").off && !find(every(off), "cel_outline").off);
-            CHECK(!find(every(off), "glows_still").off && !shows("effects", off, "gear_shine"));
+            CHECK(!shows("effects", off, "gear_shine"));
             CHECK(!find(every(off), "lamps_far").off && find(every(off), "lamp_halos").off);
             CHECK(find(every(off), "shafts").off && find(every(off), "cave_light").off);
             CHECK(find(rows("top", off), "preset").off && !find(rows("top", off), "lighting").off);
@@ -261,16 +261,15 @@ int main() {
         CHECK(!find(every(v), "sun_bounce").off && !find(every(v), "sun_soft").off && !find(every(v), "lamp_halos").off);
         CHECK(has("shadows", v, "ao") && !shows("quality", v, "traced_dlss") && has("surfaces", v, "material_maps"));
         // Reflections run with ray tracing too: their rows there, greyed without bounce light or our own lamps, and none
-        // under Shadow Maps. Roughness, surfaces and characters greyed while nothing mirrors.
-        for (const char *key : { "traced_shine", "traced_rough", "traced_surfaces", "traced_water", "traced_screen" })
+        // under Shadow Maps. Roughness and surfaces greyed while nothing mirrors.
+        for (const char *key : { "traced_shine", "traced_rough", "traced_surfaces", "traced_water" })
             CHECK(has("surfaces", v, key));
         CHECK(!find(every(v), "traced_shine").off && !find(every(v), "traced_water").off);
-        CHECK(find(every(v), "traced_rough").off && find(every(v), "traced_screen").off);
+        CHECK(find(every(v), "traced_rough").off);
         {
             Values shiny = v;
             shiny["traced_shine"] = "0.500";
-            CHECK(!find(every(shiny), "traced_rough").off && !find(every(shiny), "traced_surfaces").off &&
-                  !find(every(shiny), "traced_screen").off);
+            CHECK(!find(every(shiny), "traced_rough").off && !find(every(shiny), "traced_surfaces").off);
         }
         for (const char *needed : { "sun_bounce", "lamps_own" }) {
             Values without = v;
@@ -280,7 +279,7 @@ int main() {
         {
             Values maps = v;
             maps["sun_maps"] = "1";
-            for (const char *key : { "traced_shine", "traced_rough", "traced_surfaces", "traced_water", "traced_screen" })
+            for (const char *key : { "traced_shine", "traced_rough", "traced_surfaces", "traced_water" })
                 CHECK(!shows("surfaces", maps, key));
         }
         // Path tracing: what it turns on itself and what it does itself are not there; its own are, and its GI rows are not
@@ -498,12 +497,11 @@ int main() {
             for (const char *k : { "dlss5_amount", "dlss5_tone", "dlss5_detail", "dlss5_look", "dlss5_model", "dlss5_size", "dlss5_preset", "dlss5_mix", "dlss5_compare" })
                 CHECK(!find(every(n), k).off);
             n["dlss5_mix"] = "1";
-            // The share characters take is told only where our own lighting draws; the effects' only with DLSS's effects mask.
-            n["dlss_effects"] = "0";
-            CHECK(find(every(n), "dlss5_characters").off && find(every(n), "dlss5_effects").off &&
+            // The share characters take is told only where our own lighting draws.
+            CHECK(find(every(n), "dlss5_characters").off && !find(every(n), "dlss5_effects").off &&
                   !find(every(n), "dlss5_sky").off && !find(every(n), "dlss5_keep").off);
-            n["sun"] = "1", n["dlss_effects"] = "1";
-            CHECK(!find(every(n), "dlss5_characters").off && !find(every(n), "dlss5_effects").off);
+            n["sun"] = "1";
+            CHECK(!find(every(n), "dlss5_characters").off);
             n["sun"] = "0";
             bool active = false, why = false;
             for (const Row &r : every(n)) active = active || (r.kind == Kind::State && r.label == "Active.");
@@ -1070,11 +1068,11 @@ int main() {
             return -1;   // (not on the tab)
         };
         const Values no_rt = { { "ready", "1" }, { "state_rt", "no" }, { "state_rt_why", "test" }, { "sun", "1" }, { "sun_own", "1" },
-            { "lamps_own", "1" }, { "cel", "1" }, { "cel_outline", "0.8" }, { "cel_shade", "0.5" }, { "glows", "1" }, { "shafts", "1" } };
+            { "lamps_own", "1" }, { "cel", "1" }, { "cel_outline", "0.8" }, { "cel_shade", "0.5" }, { "shafts", "1" } };
         const Values sun_off = { { "ready", "1" }, { "state_rt", "yes" }, { "sun", "0" }, { "lamps_own", "1" }, { "cel", "1" },
-            { "cel_outline", "0.8" }, { "glows", "1" }, { "shafts", "1" } };
+            { "cel_outline", "0.8" }, { "shafts", "1" } };
         for (const Values *v : { &no_rt, &sun_off }) {
-            for (const char *key : { "cel", "cel_outline", "cel_width", "cel_shade", "glows", "glows_still" })
+            for (const char *key : { "cel", "cel_outline", "cel_width", "cel_shade" })
                 CHECK(greyed("effects", *v, key) == 0);
             for (const char *key : { "shafts", "mist", "streaks", "lamp_halos" }) CHECK(greyed("effects", *v, key) == 1);
             CHECK(greyed("light", *v, "lamps_far") == 0);

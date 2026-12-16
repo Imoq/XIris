@@ -43,9 +43,6 @@ struct LookOptions {
     // Which upscaler runs those modes (LookUpscaler): automatic (DLSS where it runs, else AMD's FSR), DLSS or FSR. At DLAA
     // FSR is its native anti-aliasing. The frame's choice (look_frame.inl) is never automatic: it names the one in use.
     uint32_t upscaler = 0;
-    // DLSS told where the game's effects changed the picture this frame (its bias-current-colour mask), so spells, glows
-    // and particles follow the frame instead of smearing; flat only. Off: no mask (as before).
-    uint32_t dlss_effects = 0;
     // VR (the headset's eyes, look_eyes.inl): DLSS's mode there, its own choice (the eyes are about 2.5 times the pixels
     // of the flat window): Quality at start; "dlss vr <mode>". Flat's `dlss` is not used in the eyes.
     uint32_t vr_dlss = 2;
@@ -89,8 +86,7 @@ struct LookOptions {
     uint32_t sun_maps = 0;
     // Dawn and dusk, with our own light: the sun's and the moon's light fades
     // out as it nears the horizon and in as it rises, over `sun_horizon_height` degrees (2 to 30), so the hand-over at
-    // 06:00 and 18:00 has no step. Off is the game's light at full strength down to the horizon.
-    uint32_t sun_horizon = 0;
+    // 06:00 and 18:00 has no step.
     float sun_horizon_height = 8.f;
     // With our own light: the sun's and moon's path turned this many degrees toward the south (the world's -z) about the
     // east-west axis, as a sun's path is away from the equator. The game runs them exactly east, overhead, west, so walls
@@ -201,11 +197,11 @@ struct LookOptions {
     // How many times farther away the zone's lamps stay in sight (a lamp's flame, glow and crystal: the effects the zone's
     // data file places, and the scenery piece they hang in), 1 to 5; 1: the game's (25 to 55 units for most lamps).
     float lamps_far = 3.f;
-    // Which glowing things are lamps (with lamps as our own lights): a kind of placed picture painted as a
-    // glowing plant or mushroom, a crystal or a window (LampGlow, by its textures' names) takes the game's light near it
+    // Which glowing things are lamps (with lamps as our own lights; lit windows always are): a kind of placed picture painted
+    // as a glowing plant or mushroom or a crystal (LampGlow, by its textures' names) takes the game's light near it
     // and gives lamps of its kind a light only while its switch is on. Off, it looks as the game draws it and a light the
     // game hung by it stays where the game has it.
-    uint32_t lamps_plants = 0, lamps_crystals = 1, lamps_windows = 1;
+    uint32_t lamps_plants = 0, lamps_crystals = 1;
     // Where the light meters see no open sky (a closed-in room, hall or cave in a zone lit by the sun or moon: the
     // Metalworks' lifts, the Eldieme Necropolis), with bounce light: the game's light kept as it gives it, its ambient and
     // the zone's light at cave_light, nothing traced, no meters' light, our lamps on top
@@ -214,15 +210,13 @@ struct LookOptions {
     // The tuning tab, with our own light: `sun_darkness` (-1 to 1) moves that share of
     // the ambient light into the sun or moon (above 0: darker shade, a surface facing the light keeps its brightness) or of
     // the sun or moon into the ambient light (below 0: lighter shade); `sun_characters_shade` (0 to 1) does the same for
-    // characters, darker only. `sun_tuning` off shows the start (0, 0) for comparing, without losing the picks.
+    // characters, darker only.
     float sun_darkness = 0.f, sun_characters_shade = 0.f;
-    uint32_t sun_tuning = 1;
     // Checks of whose light is whose, with our own light (not remembered by the add-on): off, our scenery gets no light
     // of the game's own (its ambient, its other directional lights, its lamps: our sun or moon, the light meters and our
     // lamps light it; the game's light made ours turns it off);
-    // `scenery_paint` off, the shade in our scenery's painted vertex colours is taken out whole (paint_shade 0);
-    // `characters_ambient` off, characters get no ambient light.
-    uint32_t game_light = 1, scenery_paint = 1, characters_ambient = 1;
+    // `scenery_paint` off, the shade in our scenery's painted vertex colours is taken out whole (paint_shade 0).
+    uint32_t game_light = 1, scenery_paint = 1;
     // The painted colours' dial, with our own light: how much of the shade painted into our scenery's corners is kept, 1
     // all of it (as the game has it) to 0 none; the paint's hue stays, and paint brighter than the game's neutral grey (a
     // glowing piece) is left as it is. Trees and fences keep theirs. Our own light shades corners itself (contact
@@ -282,10 +276,6 @@ struct LookOptions {
     // kind, metal in its own colour, none where its material is not known) and a floor whole, a wall a quarter; never by
     // its colour. Off: every surface alike.
     uint32_t traced_surfaces = 1;
-    // ... and what a mirror shows of the things in the picture: on, as the game drew them (a character with its textures
-    // and gear, a lantern's flare, a spell's light, wherever the mirrored spot is also in view); off, a character as a
-    // figure in one colour and no effects, as before.
-    uint32_t traced_screen = 1;
     // Water that mirrors, with path tracing or ray tracing (there with bounce light and lamps as our own lights): the sky,
     // the shore and the buildings, more the flatter you look across it.
     // The water itself stays the game's. Without Water (Trial), only where a zone's scenery holds the game's own water planes (models named
@@ -319,12 +309,6 @@ struct LookOptions {
     // `shaft_strength` 0 to 2.
     uint32_t shafts = 0;
     float shaft_strength = 0.5f;
-    // Far glow cards: the game draws its glows as cards kept flat to the
-    // screen, and a big one standing in the scenery swings through it as the camera tips. `glows_still`: a big card
-    // that stands still in the world is turned toward the character (else the eye) instead, at the lean it has from the usual camera
-    // height, so it holds still;
-    // `glows` off: such cards are not drawn. Both need only the look; small glows (flames, sparks, spells) are the game's.
-    uint32_t glows = 1, glows_still = 1;
     // `lamp_halos` off: the game's flat glow cards at lamps (a lamp kind's placed flat picture, turned to the screen) are
     // not drawn; the lamp's own light and its flame stay. Needs lamps as our own lights (the kinds come from their pairing).
     uint32_t lamp_halos = 1;
@@ -483,18 +467,15 @@ inline constexpr LookSetting kLookSettings[] = {
     look_number("bounce_floor", "bounce floor", "native.rt_bounce_floor", &LookOptions::bounce_floor, 0, 1),
     look_number("sun_darkness", "sun darkness", "native.rt_sun_darkness", &LookOptions::sun_darkness, -1, 1).own(),   // (a slider's 0 is 0)
     look_number("sun_characters_shade", "sun characters shade", "native.rt_sun_characters_shade", &LookOptions::sun_characters_shade, 0, 1).own(),   // (the same)
-    look_switch("sun_tuning", "sun tuning", nullptr, &LookOptions::sun_tuning),
     look_choice("view", &LookOptions::view),
     look_switch("game_light", "sun gamelight", nullptr, &LookOptions::game_light),
     look_switch("scenery_paint", "sun paint", nullptr, &LookOptions::scenery_paint),
-    look_switch("characters_ambient", "sun charambient", nullptr, &LookOptions::characters_ambient),
     look_switch("vsync", "vsync", "native.vsync", &LookOptions::vsync).whole(),
     look_switch("gameshadows", "gameshadows", "native.legacy_shadows", &LookOptions::game_shadows).whole(),
     look_switch("detail", "detail", "native.full_detail", &LookOptions::detail).whole(),
     look_switch("aniso", "aniso", "native.aniso", &LookOptions::aniso),
     look_number("sharpen", "sharpen", "native.sharpen", &LookOptions::sharpen, 0, 1),
     look_switch("smooth_text", "aniso text", "native.smooth_text", &LookOptions::smooth_text).whole(),   // (no row: Diagnostics' Paste a Setting)
-    look_switch("sun_horizon", "sun horizon", "native.rt_sun_horizon", &LookOptions::sun_horizon),
     look_number("sun_horizon_height", "sun fadeheight", "native.rt_sun_horizon_height", &LookOptions::sun_horizon_height, 2, 30),
     look_number("sun_tilt", "sun tilt", "native.rt_sun_tilt", &LookOptions::sun_tilt, -45, 45),   // (the slider: 0 to 45)
     look_number("night", "night", "native.night", &LookOptions::night, 0, 1),
@@ -509,11 +490,8 @@ inline constexpr LookSetting kLookSettings[] = {
     look_number("ao_strength", "ao strength", "native.rt_ao_strength", &LookOptions::ao_strength, 0, 1),
     look_number("ao_radius", "ao radius", "native.rt_ao_radius", &LookOptions::ao_radius, 0.25f, 4),
     look_switch("ao_view", "ao view", nullptr, &LookOptions::ao_view).own(),   // (one view at a time)
-    look_switch("dlss_effects", "dlss effects", "native.dlss_effects", &LookOptions::dlss_effects),
     look_switch("shafts", "shafts", "native.rt_shafts", &LookOptions::shafts),
     look_number("shaft_strength", "shafts strength", "native.rt_shafts_strength", &LookOptions::shaft_strength, 0, 2),
-    look_switch("glows", "glows", "native.glows", &LookOptions::glows),
-    look_switch("glows_still", "glows still", "native.glows_still", &LookOptions::glows_still),
     look_switch("lamp_halos", "glows lamps", "native.lamp_halos", &LookOptions::lamp_halos),
     look_number("rock_soft", "sun rocksoft", "native.rt_sun_rocksoft", &LookOptions::rock_soft, 0, 1).own(),   // (a slider's 0 is 0)
     look_switch("lamps_balls", "lamps balls", "native.rt_lamps_balls", &LookOptions::lamps_balls),
@@ -521,7 +499,6 @@ inline constexpr LookSetting kLookSettings[] = {
     look_switch("lamps_all", "lamps all", "native.rt_lamps_all", &LookOptions::lamps_all),
     look_switch("lamps_plants", "lamps plants", "native.rt_lamps_plants", &LookOptions::lamps_plants),
     look_switch("lamps_crystals", "lamps crystals", "native.rt_lamps_crystals", &LookOptions::lamps_crystals),
-    look_switch("lamps_windows", "lamps windows", "native.rt_lamps_windows", &LookOptions::lamps_windows),
     look_switch("lamps_body", "lamps body", "native.rt_lamps_body", &LookOptions::lamps_body),
     look_switch("lamps_enclosed", "lamps enclosed", "native.rt_lamps_enclosed", &LookOptions::lamps_enclosed),
     look_switch("bounce_ours", "bounce ours", "native.rt_bounce_ours", &LookOptions::bounce_ours),
@@ -548,7 +525,6 @@ inline constexpr LookSetting kLookSettings[] = {
     look_switch("gear_shine", "sun gearshine", "native.gear_shine", &LookOptions::gear_shine),
     look_switch("traced_surfaces", "traced surfaces", "native.rt_traced_surfaces", &LookOptions::traced_surfaces),
     look_number("streaks", "shafts streaks", "native.rt_streaks", &LookOptions::streaks, 0, 1),
-    look_switch("traced_screen", "traced screen", "native.rt_traced_screen", &LookOptions::traced_screen),
     look_number("halos", "lamps halos", "native.rt_halos", &LookOptions::halos, 0, 1),
     look_number("traced_water", "traced water", "native.rt_traced_water", &LookOptions::traced_water, 0, 1),
     look_number("lamps_far", "lamps far", "native.rt_lamps_far", &LookOptions::lamps_far, 1, 5),
@@ -738,7 +714,7 @@ inline void look_hold_for_check(LookOptions &e) {
     const bool part = e.traced_view != 0;                                    // one part of path tracing's light
     const bool gi = (v >= ViewBounce && v <= ViewTruth) || part;             // GI's views, where no sky is seen, the reference
     const bool own = (v >= ViewSunOnly && v <= ViewTruth) || part || e.ao_view || e.lamps_balls || e.lamps_heat || e.material_check ||
-                     !e.sun_tuning || !e.scenery_paint || !e.characters_ambient;   // (those three are checks while off)
+                     !e.scenery_paint;   // (a check while off)
     if (v >= ViewMotion && v <= ViewKind) e.motion = 1;
     if (own || v == ViewSun) e.sun = 1;
     if (own) e.sun_own = 1;
@@ -759,7 +735,8 @@ inline void look_hold_for_check(LookOptions &e) {
 // (0: none, no lamp work); AO on characters with AO; trees, plants and fences casting and shading themselves fully,
 // sunlight into covered places through their openings; our lamps at their flames, added where the game has none (one a
 // lamp) and on dark lantern copies; GI following a change at half speed; path tracing's sky by direction in the game's
-// sky colours.
+// sky colours; the sun and moon fading at the horizon; the upscaler told of the game's effects; characters in mirrors as
+// the game drew them; lit windows as lamps; the game's big far glow cards not drawn.
 inline void look_always_on(LookOptions &o) {
     if (o.sun && !o.sun_maps) o.sun_own = 1;
 }
@@ -776,7 +753,7 @@ inline LookOptions look_effective(const LookOptions &o) {
     if (e.sun_maps) e.sun_bounce = e.lamps_own = e.ao = e.ao_view = e.traced = e.traced_view = 0;
     // The master off: the game's picture, the game's stepped sun and moon included (sun_smooth does not need `sun`).
     if (!o.look) e.world = e.resize = e.names_after = e.motion = e.jitter = e.mip_bias = e.aniso = e.helper = e.view = e.dlss = e.sun = e.sun_smooth = e.framegen = e.dlss5 = 0;
-    if (!o.look) { e.glows = 1; e.glows_still = 0; e.lamp_halos = 1; e.sharpen = 0.f; e.cel = 0; e.mist = 0.f; e.gear_shine = 0; }   // the game's own glow cards, as it turns them
+    if (!o.look) { e.lamp_halos = 1; e.sharpen = 0.f; e.cel = 0; e.mist = 0.f; e.gear_shine = 0; }   // the game's own glow cards, as it turns them
     if (!e.sun) {   // only with the sun: switching them meanwhile changes nothing on screen
         e.sun_cutouts = e.sun_own = 0;
         if (e.view == ViewSun) e.view = ViewPicture;   // the sun view shows what the sun pass did: nothing without it
@@ -788,11 +765,10 @@ inline LookOptions look_effective(const LookOptions &o) {
         e.sun_rock = RockRound;
         e.rock_soft = 0.f;
         e.sun_darkness = e.sun_characters_shade = 0.f;   // the tuning tab's sliders work on our own light
-        e.game_light = e.scenery_paint = e.characters_ambient = 1;   // and its checks
+        e.game_light = e.scenery_paint = 1;   // and its checks
         e.paint_shade = 1.f;   // (the dial takes the shade out from under our own light)
         e.sun_bounce = 0;   // bounce light stands on our own light
         e.sun_soft = 0;     // and so do soft edges (the exact point and face the filter needs)
-        e.sun_horizon = 0;  // the horizon fade shapes our own light
         e.lamps_own = 0;    // lamps of our own are lit from our own light's surface
         e.ao = e.ao_view = 0;   // contact shading starts from our own light's exact surface
         e.sun_tilt = 0.f; e.night = 0.f;
@@ -816,8 +792,7 @@ inline LookOptions look_effective(const LookOptions &o) {
     }
     if (!e.lamps_enclosed && !e.bounce_ours && e.view == ViewClosed) e.view = ViewPicture;   // (either says where no sky is seen)
     if (!e.scenery_paint) e.paint_shade = 0.f;   // (the check: all of the painted shade out)
-    if (!e.sun || !e.sun_tuning) e.sun_characters_shade = 0.f;
-    if (!e.sun_tuning) e.sun_darkness = 0.f;
+    if (!e.sun) e.sun_characters_shade = 0.f;
     if (e.dlss || e.sun || e.framegen || e.dlss5 || e.view == ViewBetween) {   // DLSS, the sun, frame generation and DLSS 5 run in the helper, on the motion picture (its camera)
         if (!e.helper) e.helper = HelperOn;
         e.motion = 1;
@@ -862,7 +837,7 @@ inline void look_check_holds(const LookOptions &o, std::string &on, std::string 
     if (!o.look) return;
     LookOptions plain = o, held = o;
     plain.view = ViewPicture, plain.traced_view = plain.ao_view = plain.lamps_balls = plain.lamps_heat = plain.material_check = 0;
-    plain.sun_tuning = plain.scenery_paint = plain.characters_ambient = 1;
+    plain.scenery_paint = 1;
     look_hold_for_check(held);
     const LookOptions a = look_effective(plain), b = look_effective(o);
     const auto add = [](std::string &s, bool changed, const char *name) { if (changed) s += (s.empty() ? "" : ", ") + std::string(name); };
