@@ -3,6 +3,8 @@
 #include "native.hpp"
 #include "xi.hpp"
 #include <algorithm>
+#include <atomic>
+#include <chrono>
 #include <cstdio>
 #include <cstring>
 #include <cwchar>
@@ -53,36 +55,63 @@ const std::wstring &material_pack_dir() {
     return dir;
 }
 
-static const MaterialIndex &material_labels() {
-    static const MaterialIndex labels = [] {
-        MaterialIndex index;
+// One table for the process. The DLL is pinned by crash_record::install before device setup.
+// The pool callback owns no device or scene data, so releasing a device never waits for the disk.
+static MaterialIndex labels;
+static std::atomic<bool> labels_loaded{false};
+static bool labels_ready = false;   // only the game thread uses the table after publishing it
+static double label_read_ms;
+
+static void CALLBACK read_labels(PTP_CALLBACK_INSTANCE, void *) {
+    try {
+        const auto dir = dll_dir();
         std::vector<uint8_t> bytes;
-        // (the download's xiris folder; in a build, and an install whose xiris folder is from 1.0.14 or before: beside d3d8.dll)
-        if (material_read_file(dll_dir() + L"\\xiris\\material-labels.bin", bytes) || material_read_file(dll_dir() + L"\\material-labels.bin", bytes))
-            index.read(bytes, "XMLB");
-        log("native: %zu surface material labels", index.content.size());
-        return index;
-    }();
-    return labels;
+        const auto start = std::chrono::steady_clock::now();
+        // The download's xiris folder, then beside d3d8.dll for builds and older installs.
+        const bool loaded = material_read_file(dir + L"\\xiris\\material-labels.bin", bytes) ||
+                            material_read_file(dir + L"\\material-labels.bin", bytes);
+        label_read_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
+        if (loaded)
+            labels.read(bytes, "XMLB");
+    } catch (const std::bad_alloc &) {
+        labels = {};
+    }
+    labels_loaded.store(true, std::memory_order_release);
+}
+
+void start_material_labels() {
+    static const bool queued = TrySubmitThreadpoolCallback(read_labels, nullptr, nullptr) != FALSE;
+    if (!queued) {
+        log("native: could not start surface material label read");
+        labels_ready = true;
+    }
+}
+
+bool publish_material_labels() {
+    if (labels_ready || !labels_loaded.load(std::memory_order_acquire)) return false;
+    labels_ready = true;
+    log("native: %zu surface material labels read_ms=%.2f", labels.content.size(), label_read_ms);
+    return !labels.content.empty();
 }
 
 MaterialLabel material_label(uint64_t identity, const char (&model)[17]) {
-    if (!identity) return {};
+    if (!identity || !labels_ready) return {};
     // Unknown, stone, wood, metal, sand, soil, snow, fabric, paper, vegetation.
     // Ice, ceramic and water imagery follow vegetation.
     uint64_t kind;
-    if (!material_labels().find_surface(identity, model, kind) || kind >= sizeof roughness) return {};
+    if (!labels.find_surface(identity, model, kind) || kind >= sizeof roughness) return {};
     return {uint8_t(kind), roughness[kind]};
 }
 
 uint32_t material_character(Image &image) {
     if (image.material_picture >= 0) return uint32_t(image.material_picture);
-    if (image.any_dirty || image.shadow.empty() || image.faces != 1) return 0;
+    // Leave the picture unidentified while loading so its first draw afterwards gets the finish.
+    if (!labels_ready || image.any_dirty || image.shadow.empty() || image.faces != 1) return 0;
     const auto &top = image.shadow.front();
     uint64_t key, kind = 0;
     image.material_picture = 0;
     if (material_key(uint32_t(image.format), top.data(), top.size(), image.width, image.height, key)) {
-        if (!material_labels().find(key, kind) || kind >= sizeof roughness) kind = 0;
+        if (!labels.find(key, kind) || kind >= sizeof roughness) kind = 0;
         image.material_picture = material_grid_tile(image) * 16 + int(kind);
     }
     return uint32_t(image.material_picture);

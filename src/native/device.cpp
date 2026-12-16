@@ -390,6 +390,7 @@ namespace xi12::native
             const bool scenery_requested = actor_registry || scenery_on;
             if (scenery_requested) {
                 scenery_ = std::make_unique<SceneryState>();
+                start_material_labels();
 #ifdef XI12_SCENE_DEBUG
                 scenery_->inspection.stereo=&stereo_;
 #endif
@@ -1625,6 +1626,14 @@ namespace xi12::native
 		void zone_light_frame(const ZoneLight &light)
 		{
 			if (!scenery_) return;
+			// A slow read can finish after the first snapshot. Update just the retained labels,
+			// before any view draws this frame. Later models get them when first read.
+			if (publish_material_labels()) {
+				for (const auto &[key, asset] : scenery_->registry.surface_assets)
+					if (asset)
+						for (auto &surface : asset->surfaces)
+							surface.label = material_label(surface.texture_identity, asset->name);
+			}
 			if (r_.frame_times) {   // the recorder's light columns, only while it is on
 				const auto &l = light.light;
 				const float direction[3]{l.Direction.x, l.Direction.y, l.Direction.z}, diffuse[3]{l.Diffuse.r, l.Diffuse.g, l.Diffuse.b};
