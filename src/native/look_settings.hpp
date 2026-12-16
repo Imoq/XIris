@@ -174,8 +174,7 @@ struct LookOptions {
     // sky) and the moon's, never the sun's, that share of the way toward the colour of the game's sky this moment, its brightness kept (`sky_tint`, 0 to
     // 1). The low sun's glow and twilight's band as warm as the game's own horizon is at that hour, and in a zone whose sky
     // and light are the same all day (one light record: Abyssea) none of the hour's own: no glow, no twilight, no night
-    // colour, sunlight as the game's. In every lighting, and with XIris's graphics off too (the sky part): it is the
-    // game's own sky, drawn through the same draws.
+    // colour, sunlight as the game's. Nothing with Lighting Off or the master off: the game's own sky (look_effective).
     uint32_t sky_living = 0;
     float sky_colour = 1.f, sky_glow = 1.f, sky_sunlight = 1.f, sky_tint = 0.25f;
     // Draw Distance (with our own scenery): how far, in units, the zone's land is drawn though the game's camera lists
@@ -761,9 +760,10 @@ inline LookOptions look_effective(const LookOptions &o) {
     if (e.sun_maps) e.sun_bounce = e.lamps_own = e.ao = e.ao_view = e.traced = e.traced_view = 0;
     // The master off: the game's picture, the game's stepped sun and moon included (sun_smooth does not need `sun`).
     if (!o.look) e.world = e.resize = e.names_after = e.motion = e.jitter = e.mip_bias = e.aniso = e.helper = e.view = e.dlss = e.sun = e.sun_smooth = e.framegen = e.dlss5 = 0;
-    if (!o.look) { e.lamp_halos = 1; e.sharpen = 0.f; e.cel = 0; e.mist = 0.f; e.gear_shine = 0; }   // the game's own glow cards, as it turns them
+    if (!o.look) { e.lamp_halos = 1; e.sharpen = 0.f; e.cel = 0; e.mist = 0.f; }   // the game's own glow cards, as it turns them
     if (!e.sun) {   // only with the sun: switching them meanwhile changes nothing on screen
         e.sun_cutouts = e.sun_own = 0;
+        e.sky_living = e.gear_shine = 0; e.lamps_far = 1.f;   // Lighting Off is the game's look: its sky, its gear's shine, its lamps' distances
         if (e.view == ViewSun) e.view = ViewPicture;   // the sun view shows what the sun pass did: nothing without it
     }
     // Our own light's views show its share: nothing without it; its rock mode nothing either. (The turned faces' rule is

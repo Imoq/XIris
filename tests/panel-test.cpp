@@ -252,7 +252,7 @@ int main() {
             const Values off = { {"state_rt", rt}, {"sun", "0"}, {"cel", "1"}, {"lamps_own", "1"} };
             CHECK(!find(every(off), "cel").off && !find(every(off), "cel_outline").off);
             CHECK(!shows("effects", off, "gear_shine"));
-            CHECK(!find(every(off), "lamps_far").off && find(every(off), "lamp_halos").off);
+            CHECK(find(every(off), "lamps_far").off && find(every(off), "lamp_halos").off);
             CHECK(find(every(off), "shafts").off && find(every(off), "cave_light").off);
             CHECK(find(rows("top", off), "preset").off && !find(rows("top", off), "lighting").off);
         }
@@ -518,8 +518,8 @@ int main() {
         }
         CHECK(has("surfaces", v, "water") && command("water", "1") == "water on" &&
               command("water", "0") == "water off" && remembered("water"));
-        // The living sky, a trial: beside it, any card, remembered; its three dials greyed until it is on, and not by
-        // XIris's graphics off (the sky is the game's own draws).
+        // The living sky, a trial: beside it, any card, remembered; its dials greyed until it is on; all greyed with
+        // Lighting Off or XIris's graphics off (the game's sky), not under Shadow Maps.
         CHECK(has("experimental", v, "sky_living") && command("sky_living", "1") == "sky living on" && remembered("sky_living") &&
               find(every(v), "sky_living").any_card);
         for (const char *dial : { "sky_colour", "sky_glow", "sky_sunlight", "sky_tint" })
@@ -528,8 +528,11 @@ int main() {
             on["sky_living"] = "1";
             CHECK(has("experimental", v, dial) && find(every(v), dial).off && !find(every(on), dial).off &&
                   remembered(dial));
-            on["look"] = "0";
-            CHECK(!find(every(on), dial).off && !find(every(on), "sky_living").off);
+            Values maps = on, dark = on;
+            maps["sun"] = maps["sun_maps"] = "1", maps["traced"] = "0";
+            CHECK(!find(every(maps), dial).off && !find(every(maps), "sky_living").off);
+            dark["sun"] = dark["traced"] = "0", on["look"] = "0";
+            for (const Values &none : { dark, on }) CHECK(find(every(none), dial).off && find(every(none), "sky_living").off);
         }
         CHECK(command("sky_colour", "1.5") == "sky colour 1.500" && command("sky_glow", "0") == "sky glow 0.000" &&
               command("sky_sunlight", "2") == "sky sunlight 2.000" &&
@@ -1075,7 +1078,7 @@ int main() {
             for (const char *key : { "cel", "cel_outline", "cel_width", "cel_shade" })
                 CHECK(greyed("effects", *v, key) == 0);
             for (const char *key : { "shafts", "mist", "streaks", "lamp_halos" }) CHECK(greyed("effects", *v, key) == 1);
-            CHECK(greyed("light", *v, "lamps_far") == 0);
+            CHECK(greyed("light", *v, "lamps_far") == (v == &sun_off ? 1 : 0));
             CHECK(greyed("light", *v, "lamps_own") == 1);
             CHECK(greyed("checks", *v, "view") == 0 && greyed("checks", *v, "sun_stage") == 0);
             CHECK(greyed("checks", *v, "lamps_balls") == (v == &no_rt ? 1 : 0));
