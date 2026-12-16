@@ -7,6 +7,12 @@ passes the command on and says which character is logged in. What you change is 
 `xiris\settings\characters\<name>.txt` beside `d3d8.dll`, and applied whenever that character logs in (before you log
 in, changes last until you do: not saved).
 
+**Home** (`/xiris home`) starts empty. Hover over a section or a setting and click its pin. Click a filled pin
+to remove it. If you pin both a section and one of its settings, removing the section keeps that setting on Home.
+Drag a Home section by its title to move it. Widen the panel for two columns. Each character's pins and
+layout are kept separately from shared looks in `xiris\settings\characters\<name>.txt.home`.
+The header shows the game frame rate and average time per frame before frame generation.
+
 The pages are down the left side. The panel shows what can act now: a setting that needs another lighting, another card
 or a switch that is off is not there, and neither is a page with nothing to set. A feature's switch is on its heading:
 switch it on and its settings appear under it. Point at a setting and the strip at the bottom says what it does.
@@ -88,7 +94,7 @@ greyed with Lighting Off, and keeps its level under it.
 | Cel Shading | Off at start: inked outlines with their strength, width, detail lines and distance, and flat shading with its number of tones |
 | DLSS 5 | A trial, off at first. Where its file from NVIDIA is missing, the page says so; on another maker's card there is no such page |
 | Preferences | Panel Size (100%: as big as Windows' display scaling makes other programs), Language (PC-wide in `xiris\settings\language.txt`, kept across characters and Reset All Settings; Auto follows Windows' display language; ships with English, Simplified Chinese and Japanese in `xiris\lang\`, with optional user overrides in `xiris\settings\lang\<code>.txt` and `/xiris lang auto\|en\|zh\|ja`), Check for Updates, Cutscene Speed; Share, Import, Copy From and Reset All Settings |
-| Diagnostics | Every diagnostic view (the light's parts, GI's probes, where no sky is seen, the shadow check, motion and depth, generated frames), light sources, material map coverage, and switches for comparing. Each turns on what it needs while it shows and puts it back after; they reset at every start. At the top, **Copy Report Info** puts what a report needs on the clipboard: XIris, Windows, graphics card and driver, the launcher with its plugins and add-ons, and the settings you changed, without character or folder names. Under it, Frame Time shows where the graphics card's time goes, and a box takes lines of `xiris.ini`, typed or pasted (see [The settings file](#the-settings-file)) |
+| Help & Diagnostics | Every diagnostic view (the light's parts, GI's probes, where no sky is seen, the shadow check, motion and depth, generated frames), light sources, material map coverage, and switches for comparing. Each turns on what it needs while it shows and puts it back after; they reset at every start. At the top, **Copy Report Info** puts what a report needs on the clipboard: XIris, Windows, graphics card and driver, the launcher with its plugins and add-ons, and the settings you changed, without character or folder names; the box under it shows what was copied. Frame Time shows where the graphics card's time goes, and a box takes lines of `xiris.ini`, typed or pasted (see [The settings file](#the-settings-file)) |
 | VR | In the headset only: VR DLSS, lens edge optimization, Spacewarp, VR render scale, the menu panel, names and the camera |
 
 With XIris Graphics on, the lighting chosen determines which settings can run. Ray Tracing and Path Tracing always run

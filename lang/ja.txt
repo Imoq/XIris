@@ -55,6 +55,7 @@ Report a Problem=問題を報告する
 Copies what a report needs: your XIris, graphics card and driver, changed settings, plugins and add-ons. Paste it into your report. No character or folder names are in it.=報告に必要な情報（XIris、グラフィックカードとドライバー、変更した設定、プラグイン、アドオン）をコピーします。報告に貼り付けてください。キャラクター名やフォルダー名は含まれません。
 Copy Report Info=報告用の情報をコピー
 Copied:=コピーしました：
+What is copied shows here.=コピーした内容がここに表示されます。
 Settings for Problem Solving=問題解決用の設定
 Type a setting, or paste one from a reply to your report. It is kept in xiris.ini for every character, and counts from the game's next start.=報告への返信に書かれた設定を貼り付けるか、自分で入力してください。xiris.ini に保存され、全キャラクターに適用されます。次回のゲーム起動時から有効です。
 One setting a line: its name, an equals sign and its value. Ctrl+V pastes, and so does the Paste button.=1 行に 1 つ、「名前 = 値」の形で入力します。Ctrl+V または「貼り付け」ボタンで貼り付けできます。
@@ -64,8 +65,8 @@ xiris.ini could not be changed.=xiris.ini を変更できませんでした。
 Saved. Close the game and start it again for the change to count.=保存しました。ゲームを終了し、再起動すると有効になります。
 When the graphics card stops, xiris.log says what it was doing. 1: on. 0: off.=グラフィックカードが停止したとき、その直前の処理を xiris.log に記録します。1：オン。0：オフ。
 Direct3D's own checks, written to xiris.log. Slow. 1: on. 0: off.=Direct3D 自体の検査結果を xiris.log に記録します。動作が遅くなります。1：オン。0：オフ。
-The version of AMD's frame generation that runs. auto: AMD picks.=使用する AMD フレーム生成のバージョン。auto：AMD が自動選択。
-Models left to the game's own drawing.=ゲーム本来の描画に任せるモデル。
+The version of AMD's frame generation that runs. auto: AMD picks. 3.1: the older one, which every card can run.=使用する AMD フレーム生成のバージョン。auto：AMD が自動選択。3.1：すべてのカードで使える旧バージョン。
+Models left to the game's own drawing: their names, separated by commas.=ゲーム本来の描画に任せるモデル。名前をコンマで区切って入力。
 The game's text and icons. 1: smoothed. 0: the game's own filter, with thinner, harder-edged letters.=ゲームの文字とアイコン。1：滑らかに表示。0：ゲーム本来のフィルタ（文字が細く、輪郭が硬くなります）。
 Spells' heat haze. 1: drawn the fast way. 0: the game's own way, to compare.=魔法の陽炎。1：高速な描画。0：比較用にゲーム本来の描画。
 The program that makes the lighting and upscaling. 1: starts with the game. 0: starts when it is first needed.=ライティングと超解像を行うプログラム。1：ゲームと同時に起動。0：初めて必要になったときに起動。
@@ -299,7 +300,7 @@ Spots with little open space around them (where a wall meets the floor, under a 
 AO Intensity=AO 強度
 How much of that light a fully closed-in spot loses.=完全に囲まれた隙間の減光量。
 AO Radius=AO 半径
-How far away something still counts as closing a spot in. Small: thin lines in creases. Large: wide, soft shading.=遮蔽を検出する範囲。小さいと細かい溝の影、大きいと広い柔らかな陰影になります。
+The distance in game units that counts as closing a spot in. Small: thin lines in creases. Large: wide, soft shading.=遮蔽を検出する範囲。小さいと細かい溝の影、大きいと広い柔らかな陰影になります。距離はゲーム内の単位で表示します。
 Path Tracing shades them itself=パストレーシングが自動で陰影を計算します
 
 # ---- Tab: Lamps ----
@@ -327,7 +328,7 @@ How golden sunlight turns as the sun lowers, and how cool moonlight is. At 0: th
 Sky Tint=空の色合い
 How much the light takes the colour of the sky above, as the game paints it at this hour: the light from the sky (in shade and all around) and the moon's, red-brown in Abyssea, teal in Dynamis. Its brightness stays. With Ray Tracing or Path Tracing only. At 0: the game's own colour.=光がその時刻にゲームが描く空の色をどれだけ帯びるか。空からの光(日陰や周囲)と月の光が対象で、アビセアでは赤茶色、デュナミスでは青緑色になります。明るさは変わりません。レイトレーシングまたはパストレーシングのみ。0でゲーム本来の色。
 %.0f units=%.0f 単位
-How far away the zone's land is drawn. The game stops drawing it well before the edge of the zone, wherever you stand, whatever its own draw distance. Nearer than 100 units the game decides as before. Farther costs frame rate. 0: off, the game's own.=ゾーンの地形をどこまで遠くに描くかを決めます。ゲームは、どこに立っていても、ゲーム自体の描画距離に関係なく、ゾーンの端よりずっと手前で地形を描くのをやめます。100 単位より近くは従来どおりゲームが決めます。遠くするほどフレームレートが下がります。0：オフ（ゲーム本来の表示）。
+How far the land is drawn, in game units. The game stops drawing it well before the edge of the zone, wherever you stand, whatever its own draw distance. Nearer than 100 units the game decides as before. Farther costs frame rate. 0: off, the game's own.=ゾーンの地形をどこまで遠くに描くかを決めます。ゲームは、どこに立っていても、ゲーム自体の描画距離に関係なく、ゾーンの端よりずっと手前で地形を描くのをやめます。100 単位より近くは従来どおりゲームが決めます。遠くするほどフレームレートが下がります。0：オフ（ゲーム本来の表示）。距離はゲーム内の単位で表示します。
 Distant Fog=遠景の霧
 The game's fog stays as it is near you, and far land shows faintly through it, fading out by the Draw Distance. Off: the game's fog is stretched out to the Draw Distance, so far land shows clearly and the haze near you thins too, as raising the game's own draw distance does.=ゲームの霧は近くではそのまま残り、遠くの地形は霧の向こうにうっすら見え、描画距離までに消えていきます。オフ：ゲームの霧を描画距離まで引き伸ばすので、遠くの地形がはっきり見え、近くのかすみも薄くなります（ゲーム自体の描画距離を上げたときと同じです）。
 Distant Lighting=遠景のライティング
@@ -398,7 +399,7 @@ Lamp Intensity=ランプの強度
 Lamp Range=ランプの到達距離
 How far a lamp's light carries. 100% fades out where the game stops it; higher lets it thin out farther away, as real light does.=ランプの光が届く距離。上げると現実の光のように遠くまで滑らかに減衰します。
 Lamp Size=ランプのサイズ
-How wide a lamp is, which sets how soft its shadows are. 0: a point of light, hard edges.=ランプ光源の広がり（影の柔らかさ）。0 で点光源の硬い影になります。
+Lamp width in game units sets how soft its shadows are. 0: a point of light, hard edges.=ランプ光源の広がり（影の柔らかさ）。0 で点光源の硬い影になります。距離はゲーム内の単位で表示します。
 Lamp Draw Distance=ランプの表示距離
 How far away the game keeps showing a lamp's flame, glow and crystal, and the glass they hang in (Port Jeuno's wall lanterns go out at about 25 units, the room in plain sight). 100%: the game's distances.=炎・光彩・クリスタルやランタン枠の表示距離を延長します。100% でゲーム標準。
 Spells & Halos=魔法ライトとハロー
@@ -427,7 +428,7 @@ What other players use.=他のプレイヤーが使ったもの。
 Monsters' & NPCs' Effects=モンスター・NPCのエフェクト
 What monsters and NPCs use, on you or anyone.=モンスターやNPCが使ったもの（対象を問わず）。
 Effect Light Range=エフェクト光の範囲
-How far an effect's light carries.=エフェクトの光が届く距離。
+How far the light reaches, in game units.=エフェクトの光が届く距離。距離はゲーム内の単位で表示します。
 Most Effect Lights=エフェクト光の上限
 The most effect lights at once; past it the farthest from the camera go dark first. Lower it if big fights slow your card down.=同時に光るエフェクトの上限。超えるとカメラから遠いものから消えます。大規模な戦闘で重くなる場合は下げてください。
 Strength of Each Kind=種類ごとの強さ
@@ -691,3 +692,10 @@ Needs a graphics card with ray tracing.=レイトレーシング対応のグラ�
 Needs Ray Tracing or Path Tracing.=レイトレーシングかパストレーシングが必要です。
 Only under Shadow Maps, with Enhanced Sun & Moon Lighting off.=シャドウマップで「強化太陽・月ライティング」がオフの時だけ働きます。
 Not available here.=現在は使用できません。
+
+Home=ホーム
+Help & Diagnostics=ヘルプと診断
+Remove from Home=ホームから外す
+Pin to Home=ホームに固定
+Drag a section by its title to move it.=セクションは見出しをドラッグして移動できます。
+Hover over a section or setting and click its pin to add it here.=セクションや設定にカーソルを合わせてピンをクリックすると、ここに追加できます。

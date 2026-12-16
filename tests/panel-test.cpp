@@ -695,6 +695,7 @@ int main() {
     // Another character: the start values first, then theirs.
     sent.clear();
     write(characters / L"Yuki.txt", "aniso=4\n");
+    write(characters / L"Yuki.txt.home", "display.vsync 1 vsync\nbrightness.night 0 *\n");
     CHECK(command("character Yuki") == 1);
     frame();
     CHECK(sent.size() == 2 && sent[0] == "defaults" && sent[1] == command("aniso", "4"));
@@ -710,7 +711,7 @@ int main() {
         const auto size = [] { ImGuiWindow *w = ImGui::FindWindowByName("###xiris_panel"); return w ? w->Size : ImVec2(); };
         CHECK(command("") == 1);
         frame(), frame();
-        CHECK(size().x == 880 && size().y == 680);
+        CHECK(size().x == 1100 && size().y == 730);
         ImGui::SetWindowSize("###xiris_panel", ImVec2(1000, 800));
         for (const Tab &t : pages()) command(t.word.c_str()), frame(), frame();
         CHECK(size().x == 1000 && size().y == 800);
@@ -720,6 +721,25 @@ int main() {
         bool found = false;
         for (ImGuiWindow *w : ImGui::GetCurrentContext()->Windows) found |= w->WasActive && std::strstr(w->Name, "##xiris_page") && w->ContentSize.y > 0;
         CHECK(found);
+        // A switched-off section's card is its title line alone, with the same space above and under it.
+        command("cel"), frame(), frame(), frame();
+        bool centred = false;
+        for (ImGuiWindow *w : ImGui::GetCurrentContext()->Windows)
+            centred |= w->WasActive && std::strstr(w->Name, "/cel.") && w->ContentSize.y == ImGui::GetFrameHeight();
+        CHECK(centred);
+        // Home opens on its own, outside the numbered settings pages.
+        command("home"), frame(), frame();
+        ImGuiWindow *left = nullptr, *right = nullptr;
+        for (ImGuiWindow *w : ImGui::GetCurrentContext()->Windows) {
+            if (!w->WasActive) continue;
+            if (std::strstr(w->Name, "/brightness.night")) left = w;
+            if (std::strstr(w->Name, "/display.vsync")) right = w;
+        }
+        CHECK(left && right && left->Pos.x < right->Pos.x);
+        ImGui::SetWindowSize("###xiris_panel", ImVec2(560, 600));
+        frame(), frame(), frame();
+        CHECK(left && right && left->Pos.x == right->Pos.x && left->Pos.y > right->Pos.y);
+        ImGui::SetWindowSize("###xiris_panel", ImVec2(1000, 800));
         command("display"), frame();
         command("hide");
         CHECK(frame() == nullptr);
@@ -842,13 +862,36 @@ int main() {
         static std::string clip;
         const auto ini = root / L"xiris.ini";
         const auto press = [](const char *where, const char *name) {
-            for (ImGuiWindow *w : ImGui::GetCurrentContext()->Windows)
-                if (w->WasActive && std::strstr(w->Name, where) && !std::strstr(w->Name, "##xiris_start")) ImGui::ActivateItemByID(w->GetID(name));
+            for (ImGuiWindow *w : ImGui::GetCurrentContext()->Windows) {
+                const char *match = std::strstr(w->Name, where);
+                if (!w->WasActive || !match || std::strchr(match + 1, '/')) continue;
+                ImGui::ActivateItemByID(ImHashStr(name, 0, w->ID));
+            }
             frame(), frame(), frame();
         };
         CHECK(command("diagnostics") == 1);
         frame(), frame();
         ImGui::GetPlatformIO().Platform_GetClipboardTextFn = [](ImGuiContext *) { return clip.c_str(); };
+        // Copy Report Info: what was copied scrolls in its own box, and the page stays as it was.
+        {
+            ImGui::GetPlatformIO().Platform_SetClipboardTextFn = [](ImGuiContext *, const char *t) { clip = t; };
+            const auto window = [](const char *name) -> ImGuiWindow * {
+                for (ImGuiWindow *w : ImGui::GetCurrentContext()->Windows) {
+                    const char *match = std::strstr(w->Name, name);
+                    if (w->WasActive && match && !std::strchr(match + 1, '/')) return w;
+                }
+                return nullptr;
+            };
+            ImGuiWindow *on = window("##xiris_page"), *box = window("##xiris_copied");
+            CHECK(on && box);
+            if (on && box) {
+                const ImVec2 whole = on->ContentSize, size = box->Size;
+                ImGui::ActivateItemByID(ImHashStr("Copy Report Info##xiris_report", 0, on->GetID("##support")));
+                frame(), frame(), frame();
+                CHECK(clip.find("1.0.15") != std::string::npos && box->ScrollMax.y > 0);
+                CHECK(on->ContentSize.y == whole.y && box->Size.y == size.y);
+            }
+        }
         clip = "nothing for XIris";
         press("##xiris_page", "Paste##xiris_start"), press("##xiris_page", "Save##xiris_start");
         CHECK(!std::filesystem::exists(ini));
@@ -862,9 +905,9 @@ int main() {
         // Expanded Texture Memory is kept there too: off writes its line, on takes it out, and the other lines stay.
         renderer["texture_memory"] = "1", renderer["state_texture_memory"] = "on", renderer["state_texture_memory_mb"] = "320";
         command("image"), frame(), frame(), frame();
-        press("##xiris_page", "Expanded Texture Memory");
+        press("/image.detail", "Expanded Texture Memory");
         CHECK(read(ini) == "native.smooth_text = 0\nnative.texture_memory = 0\n");
-        press("##xiris_page", "Expanded Texture Memory");
+        press("/image.detail", "Expanded Texture Memory");
         CHECK(read(ini) == "native.smooth_text = 0\n");
         for (const char *key : { "texture_memory", "state_texture_memory", "state_texture_memory_mb" }) renderer.erase(key);
         command("diagnostics"), frame(), frame(), frame();
@@ -1030,7 +1073,7 @@ int main() {
             "2x", "3x", "4x", "30", "60", "90", "120", "144", "165", "240", "360", "64", "128", "256", "512",
             "5 FPS", "10 FPS", "15 FPS", "30 FPS", "60 FPS", "HDR", "100 nits", "150 nits", "200 nits", "250 nits", "300 nits", "400 nits", "600 nits", "800 nits", "1000 nits", "1500 nits", "2000 nits",
             "50%", "60%", "70%", "75%", "80%", "90%", "100%", "110%", "125%", "150%", "175%", "200%",
-            "%.0f%%", "%+.0f%%", "%.1f", "%.0f"
+            "%.0f%%", "%+.0f%%", "%.1f", "%.0f", "%.2f", "%.0f°", "%.2f°", "%.0fpx"
         };
         if (exact.count(s)) return true;
         if (lang == 3 && s == "%.2f m") return true;   // meters unit in Japanese

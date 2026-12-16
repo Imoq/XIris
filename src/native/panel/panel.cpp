@@ -26,6 +26,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <mutex>
+#include <sstream>
 #include <unordered_map>
 #include <vector>
 
@@ -60,6 +61,7 @@ ULONGLONG others_at = 0;
 double fps_since = -1;
 int fps_frames = 0;
 std::string fps_text;
+char header_rate[64]{};
 std::string addons;   // the launcher's add-ons in the game, as our Ashita add-on says (report.hpp)
 
 // The game window's mouse, as FFXI's own message loop takes it off the queue (the game's thread): queued for ImGui while
@@ -291,6 +293,68 @@ void reset_all() {
     write_saved();
     values_at = 0;   // (read again at once)
 }
+// Home is separate from the look. A section can have both a whole-section pin
+// and individual favourites that survive removing the whole-section pin.
+struct Favourite {
+    std::string id;
+    int column = 0;
+    std::vector<std::string> keys; // "*" for the entire section
+    bool has(const std::string &key) const {
+        return std::find(keys.begin(), keys.end(), key) != keys.end();
+    }
+};
+std::vector<Favourite> home;
+std::string dragging;
+bool home_failed = false;
+std::wstring home_path() { return character_file(character) + L".home"; }
+void save_home() {
+    if (character.empty()) return;
+    const auto path = home_path(), tmp = path + L".tmp";
+    FILE *f = _wfopen(tmp.c_str(), L"w");
+    home_failed = !f;
+    if (!f) return;
+    for (const auto &card : home) {
+        fprintf(f, "%s %d", card.id.c_str(), card.column);
+        for (const auto &k : card.keys) fprintf(f, " %s", k.c_str());
+        fprintf(f, "\n");
+    }
+    home_failed = fclose(f) != 0 || !MoveFileExW(tmp.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING);
+}
+void load_home() {
+    home.clear();
+    dragging.clear();
+    home_failed = false;
+    if (character.empty()) return;
+    FILE *f = _wfopen(home_path().c_str(), L"r");
+    if (!f) return;
+    char line[2048];
+    while (fgets(line, sizeof line, f)) {
+        std::istringstream in(line);
+        Favourite card;
+        if (!(in >> card.id >> card.column) || unsigned(card.column) > 1) continue;
+        for (std::string k; in >> k;) card.keys.push_back(k);
+        if (!card.keys.empty()) home.push_back(std::move(card));
+    }
+    fclose(f);
+}
+auto favourite(const std::string &id) {
+    return std::find_if(home.begin(), home.end(), [&](const Favourite &c) { return c.id == id; });
+}
+// Apply after drawing, so removing the last pin cannot invalidate the card being drawn.
+std::string pin_group, pin_key;
+void apply_pin() {
+    auto it = favourite(pin_group);
+    if (it == home.end()) {
+        const auto left = std::count_if(home.begin(), home.end(), [](const Favourite &c) { return !c.column; });
+        home.push_back({pin_group, size_t(left) * 2 > home.size() ? 1 : 0, {pin_key}});
+    } else if (it->has(pin_key)) {
+        it->keys.erase(std::find(it->keys.begin(), it->keys.end(), pin_key));
+        if (it->keys.empty()) home.erase(it);
+    } else it->keys.push_back(pin_key);
+    pin_group.clear();
+    save_home();
+}
+
 // The character logged in, from the add-ons. Every setting goes back to its start value before theirs are sent: what was
 // changed before login, or by the character before, is not theirs.
 void set_character(const std::string &name) {
@@ -298,6 +362,7 @@ void set_character(const std::string &name) {
     send("defaults"), values_at = 0;
     character = name, copy_from.clear(), others_at = 0;
     load_saved(name);
+    load_home();
     applied = false, next_try = 0;
     static bool told = false;   // (by now the launcher has loaded its plugins)
     if (!told) {
@@ -404,6 +469,8 @@ void run(const std::string &words) {
     } else if (words == "fps") {
         auto it = saved.find("show_fps");
         set("show_fps", it != saved.end() && it->second == "1" ? "0" : "1");
+    } else if (words == "home") {
+        open = true, page = -1, query[0] = 0, values_at = 0;
     } else if (words == "lang") {
         open = true, page = page_of("preferences"), query[0] = 0, values_at = 0;
     } else if (!words.compare(0, 5, "find ")) {
@@ -574,7 +641,7 @@ void select_locale_font() {
         io.FontDefault = font_en;
     }
 }
-constexpr unsigned ACCENT = 0x8F9DFF;
+constexpr unsigned ACCENT = 0x8B7CF6;
 void make_context() {
     IMGUI_CHECKVERSION();
     context = ImGui::CreateContext();
@@ -614,24 +681,24 @@ void scale_to(unsigned height) {
     const auto colour = [&](std::initializer_list<ImGuiCol> which, unsigned rgb, float alpha) {
         for (ImGuiCol c : which) style.Colors[c] = ImVec4((rgb >> 16 & 255) / 255.f, (rgb >> 8 & 255) / 255.f, (rgb & 255) / 255.f, alpha);
     };
-    colour({ ImGuiCol_WindowBg, ImGuiCol_PopupBg }, 0x12141F, 0.97f);
+    colour({ ImGuiCol_WindowBg, ImGuiCol_PopupBg }, 0x0C0F1A, 0.97f);
     colour({ ImGuiCol_ChildBg }, 0, 0);
     colour({ ImGuiCol_Border }, 0x3A3F62, 1);
     colour({ ImGuiCol_Separator }, 0xFFFFFF, 0.08f);
     colour({ ImGuiCol_Text }, 0xE4E6F0, 1);
     colour({ ImGuiCol_TextDisabled }, 0x9298B4, 1);
-    colour({ ImGuiCol_FrameBg }, 0x05060C, 0.55f);
+    colour({ ImGuiCol_FrameBg }, 0x232845, 1);
     colour({ ImGuiCol_FrameBgHovered, ImGuiCol_FrameBgActive }, 0x2A2F4C, 0.8f);
     colour({ ImGuiCol_Button }, 0x2A2F4C, 1);
     colour({ ImGuiCol_ButtonHovered, ImGuiCol_HeaderHovered }, 0x3C4470, 1);
-    colour({ ImGuiCol_ButtonActive, ImGuiCol_Header, ImGuiCol_HeaderActive }, 0x4753A8, 1);
+    colour({ ImGuiCol_ButtonActive, ImGuiCol_Header, ImGuiCol_HeaderActive }, 0x373765, 1);
     colour({ ImGuiCol_SliderGrab, ImGuiCol_CheckMark, ImGuiCol_ResizeGripHovered, ImGuiCol_ResizeGripActive, ImGuiCol_SeparatorHovered, ImGuiCol_SeparatorActive }, ACCENT, 1);
     colour({ ImGuiCol_ResizeGrip }, ACCENT, 0.35f);
     colour({ ImGuiCol_ScrollbarBg }, 0, 0);
     colour({ ImGuiCol_ScrollbarGrab }, 0x2A2F4C, 1);
-    colour({ ImGuiCol_ScrollbarGrabHovered, ImGuiCol_ScrollbarGrabActive }, 0x4753A8, 1);
+    colour({ ImGuiCol_ScrollbarGrabHovered, ImGuiCol_ScrollbarGrabActive }, 0x373765, 1);
     colour({ ImGuiCol_PlotLines }, 0xC5CCFF, 1);   // (the headings)
-    colour({ ImGuiCol_TextSelectedBg }, 0x4753A8, 0.8f);
+    colour({ ImGuiCol_TextSelectedBg }, 0x373765, 0.8f);
     style.WindowRounding = 10, style.PopupRounding = style.FrameRounding = 6, style.ScrollbarRounding = 6;
     style.WindowPadding = ImVec2(14, 10), style.FramePadding = ImVec2(8, 4), style.ItemSpacing = ImVec2(8, 5), style.GrabMinSize = 12, style.ScrollbarSize = 11;
     style.WindowBorderSize = style.PopupBorderSize = 1;
@@ -728,7 +795,7 @@ void dim_line(const std::string &text) {
 // the controls stand in: the longest choice of any list, the longest value of any slider.
 struct Shown {
     std::vector<std::vector<Row>> all, use;
-    float list = 0, number = 0, font = 0;
+    float list = 0, font = 0;
     unsigned lang = 0;
 } pages_shown;
 const Shown &pages_now() {   // (once a frame, before any row is drawn: a row drawn may move the values)
@@ -737,15 +804,15 @@ const Shown &pages_now() {   // (once a frame, before any row is drawn: a row dr
     if (s.lang != lang_generation()) strip_title.clear(), strip_text.clear();
     stale = false, s.lang = lang_generation(), s.font = ImGui::GetFontSize();
     s.all = all_rows(values);
-    s.use.clear(), s.list = s.number = 0;
+    s.use.clear(), s.list = 0;
     const auto width = [](const std::string &t) { return ImGui::CalcTextSize(t.c_str()).x; };
-    for (const auto &rows : s.all) {
-        s.use.push_back(usable(rows));
-        for (const Row &r : rows) {
+    for (auto &rows : s.all) {
+        for (Row &r : rows) {
             s.list = (std::max)(s.list, width(r.none));
             for (const Item &it : r.items) s.list = (std::max)(s.list, width(it.label));
-            if (r.kind == Kind::Slider) s.number = (std::max)({ s.number, width(shown(r, text(r.lo / r.scale))), width(shown(r, text(r.hi / r.scale))) });
+            if (r.kind == Kind::Slider) r.number_width = (std::max)(width(shown(r, text(r.lo / r.scale))), width(shown(r, text(r.hi / r.scale))));
         }
+        s.use.push_back(usable(rows));
     }
     s.list += 2 * ImGui::GetStyle().FramePadding.x + ImGui::GetFrameHeight();
     return s;
@@ -756,7 +823,7 @@ void draw_switch(bool on, bool hot) {
     const float h = std::floor(ImGui::GetTextLineHeight() * 1.1f), w = std::floor(h * 1.9f);
     const ImVec2 lo = ImGui::GetItemRectMin(), hi = ImGui::GetItemRectMax(), at(hi.x - w, std::floor((lo.y + hi.y - h) * 0.5f));
     ImDrawList *d = ImGui::GetWindowDrawList();
-    d->AddRectFilled(at, ImVec2(at.x + w, at.y + h), ImGui::GetColorU32(on ? ImGuiCol_HeaderActive : ImGuiCol_Button), h * 0.5f);
+    d->AddRectFilled(at, ImVec2(at.x + w, at.y + h), ImGui::GetColorU32(on ? ImGuiCol_SliderGrab : ImGuiCol_Button), h * 0.5f);
     if (hot) d->AddRect(at, ImVec2(at.x + w, at.y + h), ImGui::GetColorU32(ImGuiCol_SliderGrab), h * 0.5f);
     d->AddCircleFilled(ImVec2(on ? at.x + w - h * 0.5f : at.x + h * 0.5f, at.y + h * 0.5f), h * 0.5f - 2 * scale_now, ImGui::GetColorU32(ImGuiCol_Text));
 }
@@ -795,9 +862,10 @@ float name_cut(const Row &r, float from, float to, float y, ImGuiCol colour = Im
 }
 // The cursor put at a place and left there (ImGui wants an item after it, or the window would not grow to it).
 void go_to(const ImVec2 &at) {
-    ImGui::SetCursorScreenPos(at);
+    const ImVec2 pixel(std::floor(at.x), std::floor(at.y));
+    ImGui::SetCursorScreenPos(pixel);
     ImGui::Dummy(ImVec2(0, 0));
-    ImGui::SetCursorScreenPos(at);
+    ImGui::SetCursorScreenPos(pixel);
 }
 // ImGui's own slider, drawn as a line and a knob: it keeps the pointer, the steps and a typed value (its number clicked).
 ImGuiID type_value = 0;   // the slider whose number was clicked
@@ -875,7 +943,6 @@ void rule() {   // the line under a heading
     ImGui::GetWindowDrawList()->AddLine(ImVec2(at.x, y), ImVec2(at.x + ImGui::GetContentRegionAvail().x, y), ImGui::GetColorU32(ImGuiCol_Separator));
 }
 void heading(const char *title) {
-    ImGui::Dummy(ImVec2(0, 4 * scale_now));
     const ImVec2 at = ImGui::GetCursorScreenPos();
     text_cut(title, at.x, at.x + ImGui::GetContentRegionAvail().x, at.y, ImGuiCol_PlotLines);
     go_to(ImVec2(at.x, at.y + ImGui::GetFrameHeightWithSpacing()));
@@ -884,33 +951,64 @@ void heading(const char *title) {
 
 // One row: its name at the left, its control in the column at the right, then room for the reset mark. `where`: the page it
 // is on, in the search's results (a click on it goes there).
-void row(const Row &r, const std::vector<Row> &page_rows, int where = -1) {
+// Only the icon takes the click. The rest of the label still operates its switch.
+void pin(const Row &r, float x, float y, bool section, bool hot) {
+    const std::string key = section ? "*" : r.key;
+    if (r.group_id.empty() || key.empty()) return;
+    const auto it = favourite(r.group_id);
+    const bool on = it != home.end() && it->has(key);
+    if (!on && !hot) return;
+    const float h = ImGui::GetFrameHeight(), u = ImGui::GetTextLineHeight() / 16;
+    ImGui::SetCursorScreenPos(ImVec2(x, y));
+    if (ImGui::InvisibleButton(("##pin_" + key).c_str(), ImVec2(18*u, h))) {
+        pin_group = r.group_id;
+        pin_key = key;
+    }
+    const bool hover = ImGui::IsItemHovered();
+    if (hover) tell(r.label, on ? tr("Remove from Home") : tr("Pin to Home"));
+    auto *d = ImGui::GetWindowDrawList();
+    const ImU32 c = ImGui::GetColorU32(hover ? ImGuiCol_Text : on ? ImGuiCol_SliderGrab : ImGuiCol_TextDisabled);
+    auto pt = [&](float a, float b) { return ImVec2(x + (9 + .8f*a - .6f*b)*u, y + h/2 + (.6f*a + .8f*b)*u); };
+    ImVec2 body[]{pt(-4,2),pt(-2,-1),pt(-2,-5),pt(2,-5),pt(2,-1),pt(4,2)};
+    if (on) d->AddConvexPolyFilled(body, 6, c);
+    d->AddPolyline(body, 6, c, ImDrawFlags_Closed, 1.3f*u);
+    d->AddLine(pt(-3,-5), pt(3,-5), c, 2*u);
+    d->AddLine(pt(0,2), pt(0,7), c, 1.3f*u);
+}
+
+// `alone`: a heading with nothing under it, in a card of its own. `held`: its title drags the card, so only the switch itself switches.
+void row(const Row &r, const std::vector<Row> &page_rows, int where = -1, bool alone = false, bool held = false) {
     if (r.kind == Kind::State) { dim_line(r.label); return; }
     const ImGuiStyle &style = ImGui::GetStyle();
     const bool title = r.kind == Kind::Heading || r.head;
-    if (title) ImGui::Dummy(ImVec2(0, 4 * scale_now));
     const ImVec2 at = ImGui::GetCursorScreenPos();
     const float wide = ImGui::GetContentRegionAvail().x, high = ImGui::GetFrameHeight(), mark = ImGui::GetTextLineHeight();
     const float edge = at.x + wide - mark - style.ItemInnerSpacing.x;   // where the controls end
-    const ImVec2 next(at.x, at.y + high + style.ItemSpacing.y);
+    ImVec2 next(at.x, at.y + high + style.ItemSpacing.y);
+    const float space = ImGui::GetTextLineHeight() * 1.2f;
     const double current = num(values, r.key);
     if (title) {
         const std::string changes = put_back(page_rows, r.resets);
         const float to = edge - (r.head ? high * 1.6f + style.ItemSpacing.x : 0);
-        name_cut(r, at.x, changes.empty() ? to : to - reset_width(tr("Reset Group")), at.y, ImGuiCol_PlotLines);
+        const float end = name_cut(r, at.x, to - space - (changes.empty() ? 0 : reset_width(tr("Reset Group"))), at.y, ImGuiCol_PlotLines);
         if (r.head) {
+            ImGui::BeginDisabled(r.off);
             ImGui::SetNextItemAllowOverlap();
-            if (ImGui::InvisibleButton(r.label.c_str(), ImVec2(edge - at.x, high))) set(r.key, current != 0 ? "0" : "1");
-            if (ImGui::IsItemHovered()) tell(r.label, r.help);
+            if (held) ImGui::SetCursorScreenPos(ImVec2(to, at.y));
+            if (ImGui::InvisibleButton(r.label.c_str(), ImVec2(edge - (held ? to : at.x), high))) set(r.key, current != 0 ? "0" : "1");
+            if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) tell(r.label, r.off ? r.needs : r.help);
             draw_switch(current != 0, ImGui::IsItemHovered());
+            ImGui::EndDisabled();
         }
+        pin(r, end, at.y, true, ImGui::IsWindowHovered(ImGuiHoveredFlags_AllowWhenBlockedByActiveItem));
         if (!changes.empty() && reset_button(tr("Reset Group"), "group_" + r.label, to, at.y, changes)) reset(r.resets);
+        if (alone && r.note.empty()) { go_to(ImVec2(at.x, at.y + high)); return; }   // (no space under it: centred in its card)
         go_to(next);
         rule();
         if (!r.note.empty()) dim_line(r.note);
         return;
     }
-    const float in = r.indent * 16 * scale_now;
+    const float in = r.indent * 10 * scale_now;
     if (r.kind == Kind::Button) {
         ImGui::SetCursorScreenPos(ImVec2(at.x + in, at.y));
         ImGui::BeginDisabled(r.off);
@@ -920,19 +1018,28 @@ void row(const Row &r, const std::vector<Row> &page_rows, int where = -1) {
         return;
     }
     const Shown &s = pages_shown;
-    const float number = s.number + style.ItemInnerSpacing.x;
-    const float column = (std::min)((std::max)({ s.list, number + 130 * scale_now, (std::min)(wide * 0.38f, 480 * scale_now) }), wide * 0.55f), taken = r.kind == Kind::Toggle ? high * 2 : column + style.ItemSpacing.x;
-    const bool hot = ImGui::IsWindowHovered(ImGuiHoveredFlags_AllowWhenBlockedByActiveItem) && ImGui::IsMouseHoveringRect(at, ImVec2(at.x + wide, at.y + high));
+    const float number = (std::min)(r.number_width + style.ItemSpacing.x, wide * .28f);
+    const float column = (std::min)((std::max)({ s.list, number + 130 * scale_now, (std::min)(wide * 0.38f, 480 * scale_now) }), wide * (r.kind == Kind::Slider ? .53f : .48f)), taken = r.kind == Kind::Toggle ? high * 2 : column + style.ItemSpacing.x;
+    const float label_width = edge - taken - space - at.x - in;
+    const bool wrap = where < 0 && label_width > mark * 3 && ImGui::CalcTextSize(r.label.c_str()).x > label_width;
+    const float row_height = wrap ? ImGui::CalcTextSize(r.label.c_str(), nullptr, false, label_width).y + 2 * style.FramePadding.y : high;
+    next.y = at.y + row_height + style.ItemSpacing.y;
+    const bool hot = ImGui::IsWindowHovered(ImGuiHoveredFlags_AllowWhenBlockedByActiveItem) && ImGui::IsMouseHoveringRect(at, ImVec2(at.x + wide, at.y + row_height));
     if (hot) {
-        ImGui::GetWindowDrawList()->AddRectFilled(ImVec2(at.x - 4 * scale_now, at.y), ImVec2(at.x + wide, at.y + high), ImGui::GetColorU32(ImGuiCol_Text, 0.05f), style.FrameRounding);
+        ImGui::GetWindowDrawList()->AddRectFilled(ImVec2(at.x - 4 * scale_now, at.y), ImVec2(at.x + wide, at.y + row_height), ImGui::GetColorU32(ImGuiCol_Text, 0.05f), style.FrameRounding);
         tell(r.label, (r.off ? r.needs + "\n" : r.reset ? std::string(tr("Changed. The arrow puts it back:")) + " " + start_shown(r) + "\n" : std::string()) + r.help);
         if (ImGui::IsMouseClicked(ImGuiMouseButton_Right) && r.reset) to_default(r.key);
     }
     ImGui::BeginDisabled(r.off);
-    const float name_end = name_cut(r, at.x + in, edge - taken, at.y);
+    float name_end;
+    if (wrap) {
+        const ImVec2 pos(at.x + in, at.y + style.FramePadding.y);
+        ImGui::GetWindowDrawList()->AddText(nullptr, 0, pos, ImGui::GetColorU32(ImGuiCol_Text), r.label.c_str(), nullptr, label_width);
+        name_end = pos.x + label_width;
+    } else name_end = name_cut(r, at.x + in, edge - taken - space, at.y);
     if (r.kind == Kind::Toggle) {   // (its whole line)
         ImGui::SetNextItemAllowOverlap();
-        if (ImGui::InvisibleButton(r.label.c_str(), ImVec2(edge - at.x, high))) set(r.key, current != 0 ? "0" : "1");
+        if (ImGui::InvisibleButton(r.label.c_str(), ImVec2(edge - at.x, row_height))) set(r.key, current != 0 ? "0" : "1");
         draw_switch(current != 0, hot);
     } else {
         ImGui::SetCursorScreenPos(ImVec2(edge - column, at.y));
@@ -940,9 +1047,10 @@ void row(const Row &r, const std::vector<Row> &page_rows, int where = -1) {
         else ImGui::SetNextItemWidth(column), list(r, current);
     }
     ImGui::EndDisabled();
+    pin(r, name_end, at.y, false, hot);
     if (where >= 0) {
         const std::string &name = pages()[size_t(where)].title;
-        const float from = name_end + style.ItemSpacing.x, room = edge - taken - from;
+        const float from = name_end + space + style.ItemSpacing.x, room = edge - taken - from;
         if (room > 30 * scale_now) {
             ImGui::SetCursorScreenPos(ImVec2(from, at.y));
             if (ImGui::InvisibleButton(("##page_" + r.key).c_str(), ImVec2((std::min)(ImGui::CalcTextSize(name.c_str()).x, room), high))) page = where, query[0] = 0;
@@ -986,8 +1094,9 @@ bool change_ini(const Lines &lines) {   // each key to its value, "" to take its
     return false;
 }
 void frame_times(bool bar);
-// At the top of the Diagnostics page: what a report needs, onto the clipboard. Shown once copied, so it is seen before it is posted.
-void report_info() {
+// At the top of the Diagnostics page: what a report needs, onto the clipboard. Shown once copied, so it is seen before it is
+// posted, in a box that is always there and scrolls: nothing moves. It ends at `bottom` (the Frame Time beside it); 0: none beside.
+void report_info(float bottom) {
     static std::string copied;
     heading(tr("Report a Problem"));
     dim_line(tr("Copies what a report needs: your XIris, graphics card and driver, changed settings, plugins and add-ons. Paste it into your report. No character or folder names are in it."));
@@ -995,10 +1104,16 @@ void report_info() {
         std::string body;
         copied = report_text(this_version(), system_name(), loaded_now(), addons, read_ini(body) ? start_lines_in(body) : Lines(), values);
         ImGui::SetClipboardText(copied.c_str());
+        ImGui::SetNextWindowScroll(ImVec2(0, 0));
     }
-    if (copied.empty()) return;
-    dim_line(tr("Copied:"));
-    dim_line(copied);
+    const float line = ImGui::GetTextLineHeight(), least = 3 * line + 2 * ImGui::GetStyle().FramePadding.y;
+    ImGui::PushStyleColor(ImGuiCol_ScrollbarGrab, ImGui::GetStyleColorVec4(ImGuiCol_SliderGrab));   // (the usual one is lost on the box's colour)
+    if (ImGui::BeginChild("##xiris_copied", ImVec2(0, bottom ? (std::max)(least, bottom - ImGui::GetCursorScreenPos().y) : least + 3 * line), ImGuiChildFlags_FrameStyle)) {
+        if (copied.empty()) dim_line(tr("What is copied shows here."));
+        else dim_line(tr("Copied:")), dim_line(copied);
+    }
+    ImGui::EndChild();
+    ImGui::PopStyleColor();
 }
 // Under that, over the page's rows: the lines of xiris.ini a reply to a report asks for, and any of them at will, typed
 // or pasted here rather than into the file. What they do is shown before anything is saved. The renderer reads the file
@@ -1059,14 +1174,18 @@ void start_settings() {
     static bool was_unknown = false;
     if (unknown && !was_unknown) ImGui::SetNextItemOpen(true);
     was_unknown = unknown;
-    if (!ImGui::TreeNodeEx((std::string(tr("Settings You Can Use Here")) + "##xiris_start_list").c_str(), ImGuiTreeNodeFlags_SpanAvailWidth)) return;
+    if (!ImGui::TreeNodeEx((std::string(tr("Settings You Can Use Here")) + "##xiris_start_list").c_str(), ImGuiTreeNodeFlags_SpanAvailWidth | ImGuiTreeNodeFlags_NoTreePushOnOpen)) return;
     dim_line(tr("Click one to write its name in the box, then add its value."));
+    if (!ImGui::BeginTable("##xiris_start_keys", 2, ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerH)) return;
+    ImGui::TableSetupColumn("", ImGuiTableColumnFlags_WidthFixed);
+    ImGui::TableSetupColumn("", ImGuiTableColumnFlags_WidthStretch);
     for (const StartLine &l : start_lines()) {
+        ImGui::TableNextColumn();
         if (ImGui::SmallButton(l.key)) snprintf(wanted, sizeof wanted, "%s = ", l.key), ImGui::ClearActiveID();
-        ImGui::SameLine();
+        ImGui::TableNextColumn();
         dim_line(tr(l.says));
     }
-    ImGui::TreePop();
+    ImGui::EndTable();
 }
 
 // Under the Preferences page's rows: the character's settings as a whole.
@@ -1149,23 +1268,21 @@ void your_settings(ULONGLONG now) {
 void last_line() {
     const bool check = !character.empty() && value("update_check") != "0";
     if (check) check_for_update();
-    const std::string latest = check ? newer_release() : std::string(), version = "XIris " + this_version();
+    const std::string latest = check ? newer_release() : std::string();
     char out[128] = "", whose[160];
     if (!latest.empty()) snprintf(out, sizeof out, tr("XIris %s is out."), latest.c_str());
     snprintf(whose, sizeof whose, tr("Settings for %s."), character.c_str());
-    const std::string says = save_failed ? std::string(tr("Changes could not be saved for the next start."))
+    const std::string says = save_failed || home_failed ? std::string(tr("Changes could not be saved for the next start."))
         : character.empty() ? std::string(tr("Changes apply at once, until you log in: then your character's saved settings load."))
         : std::string(whose) + " " + tr("Changes apply at once and are saved.");
     const ImGuiStyle &style = ImGui::GetStyle();
     const ImVec2 at = ImGui::GetCursorScreenPos();
     const auto width = [](const char *s) { return ImGui::CalcTextSize(s).x; };
-    float x = at.x + ImGui::GetContentRegionAvail().x - 12 * scale_now - width(version.c_str());   // (12: the corner that resizes the window)
+    float x = at.x + ImGui::GetContentRegionAvail().x - 12 * scale_now;   // (12: the corner that resizes the window)
     if (!latest.empty()) x -= width(out) + width(tr("Download")) + 2 * style.ItemSpacing.x + 2 * style.FramePadding.x;
     text_cut(says, at.x, x - style.ItemSpacing.x, at.y - style.FramePadding.y, ImGuiCol_TextDisabled);
     ImGui::SetCursorScreenPos(ImVec2(x, at.y));
-    ImGui::TextDisabled("%s", version.c_str());
-    if (latest.empty()) return;
-    ImGui::SameLine();
+    if (latest.empty()) { ImGui::Dummy(ImVec2()); return; }
     ImGui::TextUnformatted(out);
     ImGui::SameLine();
     if (ImGui::SmallButton(tr("Download"))) open_download();
@@ -1188,6 +1305,8 @@ void top_line() {
     if (ImGui::InvisibleButton(look.label.c_str(), ImVec2(high * 1.6f, high))) set("look", num(values, "look") != 0 ? "0" : "1");
     draw_switch(num(values, "look") != 0, ImGui::IsItemHovered());
     tell_item(look.label.c_str(), look.help.c_str());
+    ImGui::SameLine();
+    ImGui::TextDisabled("%s    %s", this_version().c_str(), header_rate);
     const float left = ImGui::GetItemRectMax().x + style.ItemSpacing.x;
     const auto name = [&](const Item &it) { return it.value == 0 ? std::string(tr("Off")) : it.label; };   // (short: not "Off (Game's Lighting)")
     float modes = 0, presets = ImGui::CalcTextSize(preset.none.c_str()).x;
@@ -1239,10 +1358,26 @@ void side(const Shown &s) {
         ImGui::InputTextWithHint("##xiris_find", tr("Search settings"), query, sizeof query, ImGuiInputTextFlags_EscapeClearsAll);
         tell_item(tr("Search settings"), tr("Finds a setting by its name or by what it does. Enter, or a click outside the box, gives the keys back to the game."));
     }
+    const auto entry = [](int i, const std::string &title) {
+        ImGui::PushID(i);
+        const ImVec2 at = ImGui::GetCursorScreenPos();
+        const float wide = ImGui::GetContentRegionAvail().x, high = ImGui::GetFrameHeight();
+        const bool here = i == page && !query[0];
+        if (ImGui::InvisibleButton("##page", ImVec2(wide, high))) page = i, query[0] = 0;
+        if (here || ImGui::IsItemHovered())
+            ImGui::GetWindowDrawList()->AddRectFilled(at, ImVec2(at.x + wide, at.y + high), ImGui::GetColorU32(here ? ImGuiCol_Header : ImGuiCol_FrameBgHovered), ImGui::GetStyle().FrameRounding);
+        text_cut(title, at.x + ImGui::GetStyle().FramePadding.x, at.x + wide - ImGui::GetStyle().FramePadding.x, at.y);
+        ImGui::PopID();
+    };
+    entry(-1, tr("Home"));
     const auto &list = pages();
     std::string group;
-    for (int i = 0; i < int(list.size()); ++i) {
-        if (!list[i].group.empty()) group = list[i].group;
+    // Keep headset controls above the two utility pages.
+    const int prefs = page_of("preferences"), vr = page_of("vr");
+    for (int n = 0; n < int(list.size()); ++n) {
+        const int i = n == prefs ? vr : n == vr ? prefs : n;
+        if (n == prefs) group = list[prefs].group;
+        else if (i != prefs && !list[i].group.empty()) group = list[i].group;
         if (s.use[i].empty() && i != page) continue;
         if (!group.empty()) {
             ImGui::Dummy(ImVec2(0, 2 * scale_now));
@@ -1252,13 +1387,7 @@ void side(const Shown &s) {
             ImGui::PopFont();
             group.clear();
         }
-        const ImVec2 at = ImGui::GetCursorScreenPos();
-        const float wide = ImGui::GetContentRegionAvail().x, high = ImGui::GetFrameHeight();
-        const bool here = i == page && !query[0];
-        if (ImGui::InvisibleButton(("##page_" + list[i].word).c_str(), ImVec2(wide, high))) page = i, query[0] = 0;
-        if (here || ImGui::IsItemHovered())
-            ImGui::GetWindowDrawList()->AddRectFilled(at, ImVec2(at.x + wide, at.y + high), ImGui::GetColorU32(here ? ImGuiCol_Header : ImGuiCol_FrameBgHovered), ImGui::GetStyle().FrameRounding);
-        text_cut(list[i].title, at.x + ImGui::GetStyle().FramePadding.x, at.x + wide - ImGui::GetStyle().FramePadding.x, at.y);
+        entry(i, list[i].word == "checks" ? tr("Help & Diagnostics") : list[i].title);
     }
 }
 void page_title(const std::string &title) {
@@ -1266,6 +1395,97 @@ void page_title(const std::string &title) {
     ImGui::TextUnformatted(title.c_str());
     ImGui::PopFont();
 }
+// Reuse the original rows, including their availability and reset logic.
+void cards(const Shown &s, bool on_home) {
+    const ImVec2 start = ImGui::GetCursorScreenPos();
+    const float gap = 12 * scale_now, room = ImGui::GetContentRegionAvail().x;
+    const bool two = room >= ImGui::GetFontSize() * 42;
+    const float width = two ? (room - gap) / 2 : room;
+    float bottom[2]{start.y, start.y};
+    int count = 0, target = -1;
+    std::string before;
+    const ImVec2 mouse = ImGui::GetMousePos();
+    const bool moving = on_home && !dragging.empty();
+    const int dest = two && mouse.x > start.x + room/2 ? 1 : 0;
+    const bool inside = ImGui::IsWindowHovered(ImGuiHoveredFlags_ChildWindows | ImGuiHoveredFlags_AllowWhenBlockedByActiveItem);
+    ImGui::PushStyleColor(ImGuiCol_ChildBg, IM_COL32(21,25,48,255));
+    ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, gap);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(gap, std::floor(gap * .4f)));
+    auto draw = [&](size_t p, const std::vector<Row> &rows, size_t first, const Favourite *fav) {
+        const Row &head = rows[first];
+        const auto &id = head.group_id;
+        const std::string &name = head.head ? head.section : head.label;
+        const int col = !two ? 0 : fav ? fav->column : count % 2;
+        ++count;
+        const float x = start.x + col*(width+gap), y = bottom[col];
+        ImGui::SetCursorScreenPos(ImVec2(x, y));
+        ImGui::BeginChild(id.c_str(), ImVec2(width, 0), ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeY |
+            ImGuiChildFlags_AlwaysAutoResize, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
+        if (fav) {
+            // The title line is the handle; the pin, the switch and Reset Group drawn over it keep their own clicks.
+            const auto a = ImGui::GetCursorScreenPos();
+            const ImVec2 size(ImGui::GetContentRegionAvail().x, ImGui::GetFrameHeight());
+            ImGui::SetNextItemAllowOverlap();
+            ImGui::InvisibleButton("##move", size);
+            if (ImGui::IsItemActive() && ImGui::IsMouseDragging(0)) dragging = id;
+            if (ImGui::IsItemHovered()) tell(pages()[p].title + ": " + name, tr("Drag a section by its title to move it."));
+            if (ImGui::IsItemHovered() || dragging == id)
+                ImGui::GetWindowDrawList()->AddRectFilled(ImVec2(a.x - 4*scale_now, a.y), ImVec2(a.x + size.x, a.y + size.y), ImGui::GetColorU32(ImGuiCol_FrameBgHovered), ImGui::GetStyle().FrameRounding);
+            ImGui::SetCursorScreenPos(a);
+        }
+        const bool whole = !fav || fav->has("*");
+        const bool has_body = first + 1 < rows.size() && rows[first + 1].group_id == id;
+        if (whole) row(head, s.all[p], -1, !has_body, fav != nullptr);
+        else heading(name.c_str());
+        for (size_t j = first+1; j < rows.size() && rows[j].group_id == id; ++j) {
+            const Row &r = rows[j];
+            if (whole || fav->has(r.key)) row(r, s.all[p]);
+        }
+        ImGui::EndChild();
+        bottom[col] = ImGui::GetItemRectMax().y + gap;
+        if (moving && id == dragging)
+            ImGui::GetWindowDrawList()->AddRect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax(), ImGui::GetColorU32(ImGuiCol_SliderGrab), gap, 0, 2*scale_now);
+        if (moving && dest == col && id != dragging && target < 0 && mouse.y < (y+bottom[col])/2) {
+            target = col;
+            before = id;
+            ImGui::GetWindowDrawList()->AddLine(ImVec2(x,y-gap/2),ImVec2(x+width,y-gap/2),ImGui::GetColorU32(ImGuiCol_SliderGrab),3);
+        }
+    };
+    if (on_home) {
+        for (const auto &fav : home) {
+            for (size_t p = 0; p < s.all.size(); ++p) {
+                const auto &rows = s.all[p];
+                auto it = std::find_if(rows.begin(), rows.end(), [&](const Row &r){ return r.group_id == fav.id; });
+                if (it != rows.end()) { draw(p, rows, size_t(it-rows.begin()), &fav); break; }
+            }
+        }
+    } else {
+        const auto &rows = s.use[page];
+        for (size_t j = 0; j < rows.size(); ++j)
+            if (rows[j].head || rows[j].kind == Kind::Heading) draw(page, rows, j, nullptr);
+    }
+    ImGui::PopStyleVar(2);
+    ImGui::PopStyleColor();
+    if (moving && inside && favourite(dragging) != home.end()) {
+        if (target < 0) {
+            const float x = start.x + dest*(width+gap), y = bottom[dest]-gap/2;
+            ImGui::GetWindowDrawList()->AddLine(ImVec2(x,y),ImVec2(x+width,y),ImGui::GetColorU32(ImGuiCol_SliderGrab),3);
+        }
+        if (ImGui::IsMouseReleased(0)) {
+            auto from = favourite(dragging);
+            Favourite card = *from;
+            home.erase(from);
+            if (two) card.column = dest;
+            home.insert(favourite(before), std::move(card));
+            save_home();
+        }
+    }
+    if (!ImGui::IsMouseDown(0)) dragging.clear();
+    ImGui::SetCursorScreenPos(ImVec2(start.x, (std::max)(bottom[0], bottom[1])));
+    ImGui::Dummy(ImVec2(0, 0));
+    if (on_home && !count) dim_line(tr("Hover over a section or setting and click its pin to add it here."));
+}
+
 void page_now(const Shown &s, ULONGLONG now) {
     if (query[0]) {
         const std::vector<Found> found = search(query, s.all);
@@ -1276,11 +1496,17 @@ void page_now(const Shown &s, ULONGLONG now) {
         return;
     }
     if (page != page_drawn) page_drawn = page, ImGui::SetScrollY(0);
+    if (page == -1) {
+        page_title(tr("Home"));
+        if (home.size() > 1) dim_line(tr("Drag a section by its title to move it."));
+        cards(s, true);
+        return;
+    }
     const Tab shown_page = pages()[size_t(page)];
     const std::vector<Row> &all = s.all[size_t(page)], &use = s.use[size_t(page)];
     const ImVec2 at = ImGui::GetCursorScreenPos();
     const float right = at.x + ImGui::GetContentRegionAvail().x;
-    page_title(shown_page.title);
+    page_title(shown_page.word == "checks" ? tr("Help & Diagnostics") : shown_page.title);
     const ImVec2 next = ImGui::GetCursorScreenPos();
     std::vector<std::string> keys;
     for (const Row &r : all) keys.insert(keys.end(), r.resets.begin(), r.resets.end());
@@ -1289,13 +1515,21 @@ void page_now(const Shown &s, ULONGLONG now) {
         go_to(next);
     }
     if (shown_page.word == "checks") {
-        report_info();
+        const bool split = ImGui::GetContentRegionAvail().x >= 42 * ImGui::GetFontSize() &&
+            ImGui::BeginTable("##support", 2, ImGuiTableFlags_SizingStretchSame);
+        static float beside = 0;   // Frame Time's height, as last drawn
+        if (split) ImGui::TableNextColumn();
+        const float top = ImGui::GetCursorScreenPos().y;
+        report_info(split ? top + beside : 0);
+        if (split) ImGui::TableNextColumn();
         heading(tr("Frame Time"));
         dim_line(tr("Where the graphics card's time goes. The largest part is the first place to look for speed."));
         frame_times(true);
+        beside = ImGui::GetItemRectMax().y - top;
+        if (split) ImGui::EndTable();
         start_settings();
     }
-    for (const Row &r : use) row(r, all);
+    cards(s, false);
     if (use.empty())   // (what the page waits for)
         for (const Row &r : all) if (!r.needs.empty()) { dim_line(r.needs); break; }
     if (shown_page.word == "preferences") your_settings(now);
@@ -1328,7 +1562,7 @@ void panel_window(ULONGLONG now) {
     const ImGuiWindow *was = ImGui::FindWindowByName("###xiris_panel");
     if (was && drawn_scale && drawn_scale != scale_now)
         ImGui::SetNextWindowSize(ImVec2(was->SizeFull.x * scale_now / drawn_scale, was->SizeFull.y * scale_now / drawn_scale));
-    else ImGui::SetNextWindowSize(at_most(880, 680, 0.9f), ImGuiCond_FirstUseEver);
+    else ImGui::SetNextWindowSize(at_most(1100, 730, 0.9f), ImGuiCond_FirstUseEver);
     drawn_scale = scale_now;
     ImGui::SetNextWindowPos(ImVec2(40 * scale_now, 40 * scale_now), ImGuiCond_FirstUseEver);
     ImGui::SetNextWindowSizeConstraints(at_most(520, 360, 1), screen);
@@ -1367,6 +1601,7 @@ void panel_window(ULONGLONG now) {
             if (drawn) page_now(s, now), more = ImGui::GetScrollMaxY() > 0;
             ImGui::EndChild();
             ImGui::Separator();
+            if (!pin_group.empty()) apply_pin();
             strip(help);
             last_line();
         }
@@ -1396,11 +1631,13 @@ void lamp_labels_window(unsigned width, unsigned height) {
     }
 }
 void ms_line(const char *name, double ms, const char *says = nullptr) {   // (the numbers in a column of their own)
+    const float start = ImGui::GetCursorPosX();
     ImGui::TextUnformatted(name);
     if (says) tell_item(name, says);
     char s[32];
     snprintf(s, sizeof s, "%.1f ms", ms);
-    ImGui::SameLine(ImGui::GetFontSize() * 11 - ImGui::CalcTextSize(s).x);
+    ImGui::SameLine();
+    ImGui::SetCursorPosX((std::max)(ImGui::GetCursorPosX(), start + ImGui::GetFontSize() * 11 - ImGui::CalcTextSize(s).x));
     ImGui::TextUnformatted(s);
     if (says) tell_item(name, says);
 }
@@ -1425,22 +1662,21 @@ void frame_times(bool bar) {
     }
     ms_line(tr("Frame"), num(values, "state_cost_frame"));
     ms_line(tr("Graphics Card"), card);
-    ImGui::Indent(ImGui::GetFontSize());
     for (const Cost &c : costs) {
         ImGui::PushStyleColor(ImGuiCol_Text, c.colour);
         ms_line(tr(c.name), c.ms, bar ? tr(c.says) : nullptr);
         ImGui::PopStyleColor();
     }
-    ImGui::Unindent(ImGui::GetFontSize());
     if (const char *by = frame_limit(values); *by) ImGui::TextUnformatted(tr(by));
 }
-void fps_window() {
+void fps_window(bool overlay) {
     LARGE_INTEGER t;
     QueryPerformanceCounter(&t);
     const double s = double(t.QuadPart) / ticks_per_second.QuadPart;
     if (fps_since < 0) fps_since = s, fps_frames = 0;
     ++fps_frames;
     if (s - fps_since >= 0.5) {
+        snprintf(header_rate, sizeof header_rate, "%.0f FPS    %.1f ms", fps_frames / (s - fps_since), 1000 * (s - fps_since) / fps_frames);
         char line[64];
         int n = snprintf(line, sizeof line, "FPS %.0f", fps_frames / (s - fps_since));
         const std::string kind = value("state_shown");
@@ -1448,7 +1684,7 @@ void fps_window() {
         if ((kind == "fg" || kind == "sw") && shown > 0) snprintf(line + n, sizeof line - n, "\n%s %.0f", kind == "fg" ? "FG" : "SW", shown);
         fps_text = line, fps_since = s, fps_frames = 0;
     }
-    if (fps_text.empty()) return;
+    if (!overlay || fps_text.empty()) return;
     ImGui::SetNextWindowPos(ImVec2(10, 10), ImGuiCond_FirstUseEver);
     ImGui::SetNextWindowBgAlpha(0.6f);
     if (ImGui::Begin("##xiris_fps", nullptr, CORNER | ImGuiWindowFlags_AlwaysAutoResize)) {
@@ -1539,9 +1775,9 @@ ImDrawData *frame(unsigned width, unsigned height) {
     keys_in();
     ImGui::NewFrame();
     if (labels) lamp_labels_window(width, height);
-    if (open) panel_window(now);
-    if (fps_on) fps_window();
+    if (open || fps_on) fps_window(fps_on);
     else fps_since = -1;
+    if (open) panel_window(now);
     if (!notice.empty()) notice_window(notice);
     ImGui::Render();
     mouse_taken = io.WantCaptureMouse;

@@ -26,6 +26,7 @@ struct Row {
     std::string name;          // the label in English: the search finds it in every language
     double lo = 0, hi = 0, scale = 1;   // Slider: the value times scale, lo to hi, shown through fmt
     std::string fmt;
+    float number_width = 0;   // Space for this slider value.
     std::vector<Item> items;   // Choice, View
     std::string none;          // Choice: shown when no item has the value (the preset's "Custom")
     std::string dlaa;          // Modes: mode 1's name when not DLAA (FSR's Native AA)
@@ -43,6 +44,7 @@ struct Row {
     std::string note;          // the line under it, worked out by all_rows()
     std::string needs;         // greyed: what it needs
     bool head = false;         // its section's own switch, drawn as the heading
+    std::string group_id;     // Stable across languages and lighting modes.
     std::string section;       // such a switch: the section's name, its heading where the switch cannot act
     bool aside = false;        // a line that only goes with the settings under it
     bool reset = false;        // changed from its default: the reset mark beside it
