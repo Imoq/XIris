@@ -163,17 +163,12 @@ void keys_in() {
     if (held && GetTickCount64() >= again) type(held, shift), again = GetTickCount64() + 40;
 }
 
-bool keep_key_message(const MSG &msg) {
+bool keep_key(unsigned key, LPARAM l) {
     static bool hidden[256] = {};
-    const unsigned k = unsigned(msg.wParam) & 255;
-    const bool on = typing.load();
-    switch (msg.message) {
-    case WM_KEYDOWN:
-        if (!(msg.lParam & (1 << 30))) hidden[k] = on;   // (a new press, not a held key again)
-        return hidden[k];
-    case WM_KEYUP: { const bool was = hidden[k]; hidden[k] = false; return was; }
-    case WM_CHAR: case WM_DEADCHAR: return on;
-    default: return false;   // (Alt and what is pressed with it: as ever)
-    }
+    bool &h = hidden[key & 255];
+    if (l & (1 << 31)) { const bool was = h; h = false; return was; }
+    // (a new press, not a held key again; Alt and what is pressed with it stay Windows', but not AltGr, which is Ctrl and Alt)
+    if (!(l & (1 << 30))) h = typing.load() && key != VK_MENU && (!(l & (1 << 29)) || GetKeyState(VK_CONTROL) < 0);
+    return h;
 }
 }

@@ -2,6 +2,7 @@
 
 - [Outlines around characters](#outlines-around-characters)
 - [Clicks on the settings panel](#clicks-on-the-settings-panel)
+- [Typing in the settings panel](#typing-in-the-settings-panel)
 
 ## Outlines around characters
 
@@ -58,3 +59,15 @@ here: other add-ons use it.
    panel had is the panel's too, wherever the mouse is by then.
 
 XIris removes the file when the game closes its graphics device. If it is gone, ask again.
+
+After 1.0.17, under Ashita, most add-ons need none of this: XIris takes the panel's presses, their releases and the wheel
+before Ashita's `mouse` event and its ImGui see them. The file still works as above.
+
+## Typing in the settings panel
+
+After 1.0.17 the panel has text boxes. While one is being typed in, XIris takes the keys before Ashita does: your `key`,
+`key_data` and `key_state` events and Ashita's ImGui see none of them, so there is nothing to do. A key held from before
+stays yours until it is let go, and Alt with another key is passed on as always.
+
+Only the keyboard itself still shows them: an add-on that starts something from `GetAsyncKeyState` acts while the player
+types. Start it from Ashita's key events instead.

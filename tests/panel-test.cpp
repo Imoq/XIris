@@ -3,6 +3,7 @@
 // folder. Every tab is drawn once with ImGui (no picture: its textures are only marked made).
 #include "panel/panel.hpp"
 #include "panel/panel_i18n.hpp"
+#include "panel/panel_keys.hpp"
 #include "panel/panel_rows.hpp"
 #include "look_settings.hpp"   // (DLSS 5's tops: the sliders stop where the renderer does)
 #include "imgui.h"
@@ -878,6 +879,16 @@ int main() {
         CHECK(read(ini) == wide_text && wide_text.size() == 4);
         std::filesystem::remove(ini);
         command("hide"), frame();
+    }
+    // Keys while a text box has the keyboard, as a keyboard hook has them (bit 30: was down, 31: let go, 29: with Alt).
+    {
+        const LPARAM again = 1 << 30, up = LPARAM(0xC0000000), alt = 1 << 29;
+        CHECK(!keep_key('W', 0));                                    // held from before typing: the game's until let go
+        set_typing(true);
+        CHECK(!keep_key('W', again) && !keep_key('W', up));
+        CHECK(keep_key(VK_RETURN, 0) && !keep_key(VK_MENU, alt) && !keep_key(VK_F4, alt) && !keep_key(VK_F4, up));
+        set_typing(false);                                           // (the Enter that ended it: hidden until let go)
+        CHECK(keep_key(VK_RETURN, again) && keep_key(VK_RETURN, up) && !keep_key(VK_RETURN, 0) && !keep_key(VK_RETURN, up));
     }
     // Windower's add-on and other authors' (docs/PLUGINS.md) ask for the panel's hold on the mouse in a file beside the
     // game's command file: "1" while the panel has it, "0" while it does not; gone when the game closes.
