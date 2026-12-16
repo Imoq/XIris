@@ -1063,6 +1063,8 @@ std::vector<std::vector<Row>> all_rows(const Values &v) {
                 for (; *k == '>'; ++k) ++n;
                 add(k, n, false);
             }
+            const std::string id = std::string(p.word) + "." + (s.head ? s.head : s.keys.front());
+            for (size_t i = first; i < page.size(); ++i) page[i].group_id = id;
             // The section's reset: every setting in it, its own switch too.
             for (size_t i = first; i < page.size(); ++i)
                 if (const Row &r = page[i]; !r.check && (remembered(r.key) || r.key == "panel_lang")) page[first].resets.push_back(r.key);

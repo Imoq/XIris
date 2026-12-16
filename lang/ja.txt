@@ -691,3 +691,10 @@ Needs a graphics card with ray tracing.=レイトレーシング対応のグラ�
 Needs Ray Tracing or Path Tracing.=レイトレーシングかパストレーシングが必要です。
 Only under Shadow Maps, with Enhanced Sun & Moon Lighting off.=シャドウマップで「強化太陽・月ライティング」がオフの時だけ働きます。
 Not available here.=現在は使用できません。
+
+Home=ホーム
+Help & Diagnostics=ヘルプと診断
+Remove from Home=ホームから外す
+Pin to Home=ホームに固定
+Drag to move this section.=ドラッグしてこのセクションを移動します。
+Hover over a section or setting and click its pin to add it here.=セクションや設定にカーソルを合わせてピンをクリックすると、ここに追加できます。

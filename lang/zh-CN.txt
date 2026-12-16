@@ -691,3 +691,10 @@ Needs a graphics card with ray tracing.=需要支持光线追踪的显卡。
 Needs Ray Tracing or Path Tracing.=需要光线追踪或路径追踪。
 Only under Shadow Maps, with Enhanced Sun & Moon Lighting off.=仅在阴影贴图下且“增强太阳与月亮光照”关闭时有效。
 Not available here.=当前不可用。
+
+Home=主页
+Help & Diagnostics=帮助与诊断
+Remove from Home=从主页移除
+Pin to Home=固定到主页
+Drag to move this section.=拖动以移动此分组。
+Hover over a section or setting and click its pin to add it here.=将鼠标悬停在分组或设置上，点击图钉即可将其添加到这里。

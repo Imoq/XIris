@@ -695,6 +695,7 @@ int main() {
     // Another character: the start values first, then theirs.
     sent.clear();
     write(characters / L"Yuki.txt", "aniso=4\n");
+    write(characters / L"Yuki.txt.home", "display.vsync 1 vsync\nbrightness.night 0 *\n");
     CHECK(command("character Yuki") == 1);
     frame();
     CHECK(sent.size() == 2 && sent[0] == "defaults" && sent[1] == command("aniso", "4"));
@@ -710,7 +711,7 @@ int main() {
         const auto size = [] { ImGuiWindow *w = ImGui::FindWindowByName("###xiris_panel"); return w ? w->Size : ImVec2(); };
         CHECK(command("") == 1);
         frame(), frame();
-        CHECK(size().x == 880 && size().y == 680);
+        CHECK(size().x == 1100 && size().y == 730);
         ImGui::SetWindowSize("###xiris_panel", ImVec2(1000, 800));
         for (const Tab &t : pages()) command(t.word.c_str()), frame(), frame();
         CHECK(size().x == 1000 && size().y == 800);
@@ -720,6 +721,19 @@ int main() {
         bool found = false;
         for (ImGuiWindow *w : ImGui::GetCurrentContext()->Windows) found |= w->WasActive && std::strstr(w->Name, "##xiris_page") && w->ContentSize.y > 0;
         CHECK(found);
+        // Home opens on its own, outside the numbered settings pages.
+        command("home"), frame(), frame();
+        ImGuiWindow *left = nullptr, *right = nullptr;
+        for (ImGuiWindow *w : ImGui::GetCurrentContext()->Windows) {
+            if (!w->WasActive) continue;
+            if (std::strstr(w->Name, "/brightness.night")) left = w;
+            if (std::strstr(w->Name, "/display.vsync")) right = w;
+        }
+        CHECK(left && right && left->Pos.x < right->Pos.x);
+        ImGui::SetWindowSize("###xiris_panel", ImVec2(560, 600));
+        frame(), frame(), frame();
+        CHECK(left && right && left->Pos.x == right->Pos.x && left->Pos.y > right->Pos.y);
+        ImGui::SetWindowSize("###xiris_panel", ImVec2(1000, 800));
         command("display"), frame();
         command("hide");
         CHECK(frame() == nullptr);
@@ -842,8 +856,10 @@ int main() {
         static std::string clip;
         const auto ini = root / L"xiris.ini";
         const auto press = [](const char *where, const char *name) {
-            for (ImGuiWindow *w : ImGui::GetCurrentContext()->Windows)
-                if (w->WasActive && std::strstr(w->Name, where) && !std::strstr(w->Name, "##xiris_start")) ImGui::ActivateItemByID(w->GetID(name));
+            for (ImGuiWindow *w : ImGui::GetCurrentContext()->Windows) {
+                const char *match = std::strstr(w->Name, where);
+                if (w->WasActive && match && !std::strchr(match + 1, '/')) ImGui::ActivateItemByID(w->GetID(name));
+            }
             frame(), frame(), frame();
         };
         CHECK(command("diagnostics") == 1);
@@ -862,9 +878,9 @@ int main() {
         // Expanded Texture Memory is kept there too: off writes its line, on takes it out, and the other lines stay.
         renderer["texture_memory"] = "1", renderer["state_texture_memory"] = "on", renderer["state_texture_memory_mb"] = "320";
         command("image"), frame(), frame(), frame();
-        press("##xiris_page", "Expanded Texture Memory");
+        press("/image.detail", "Expanded Texture Memory");
         CHECK(read(ini) == "native.smooth_text = 0\nnative.texture_memory = 0\n");
-        press("##xiris_page", "Expanded Texture Memory");
+        press("/image.detail", "Expanded Texture Memory");
         CHECK(read(ini) == "native.smooth_text = 0\n");
         for (const char *key : { "texture_memory", "state_texture_memory", "state_texture_memory_mb" }) renderer.erase(key);
         command("diagnostics"), frame(), frame(), frame();
