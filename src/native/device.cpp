@@ -225,6 +225,16 @@ namespace xi12::native
 			ret
 		}
 	}
+	// The elements' own fade, at the game's two reads of an element's distance (Device::effect_distance): both keep the op
+	// in ebp, taken along as the second argument.
+	static float (__fastcall *effect_distance_at)(uintptr_t element, const float *op) = nullptr;
+	static __declspec(naked) void effect_distance_thunk()
+	{
+		__asm {
+			mov edx, ebp
+			jmp dword ptr [effect_distance_at]
+		}
+	}
 	static const char *install_lamp_emitter(const ClientText &t)
 	{
 		const auto at = t.find("E8 ?? ?? ?? ?? D9 40 44 D8 64 24 50 8B 0D ?? ?? ?? ?? D9 5C 24 44 D9 40 48 D8 64 24 54 D9 5C 24 48 D9 40 4C "
@@ -1841,10 +1851,11 @@ namespace xi12::native
 			if(const auto missing=discover_effect_distance(text)) log("native: effect fades are the game's own (%s)",missing);
 			else {
 				bool installed=true;
+				effect_distance_at=&effect_distance;
 				for(auto &site:effect_distance_sites) {
 					memcpy(site.saved.data(),reinterpret_cast<const void *>(site.address),site.saved.size());
 					std::array<uint8_t,7> patch{0x8b,0xcb,0xe8};
-					const auto relative=uint32_t(uintptr_t(&effect_distance)-site.address-7);
+					const auto relative=uint32_t(uintptr_t(&effect_distance_thunk)-site.address-7);
 					memcpy(patch.data()+3,&relative,4);
 					installed=game::write_code(site.address,patch.data(),patch.size()) && installed;
 				}
@@ -2358,8 +2369,11 @@ namespace xi12::native
 		struct EffectDistanceSite { uintptr_t address=0; std::array<uint8_t,7> saved{}; };
 		static inline std::array<EffectDistanceSite,2> effect_distance_sites{};
 		static inline uintptr_t effect_distance_getter=0,effect_distance_math=0;
-		// A zone lamp's flame, glow or crystal (LampRegistry::running_flame) fades by its distance over effect_lamp_far.
-		static float __fastcall effect_distance(uintptr_t element,void *) {
+		// A zone lamp's flame, glow or crystal (LampRegistry::running_lamp) fades by its distance over effect_lamp_far;
+		// every other picture of the zone's (its water, falls, smoke) by the game's. `op`: the game's fade op: its kind,
+		// then for 0x2e the distances it starts and is gone at. A sheet of the zone's water gone by it whose height is not
+		// known yet is let run up to three times as far, until it has been looked at, and not drawn (effect_sea_peek).
+		static float __fastcall effect_distance(uintptr_t element,const float *op) {
 			const auto table=*reinterpret_cast<const uintptr_t *>(element);
 			const auto getter=*reinterpret_cast<const uintptr_t *>(table+0x44);
 			float d;
@@ -2369,7 +2383,9 @@ namespace xi12::native
 				d=reinterpret_cast<float(__thiscall *)(uintptr_t,const float *)>(*reinterpret_cast<const uintptr_t *>(methods+0x94))(
 					math,reinterpret_cast<const float *>(element+0x188));
 			} else d=reinterpret_cast<float(__thiscall *)(uintptr_t)>(getter)(element);
-			return effect_lamp_far>1.f && LampRegistry::running_flame() ? d/effect_lamp_far : d;
+			if(effect_lamp_far>1.f && LampRegistry::running_lamp()) return d/effect_lamp_far;
+			if(*reinterpret_cast<const uint8_t *>(op)==0x2e && op[1]>0 && d>op[2] && d<=3*op[2] && active_scenery_device && active_scenery_device->effect_sea_peek(element)) return op[1]*0.5f;
+			return d;
 		}
 		static const char *discover_effect_distance(const ClientText &t) {
 			const auto getter=t.find("D9 81 90 01 00 00 D8 1D ?? ?? ?? ?? DF E0 25 00 41 00 00 75 07 D9 05 ?? ?? ?? ?? C3 A1 ?? ?? ?? ?? 81 C1 88 01 00 00 51 8B C8 8B 10 FF 92 94 00 00 00 C3");
@@ -2723,7 +2739,7 @@ namespace xi12::native
 					look_used_.game_light!=0,1.f-look_used_.paint_shade,sun_all_on_,sun_fixed_kept_,
 					sun_fixed_kept_ ? look_used_.cave_light : 1.f,sun_areas_);
 				s.color.sun_shape(sun_fade_,sun_ray_shaped_ ? sun_ray_ : nullptr);
-				s.color.sun_lamp_points(&frame_lamp_lookup_,lamps_marked_);
+				s.color.sun_lamp_points(lamps_lit_ ? &frame_lamp_lookup_ : nullptr,lamps_marked_);
 				s.color.water_on(look_used_.water!=0);
 				s.color.sun_paint(sun_targets_.paint(r_.frame) ? sun_targets_.paint_view() : D3D12_CPU_DESCRIPTOR_HANDLE{});
 			}
@@ -4921,6 +4937,7 @@ namespace xi12::native
 				effect_flame_note();   // (a flame or lamp as the game draws it, for its light: lamps_flames)
 			if (effect_sea_ && !independent_view_target_ && !ui_count_ && rt_->img == world_picture_)
 				effect_sea_note(type, primitive_count);   // (the sea the game draws past the water it marks: effect_lights.inl)
+			if (effect_sea_hidden_) return false;   // (one the game hides at this distance: looked at, not drawn)
 
 			// vertex input and shaders
 			const VertexDecl *decl = nullptr;
@@ -5425,7 +5442,7 @@ namespace xi12::native
 				// go: the covered light with "no painted sunlight under roofs"; a lamp's directional light while our own
 				// lamps light the character, and anything else unmatched during the hand-over's swing.
 				const uint32_t body_rule = !(sun_draw_mask_ && !sun_layer_ && sun_all_on_) ? 0u :
-					(look_used_.sun_own ? 1u : 0u) | (sun_draw_lamps_ || sun_swing_recent() ? 2u : 0u);
+					(look_used_.sun_own ? 1u : 0u) | ((sun_draw_lamps_ && lamps_lit_) || sun_swing_recent() ? 2u : 0u);
 				if (dirty_ & DIRTY_FFVS || !ffvs_addr_ || !ff_bound_ || ff_sun_bound_ != sun_draw_mask_ || ff_lamps_bound_ != own_lamps || ff_body_rule_bound_ != body_rule ||
 					ff_shade_bound_ != body_shade || ff_shade_sources_ != shade_sources || ff_fixed_bound_ != body_fixed ||
 					ff_layer_off_bound_ != layer_light_off || (sun_draw_mask_ && ff_shape_bound_ != sun_shape_serial_))

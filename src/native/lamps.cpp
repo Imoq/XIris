@@ -647,14 +647,15 @@ bool LampRegistry::zone_lamp(uintptr_t generator) {
     auto *self=active_;
     if(!self || self->files_.empty()) return false;
     auto &m=self->met(generator);
-    if(m.flame>=0) return true;
+    if(m.flame>=0) return self->flames_[size_t(m.flame)].lamp;
     if(m.lamp<0) {
         m.lamp=0;
         HitchScope hitch(g_hitch.lamps);
         Reader &readable=frame_reader(self->renderer_ ? self->renderer_->frame : 0);Setup setup{};uint32_t tags[8]{};uintptr_t root=0;
         if(read_setup(readable,generator,self->layout_.stream,setup) && placed(setup)) {
             const unsigned levels=chain(readable,generator,tags,root);
-            m.lamp=levels && self->file_of(root) && picture_tags(tags,levels);
+            m.lamp=levels && self->file_of(root) && picture_tags(tags,levels) &&
+                flame_is_lamp(setup.shown,setup.makes==0x0e,tags[tags[0]==fourcc("clon") && levels>=4 ? 2 : 1]);   // (as flame() reads a copy's folder)
         }
     }
     return m.lamp>0;

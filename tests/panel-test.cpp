@@ -260,7 +260,7 @@ int main() {
                            { "sun_bounce", "1" }, { "lamps_own", "1" } };
         CHECK(!find(every(v), "sun_bounce").off && !find(every(v), "sun_soft").off && !find(every(v), "lamp_halos").off);
         CHECK(has("shadows", v, "ao") && !shows("quality", v, "traced_dlss") && has("surfaces", v, "material_maps"));
-        // Reflections run with ray tracing too: their rows there, greyed without bounce light or our own lamps, and none
+        // Reflections run with ray tracing too: their rows there, greyed without bounce light, and none
         // under Shadow Maps. Roughness and surfaces greyed while nothing mirrors.
         for (const char *key : { "traced_shine", "traced_rough", "traced_surfaces", "traced_water" })
             CHECK(has("surfaces", v, key));
@@ -271,10 +271,12 @@ int main() {
             shiny["traced_shine"] = "0.500";
             CHECK(!find(every(shiny), "traced_rough").off && !find(every(shiny), "traced_surfaces").off);
         }
-        for (const char *needed : { "sun_bounce", "lamps_own" }) {
+        {
             Values without = v;
-            without[needed] = "0";
+            without["sun_bounce"] = "0";
             CHECK(find(every(without), "traced_water").off && find(every(without), "traced_shine").off);
+            without = v, without["lamps_own"] = "0";   // (no lamp's light is needed to reflect)
+            CHECK(!find(every(without), "traced_water").off && !find(every(without), "traced_shine").off);
         }
         {
             Values maps = v;

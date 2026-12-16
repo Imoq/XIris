@@ -100,13 +100,13 @@ public:
     bool observing_bodies() const { return body_hook_.installed; }
     const std::array<uint32_t,4> *body_keys(uintptr_t actor) const { const auto i=body_keys_.find(actor);return i==body_keys_.end()?nullptr:&i->second; }
     uint32_t body_slots() const { return body_slots_; } // actor offset of copied light slot 1 (stride 0x68)
-    // True while the game runs the op stream of a lamp's flame or glow of a scenery data file (a listed flame), an
-    // element's or its generator's own (the one that makes the elements): the effects' distance fade (Device's
-    // effect_distance) lets such lamps fade out farther away.
-    static bool running_flame() { return running_flame_>=0; }
-    // ... which flame (its index in flames(); -1: none): a lit lantern's flame copied into its dark copies stays in the
-    // game's view tests (Device's flame_kept).
+    // The listed flame (a placed picture of a scenery data file) whose op stream the game runs, an element's or its
+    // generator's own (the one that makes the elements): its index in flames(); -1: none. A lit lantern's flame copied
+    // into its dark copies stays in the game's view tests by it (Device's flame_kept).
     static int32_t running_flame_index() { return running_flame_; }
+    // ... and whether it is a lamp's by the whole game's list (LampFlame::lamp), not another picture of the zone's (its
+    // water, falls, smoke): the effects' distance fade (Device's effect_distance) lets lamps fade out farther away.
+    static bool running_lamp() { return running_flame_>=0 && active_ && active_->flames_[size_t(running_flame_)].lamp; }
     // Whether a generator is such a lamp's, run or not (the game's emitter range, Device's lamp_emitter_distance).
     // Lists and marks nothing.
     static bool zone_lamp(uintptr_t generator);
