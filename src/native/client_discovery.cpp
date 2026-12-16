@@ -243,6 +243,25 @@ const char *discover_legacy_shadow_branch(ClientText text, uintptr_t &branch) {
     return nullptr;
 }
 
+const char *discover_game_shadow(ClientText text, GameShadow &out) {
+    const auto paint = text.find("66 A1 ?? ?? ?? ?? 56 66 3D 03 00 8B F1 0F 83 ?? ?? ?? ?? 66 3D 02 00");
+    const auto mode = paint ? text.data_operand(paint + 2, sizeof(uint16_t)) : 0;
+    if (!mode || !text.matches(paint + 0x51, "66 3D 01 00 75 ?? 8A 46 04 84 C0 0F 84 ?? ?? ?? ?? 8B 46 08 85 C0") ||
+        !text.matches(paint + 0x94, "C6 46 04 00 B0 01 5E C2 04 00"))
+        return "shadow painting step";
+    const auto call = text.find("8D 54 24 3C 52 8D 4D ?? E8 ?? ?? ?? ?? A1 ?? ?? ?? ?? 6A 02 6A 10");
+    if (!call || text.branch(call + 8) != paint)
+        return "body draw's call of the shadow painting step";
+    const auto geometry = text.find("66 83 3D ?? ?? ?? ?? 01 0F 85 ?? ?? ?? ?? D9 05 ?? ?? ?? ?? D8 1D ?? ?? ?? ?? DF E0 F6 C4 05 0F 8A");
+    if (!geometry || text.data_operand(geometry + 3, sizeof(uint16_t)) != mode || !text.matches(geometry + 0x1f0, "68 ?? ?? ?? ?? 6A 02 E8"))
+        return "silhouette's view";
+    const auto view = text.data_operand(geometry + 0x1f1, 64);
+    if (!view)
+        return "silhouette's view";
+    out = {paint, mode, view, *reinterpret_cast<const uint8_t *>(call + 7)};
+    return nullptr;
+}
+
 uintptr_t discover_generator_run(ClientText text) {
     // sub esp,4Ch; push ebx; push ebp; push esi | mov esi,ecx; push edi; mov byte [esp+13h],0; test byte [esi+0DCh],1; je
     return text.find("83 EC 4C 53 55 56 8B F1 57 C6 44 24 13 00 F6 86 DC 00 00 00 01 74 0C");

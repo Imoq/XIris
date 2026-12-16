@@ -36,6 +36,12 @@ bool discover_eye_processor(ClientText text, uintptr_t vtable, EyeProcessor &out
 
 // Returns the unresolved contract on failure. Discovery never writes game code.
 const char *discover_legacy_shadow_branch(ClientText text, uintptr_t &branch);
+// The last step of the game's body draw: it lays the body's own shadow on the ground (`paint`, __thiscall(shadow object;
+// position), callee pops), by the mode the actor update chose just before (`mode`, 16 bits: 1 the body's silhouette, from
+// the picture at the object's +8 once its flag at +4 says it was drawn; 0 and 2 a plain round one; 3 none). The object
+// sits at `object` in the draw wrapper; `view` is the silhouette's view, from the light toward the body.
+struct GameShadow { uintptr_t paint = 0, mode = 0, view = 0; uint32_t object = 0; };
+const char *discover_game_shadow(ClientText text, GameShadow &out);
 
 // A lit lantern's flame copied into its dark copies stays in two more of the game's view tests. The effect generators'
 // own op stream, which stops making a generator's pictures while its box is out of view (LampRegistry hooks its entry:

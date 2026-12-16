@@ -2122,6 +2122,11 @@ int main(int argc,char **argv) {
           // The game's own round shadows' branch (patched while ours are drawn); refused when its selector reads differently.
           { uintptr_t branch=0; CHECK(!discover_legacy_shadow_branch(t,branch) && branch);
             auto *at=reinterpret_cast<uint8_t *>(branch); *at^=0x10; uintptr_t refused=0; CHECK(discover_legacy_shadow_branch(t,refused)!=nullptr); *at^=0x10; }
+          // Its painting step, called for the bodies we draw; refused when the step reads its flag elsewhere.
+          { GameShadow shadow{}; reason=discover_game_shadow(t,shadow); if(reason) printf("game shadow: %s\n",reason);
+            CHECK(!reason && shadow.paint && shadow.mode && shadow.view && shadow.object==0x48);
+            auto *flag=reinterpret_cast<uint8_t *>(shadow.paint+0x59); *flag^=1; GameShadow none{};
+            CHECK(discover_game_shadow(t,none)!=nullptr && !none.paint); *flag^=1; }
           // Every-frame testing jumps from the `cmp` after the frame-of-four `jz` (the game's 39 AE) to the jz's own
           // target. With that jump written, TrueFPS's locator and its check up to the `jz` opcode still match, once.
           CHECK(*reinterpret_cast<const uint8_t *>(v.character_gate-2)==0x74 &&

@@ -85,7 +85,7 @@ bool install_actor_client();
 // The game is about to draw `actor` with `model` (its model draw), or has finished (0, 0).
 void scene_actor_body_scope(Device *device, uintptr_t actor, const float *position = nullptr, const float *direction = nullptr,
                             uint32_t body = 0, uint32_t look = 0, uint32_t color = 0x80808080);
-bool scene_actor_replace_body(Device *device,uint32_t self,uint32_t actor,uint32_t body,uint32_t look);
+bool scene_actor_replace_body(Device *device,uint32_t self,uint32_t actor,uint32_t body,uint32_t look,const float *position);
 void remove_actor_client();
 bool scene_actor_buffers(const float *uv, uint32_t vertices, const uint16_t *indices, uint32_t count,
     Microsoft::WRL::ComPtr<IDirect3DVertexBuffer8> &uv_buffer, Microsoft::WRL::ComPtr<IDirect3DIndexBuffer8> &index_buffer);
