@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstdint>
 #include <cstring>
+#include <iterator>
 
 namespace xi12::native {
 // A kind of placed picture: what it shows and its folder (four characters each, as the zone's data names them: a zero
@@ -20,25 +21,27 @@ struct FlameKindName { char name[9]; uint8_t sheet, glow; float reach, power, co
 inline constexpr FlameKindName kFlameKinds[]{
 #include "flame_table.inl"
 };
-// Whether a placed picture is a flame or a lamp, by that list (the whole game's zone files, sorted by eye and checked
-// by photographs in the game: fires, torches, candles, lanterns and their glows; not smoke, water, crystals, windows,
-// magic or lava); null: it is not.
-inline const FlameKindName *flame_kind_of(uint32_t shown, bool sheet, uint32_t folder) {
+// A placed picture's row in a list sorted by name, then sheet; null: none.
+template<class Row, size_t N> const Row *placed_kind_in(const Row (&rows)[N], uint32_t shown, bool sheet, uint32_t folder) {
     char key[8];
     for (unsigned i = 0; i < 8; ++i) {
         const auto c = uint8_t(((i < 4 ? shown : folder) >> (8 * (i % 4))) & 255);
         key[i] = !c ? '_' : c >= 32 && c < 127 ? char(c) : '?';
     }
-    const auto less = [](const FlameKindName &k, const FlameKindName &o) {
+    const auto less = [](const Row &k, const Row &o) {
         const int c = std::memcmp(k.name, o.name, 8);
         return c < 0 || (!c && k.sheet < o.sheet);
     };
-    FlameKindName want{};
+    Row want{};
     std::memcpy(want.name, key, 8);
     want.sheet = sheet;
-    const auto found = std::lower_bound(std::begin(kFlameKinds), std::end(kFlameKinds), want, less);
-    return found != std::end(kFlameKinds) && !less(want, *found) ? found : nullptr;
+    const auto found = std::lower_bound(std::begin(rows), std::end(rows), want, less);
+    return found != std::end(rows) && !less(want, *found) ? found : nullptr;
 }
+// Whether a placed picture is a flame or a lamp, by that list (the whole game's zone files, sorted by eye and checked
+// by photographs in the game: fires, torches, candles, lanterns and their glows; not smoke, water, crystals, windows,
+// magic or lava); null: it is not.
+inline const FlameKindName *flame_kind_of(uint32_t shown, bool sheet, uint32_t folder) { return placed_kind_in(kFlameKinds, shown, sheet, folder); }
 inline bool flame_is_lamp(uint32_t shown, bool sheet, uint32_t folder) { return flame_kind_of(shown, sheet, folder) != nullptr; }
 // A lamp's light by the size its picture is drawn at, for a kind the game lights nowhere, in the game's units (the largest picture of the lamp, measured
 // from the game's own draws as the box round their corners: a glow's whole card, clear rim and all; Upper Jeuno's

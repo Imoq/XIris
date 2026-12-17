@@ -439,6 +439,10 @@ int main(int argc,char **argv) {
             CHECK(jeuno.size()>50);
             for (const LampPlace &p:jeuno) if (!p.alone()) { const LampPlace *f=lamp_place_at(jeuno,p.x*.1f,p.y*.1f+.05f,p.z*.1f); CHECK(f && f->x==p.x && f->y==p.y && f->z==p.z); }
             CHECK(!lamp_place_at(jeuno,9000.f,0.f,0.f) && lamp_place_reach(6.f)==8.f);
+            const auto four=[](const char *t) { uint32_t v; memcpy(&v,t,4); return v; };
+            for (size_t i=1;i<std::size(kGlowKinds);++i) CHECK(strcmp(kGlowKinds[i-1].name,kGlowKinds[i].name)<0);   // (sorted: it is searched)
+            for (const GlowKindName &g:kGlowKinds) CHECK(g.kind<std::size(kGlows) && !placed_kind_in(kFlameKinds,four(g.name),g.sheet,four(g.name+4)));
+            CHECK(!glow_kind_of(four("tib1"),false,four("tib3")) && glow_kind_of(four("tib1"),true,four("tib3")) && glow_kind_of(four("warp"),false,four("z_wa"))->kind==0);
             CHECK(lamp_model_named("ramp02","ramp02          ") && lamp_model_named("ramp02","ramp02") && !lamp_model_named("ramp02","ramp022         "));
             bool spare=false; for (const LampPlace &p:lamp_places_in(143)) spare=spare || (p.model && !p.strength);
             CHECK(spare);

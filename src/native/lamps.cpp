@@ -486,6 +486,10 @@ void LampRegistry::flame_light(size_t index,float range,float power,const float 
     f.own_range=range;f.own_power=power;memcpy(f.own_colour,colour,sizeof f.own_colour);f.own_always=always;
     if(zone_key_) { f.learned=true;keep(f); }
 }
+static int8_t glow_number(const LampFlame &f) {
+    const GlowKindName *k=f.lamp ? nullptr : glow_kind_of(f.shown,f.sheet,f.folder);
+    return k ? int8_t(k->kind) : int8_t(-1);
+}
 // One flame for a place and a kind; returns its number in the list.
 int32_t LampRegistry::list(uintptr_t root,uint32_t tag,uint32_t folder,uint32_t shown,bool sheet,bool switched,const DirectX::XMFLOAT3 &at,uint8_t glow) {
     for(size_t i=0;i<flames_.size();++i) {
@@ -493,13 +497,13 @@ int32_t LampRegistry::list(uintptr_t root,uint32_t tag,uint32_t folder,uint32_t 
         if(f.shown==shown && f.sheet==sheet && f.at.x==at.x && f.at.y==at.y && f.at.z==at.z) {
             if(glow!=GlowLamp && f.glow!=glow) { f.glow=glow;++flames_version_; }   // (first met as the game ran it, then read whole)
             // (recalled from an earlier session without its names, then met in its part's file: its names now)
-            if(f.folder==fourcc("lrnd") && folder!=f.folder) { f.tag=tag;f.folder=folder;f.lamp=flame_is_lamp(shown,sheet,folder);++flames_version_; }
+            if(f.folder==fourcc("lrnd") && folder!=f.folder) { f.tag=tag;f.folder=folder;f.lamp=flame_is_lamp(shown,sheet,folder);f.glow_kind=glow_number(f);++flames_version_; }
             return int32_t(i);
         }
     }
     LampFlame f;
     f.id=++next_flame_;f.root=root;f.tag=tag;f.folder=folder;f.shown=shown;f.sheet=sheet;f.switched=switched;f.at=at;f.glow=glow;
-    f.lamp=flame_is_lamp(shown,sheet,folder);
+    f.lamp=flame_is_lamp(shown,sheet,folder);f.glow_kind=glow_number(f);
     flames_.push_back(f);++flames_version_;
     return int32_t(flames_.size()-1);
 }

@@ -524,6 +524,12 @@ std::unordered_map<uint64_t,float> piece_lamp_power_;   // each one's power (by 
 struct ModelAlone { const LampPlace *place=nullptr; uint64_t piece=0; DirectX::XMFLOAT3 at{}; uint32_t light=UINT32_MAX; bool looked_up=false; float power=0; };
 std::vector<ModelAlone> models_alone_;
 uint64_t models_alone_passes_=UINT64_MAX; int models_alone_zone_=-1;
+// Glowing things that are no lamp (glow_table.hpp; lamps_flames): one light each, by one of its pictures (its number in the zone's list)
+// as the game last drew it (flame_drawn_; none before it has),
+// while no other light stands there (`covered`, looked at in turn).
+struct GlowLit { uint32_t flame=0; int kind=0; bool looked_up=false,covered=false; float power=0,colour[3]{}; };
+std::vector<GlowLit> glows_lit_;
+uint32_t glows_version_=UINT32_MAX; size_t glows_flames_=SIZE_MAX;
 std::string piece_lamps_said_="-";   // (what the log last said of them: once a zone, and again when they change)
 uint32_t piece_lamps_runs_=0; double piece_lamps_most_ms_=0;   // (since the last 600-frame line: how often worked out, the slowest)
 // ... and the game's flame in them: each picture of a lit copy's lamp (the game's flames within 1 unit of it, by their index
@@ -978,7 +984,7 @@ void look_lamps_frame(bool own,bool surface) {
             zone_lights_.clear(); lamp_kinds_.clear(); flame_by_.clear(); lights_with_flame_.clear(); added_lamps_.clear(); lamp_pairing_version_=UINT32_MAX;
             kind_gain_.clear(); kind_lit_.clear(); crystal_kind_colours_.clear();
             flame_drawn_.clear(); flame_kinds_.clear(); flame_lamp_power_.clear(); flame_lamps_.clear(); flame_lamp_of_.clear(); flame_lamps_version_=UINT32_MAX;
-            piece_lamps_.clear(); piece_lamp_power_.clear(); piece_lamps_inputs_=UINT64_MAX; piece_lamps_said_="-"; flame_copies_.clear(); models_alone_.clear(); models_alone_passes_=UINT64_MAX;
+            piece_lamps_.clear(); piece_lamp_power_.clear(); piece_lamps_inputs_=UINT64_MAX; piece_lamps_said_="-"; flame_copies_.clear(); models_alone_.clear(); models_alone_passes_=UINT64_MAX; glows_lit_.clear(); glows_version_=UINT32_MAX;
             scenery_->registry.set_model_lamp_places({});
             bounce_lamp_epoch_=sun_epoch_;
         }
@@ -1915,6 +1921,58 @@ void look_lamps_frame(bool own,bool surface) {
                     snprintf(e.what,sizeof e.what,"%s",model.kind);
                     open.erase(open.begin()+own_light);
                 } else if (l.power>1e-4f) { nearest.push_back(lit); snprintf(nearest.back().what,sizeof nearest.back().what,"%s",model.kind); ++added; }
+            }
+            // Glowing things that are no lamp (glow_table.hpp), where nothing else lights the place: a soft light in their colour.
+            static const std::vector<LampFlame> no_flames;
+            const auto &flames=look_used_.lamps_flames && registry ? registry->flames() : no_flames;
+            if (glows_flames_!=flames.size() || (registry && glows_version_!=registry->flames_version())) {
+                glows_flames_=flames.size(); if (registry) glows_version_=registry->flames_version();
+                std::vector<GlowLit> was; was.swap(glows_lit_);
+                uint32_t of[std::size(kGlows)]{};
+                for (size_t i=0;i<flames.size();++i) {
+                    const LampFlame &f=flames[i];
+                    if (f.glow_kind<0 || (fabsf(f.at.x)<0.5f && fabsf(f.at.z)<0.5f)) continue;   // (a spare at the zone's middle)
+                    const float apart=kGlows[f.glow_kind].apart;
+                    bool taken=false;
+                    for (const GlowLit &g:glows_lit_) if (g.kind==f.glow_kind && d2(flames[g.flame].at,f.at)<apart*apart) { taken=true; break; }
+                    if (taken) continue;
+                    GlowLit g; g.flame=uint32_t(i); g.kind=f.glow_kind;
+                    for (const GlowLit &w:was) if (w.flame==g.flame && w.kind==g.kind) { g=w; break; }
+                    glows_lit_.push_back(g); ++of[g.kind];
+                }
+                if (glows_lit_.size()!=was.size()) {
+                    std::string said;
+                    for (size_t k=0;k<std::size(kGlows);++k) if (of[k]) said+=(said.empty() ? "" : ", ")+std::string(kGlows[k].name)+" x"+std::to_string(of[k]);
+                    log("native: lamps you see: glowing things in zone %d: %s",lamp_zone_,said.empty() ? "none" : said.c_str());
+                }
+            }
+            const size_t others=nearest.size();
+            for (size_t k=0;k<glows_lit_.size();++k) {
+                GlowLit &g=glows_lit_[k];
+                const LampFlame &f=flames[g.flame];
+                const GlowLight &glow=kGlows[g.kind];
+                const auto drawn=flame_drawn_.find(f.id);
+                if (drawn==flame_drawn_.end()) continue;
+                const FlameDrawn &d=drawn->second;
+                if (const float most=(std::max)(d.colour[0],(std::max)(d.colour[1],d.colour[2])); d.frame+2>r_.frame && most>0) {
+                    const bool had=g.colour[0]+g.colour[1]+g.colour[2]>0;   // (eased: some pulse from colour to colour)
+                    if (!had) log("native: lamps you see: glow: %s %.4s/%.4s at %.1f %.1f %.1f (its file: %.1f %.1f %.1f), colour %.2f %.2f %.2f",glow.name,
+                        reinterpret_cast<const char *>(&f.shown),reinterpret_cast<const char *>(&f.folder),f.at.x+d.off[0],f.at.y+d.off[1],f.at.z+d.off[2],
+                        f.at.x,f.at.y,f.at.z,d.colour[0]/most,d.colour[1]/most,d.colour[2]/most);
+                    for (int i=0;i<3;++i) g.colour[i]=had ? g.colour[i]+(d.colour[i]/most-g.colour[i])*0.05f : d.colour[i]/most;
+                }
+                const DirectX::XMFLOAT3 own{f.at.x+d.off[0],f.at.y+d.off[1],f.at.z+d.off[2]};
+                if (!g.looked_up || (r_.frame+k)%30==0) {
+                    const float apart=(std::max)(glow.apart,3.f);
+                    g.looked_up=true; g.covered=false;
+                    for (size_t e=0;e<others && !g.covered;++e) g.covered=d2(nearest[e].point,own)<apart*apart;
+                }
+                const bool on=!g.covered && (!f.switched || f.ran) && (look_used_.lamps_crystals || strcmp(glow.name,"crystal"));
+                g.power+=((on ? glow.power*(glow.night ? night : 1.f) : 0.f)-g.power)*ease;
+                if (!(g.power>0.01f)) continue;
+                const DirectX::XMFLOAT3 at{own.x,own.y-glow.rise,own.z};
+                nearest.push_back({0.f,{{at.x,at.y,at.z},glow.reach,{g.colour[0]*g.power,g.colour[1]*g.power,g.colour[2]*g.power},glow.width},at,2});
+                snprintf(nearest.back().what,sizeof nearest.back().what,"%s",glow.name); ++added;
             }
             // (Their glass, and the dark copies', found as a flame's: lamps_body lights it evenly, as their lit copies'.)
             static thread_local std::vector<DirectX::XMFLOAT3> places;
