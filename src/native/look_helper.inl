@@ -2495,7 +2495,7 @@ void helper_slot_fill(look::Slot &slot,UINT w,UINT h,const float (&jitter)[2],bo
     slot.traced=look_used_.traced && look_used_.view!=ViewClosed && helper_tex_.before!=nullptr ? 1u : 0u;
     slot.paint_out=slot.sun_own ? 1.f-look_used_.paint_shade : 0.f;   // (the rays read the painted colours as the picture draws them)
     slot.traced_flags=(helper_tex_.before!=nullptr && effects_before_frame_==r_.frame ? uint32_t(look::TracedBefore) : 0u) |
-                      (look_used_.traced_surfaces ? uint32_t(look::TracedSurfaces) : 0u) |
+                      uint32_t(look::TracedSurfaces) |
                       uint32_t(look::TracedScreen) |
                       (look_used_.water && slot.sun_own ? uint32_t(look::TracedWaterDepth) : 0u) |   // (our scenery writes it: scenery_renderer.cpp)
                       (sky_cube_frame_==r_.frame ? uint32_t(look::TracedSkyRound) : 0u) |   // (the sky drawn round the eye: sky_cube_draws)

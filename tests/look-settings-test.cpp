@@ -1389,8 +1389,6 @@ int main() {
             CHECK(look_apply_command(g, "look off") && look_effective(g).gear_shine == 0);
         }
         CHECK(look_apply_command(w, "sun gearshine off"));
-        CHECK(start.traced_surfaces == 1 && look_apply_command(w, "traced surfaces off") && w.traced_surfaces == 0 &&
-              look_values(w).find("\ntraced_surfaces=0\n") != std::string::npos && look_apply_command(w, "traced surfaces on"));
         CHECK(start.streaks == 0.f && look_apply_command(w, "shafts streaks 0.6") && w.streaks == 0.6f && !look_apply_command(w, "shafts streaks 2") &&
               look_values(w).find("\nstreaks=0.600\n") != std::string::npos && look_apply_command(w, "shafts streaks 0"));
         CHECK(start.halos == 0.f && look_apply_command(w, "lamps halos 0.5") && w.halos == 0.5f && !look_apply_command(w, "lamps halos 2") &&
@@ -1472,7 +1470,7 @@ int main() {
               !look_apply_command(w, "lamps spellmost 32") && !look_apply_command(w, "lamps spellmost 1024") &&
               look_values(w).find("\nspell_most=128.000\n") != std::string::npos && look_apply_command(w, "lamps spellmost 512"));
         // Always on (or, the far glows, always hidden) since December 15, 2026: their old commands are taken, changing nothing.
-        for (const char *gone : {"dlss effects off", "traced screen off", "lamps windows off", "glows on", "glows still off", "glows lamps on"}) {
+        for (const char *gone : {"dlss effects off", "traced screen off", "lamps windows off", "glows on", "glows still off", "glows lamps on", "traced surfaces off"}) {
             const LookOptions before = w; CHECK(look_apply_command(w, gone) && w == before);
         }
         CHECK(look_night_share(12 * 60) == 0.f && look_night_share(7 * 60) == 0.f && look_night_share(17 * 60) == 0.f);
@@ -1759,7 +1757,7 @@ int main() {
                                   "sun pixel off", "sun plantself 0.25", "lamps place off", "lamps add off", "lamps single off",
                                   "lamps models off", "lamps characters off", "traced sky 0.25", "traced dome off", "ao bodies on",
                                   "bounce speed 0.05", "bounce lamps off", "sun fadeheight 12", "sun horizon off", "sun tuning off",
-                                  "sun charambient off", "dlss effects off", "traced screen off", "lamps windows off", "glows on", "glows still off", "glows lamps on"}) {
+                                  "sun charambient off", "dlss effects off", "traced screen off", "lamps windows off", "glows on", "glows still off", "glows lamps on", "traced surfaces off"}) {
                 LookOptions o = from;
                 CHECK(look_apply_command(o, c) && o == from && look_values(o) == look_values(from));
             }

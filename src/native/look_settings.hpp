@@ -265,12 +265,10 @@ struct LookOptions {
     uint32_t traced_lamps = 1, traced_preset = 2;
     // ... surface shine: our scenery mirrors what is around it, by `traced_shine` (0: matte, as the game draws it; to 1:
     // a quarter looking straight at a surface, all of it at a grazing look), spread by `traced_rough` (0.05 a mirror to 1).
-    // One dial for all scenery: the game's files say nothing of which surfaces shine.
+    // One dial for all scenery; each surface takes it by its material (the material labels: how much and how sharp by its
+    // kind, metal in its own colour, none where its material is not known), a floor whole, a wall a quarter; never by its
+    // colour.
     float traced_shine = 0.f, traced_rough = 0.35f;
-    // ... which surfaces take it: on, by each surface's material (the material labels: how much and how sharp by its
-    // kind, metal in its own colour, none where its material is not known) and a floor whole, a wall a quarter; never by
-    // its colour. Off: every surface alike.
-    uint32_t traced_surfaces = 1;
     // Water that mirrors, with path tracing or ray tracing (there with bounce light and lamps as our own lights): the sky,
     // the shore and the buildings, more the flatter you look across it.
     // The water itself stays the game's. Without Water (Trial), only where a zone's scenery holds the game's own water planes (models named
@@ -511,7 +509,6 @@ inline constexpr LookSetting kLookSettings[] = {
     look_number("paint_shade", "sun paintshade", "native.rt_paint_shade", &LookOptions::paint_shade, 0, 1),
     look_number("air_fog", "shafts fog", "native.air_fog", &LookOptions::air_fog, 0, 1),
     look_switch("gear_shine", "sun gearshine", "native.gear_shine", &LookOptions::gear_shine),
-    look_switch("traced_surfaces", "traced surfaces", "native.rt_traced_surfaces", &LookOptions::traced_surfaces),
     look_number("streaks", "shafts streaks", "native.rt_streaks", &LookOptions::streaks, 0, 1),
     look_number("halos", "lamps halos", "native.rt_halos", &LookOptions::halos, 0, 1),
     look_number("traced_water", "traced water", "native.rt_traced_water", &LookOptions::traced_water, 0, 1),

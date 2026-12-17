@@ -263,15 +263,15 @@ int main() {
         CHECK(!find(every(v), "sun_bounce").off && !find(every(v), "sun_soft").off);
         CHECK(has("shadows", v, "ao") && !shows("quality", v, "traced_dlss") && has("surfaces", v, "material_maps"));
         // Reflections run with ray tracing too: their rows there, greyed without bounce light, and none
-        // under Shadow Maps. Roughness and surfaces greyed while nothing mirrors.
-        for (const char *key : { "traced_shine", "traced_rough", "traced_surfaces", "traced_water" })
+        // under Shadow Maps. Roughness greyed while nothing mirrors.
+        for (const char *key : { "traced_shine", "traced_rough", "traced_water" })
             CHECK(has("surfaces", v, key));
         CHECK(!find(every(v), "traced_shine").off && !find(every(v), "traced_water").off);
         CHECK(find(every(v), "traced_rough").off);
         {
             Values shiny = v;
             shiny["traced_shine"] = "0.500";
-            CHECK(!find(every(shiny), "traced_rough").off && !find(every(shiny), "traced_surfaces").off);
+            CHECK(!find(every(shiny), "traced_rough").off);
         }
         {
             Values without = v;
@@ -283,7 +283,7 @@ int main() {
         {
             Values maps = v;
             maps["sun_maps"] = "1";
-            for (const char *key : { "traced_shine", "traced_rough", "traced_surfaces", "traced_water" })
+            for (const char *key : { "traced_shine", "traced_rough", "traced_water" })
                 CHECK(!shows("surfaces", maps, key));
         }
         // Path tracing: what it turns on itself and what it does itself are not there; its own are, and its GI rows are not
@@ -404,7 +404,7 @@ int main() {
                      { "Sun & Moon Size", "sun_size" }, { "Baked Shading", "paint_shade" }, { "Lamp GI Intensity", "bounce_lamp_strength" }, { "lamp size", "lamp_size" },
                      { "Crystals Give Light", "lamps_crystals" }, { "Glowing Plant Lights", "lamps_plants" }, { "Flame-First Lamps", "lamps_flames" },
                      { "Lanterns Glow From Within", "lamps_body" }, { "Most Effect Lights", "spell_most" }, { "Material Maps", "material_maps" },
-                     { "Reflections by Surface", "traced_surfaces" }, { "Water (Trial)", "water" }, { "Line Distance", "cel_fade" }, { "NVIDIA's Skin Mask", "dlss5_automask" },
+                     { "Water (Trial)", "water" }, { "Line Distance", "cel_fade" }, { "NVIDIA's Skin Mask", "dlss5_automask" },
                      { "XIris's Mixing", "dlss5_mix" }, { "Keep XIris's Lighting", "dlss5_keep" }, { "DLSS 5 Colors", "dlss5_colors" }, { "Keep Bright Lights", "dlss5_lights" },
                      { "Compare: Left Half", "dlss5_compare" }, { "Panel Size", "panel_size" }, { "Hold Sun & Moon", "sun_stage" }, { "Hour", "sun_hour" },
                      { "Speed Up the Day", "sun_run" }, { "Minutes for a Whole Day", "sun_day_minutes" } }) {

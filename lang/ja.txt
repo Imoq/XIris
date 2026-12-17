@@ -460,11 +460,9 @@ Uses AMD's noise reduction technology instead of XIris's built-in filter with FS
 AMD Ray Regeneration is unavailable. Using XIris's built-in noise reduction.=AMD Ray Regeneration を利用できません。XIris 内蔵のノイズ低減を使用中です。
 Reflections=リアルタイム反射
 Reflection Strength=反射強度
-Adjusts how strongly scenery and characters reflect their surroundings.=背景とキャラクターが周囲を映す強さを調整します。
+Adjusts how strongly scenery and characters reflect their surroundings. Polished surfaces reflect more than wood, soil or cloth.=背景とキャラクターが周囲を映す強さを調整します。磨かれた面は、木、土、布よりも強く反射します。
 Surface Roughness=表面の粗さ
-Controls how sharp or blurred surface reflections appear. Lower values produce mirror-like reflections; higher values make surfaces more matte.=表面の反射の鮮明さを調整します。低いと鏡のような反射になり、高いとつや消しの表面に近づきます。
-Material-Based Reflections=材質に応じた反射
-Varies reflections by material: polished surfaces reflect more than wood, soil or cloth. Unknown materials do not reflect, walls reflect about a quarter as strongly as floors, and some polished surfaces remain sharp regardless of Surface Roughness. Turn off for uniform reflections.=材質に応じて反射を変えます。磨かれた面は、木、土、布よりも強く反射します。材質が不明な面は反射せず、壁の反射は床の約 4 分の 1 で、一部の磨かれた面は「表面の粗さ」に関係なく鮮明なままです。オフにすると反射は均一になります。
+Controls how sharp or blurred surface reflections appear. Lower values produce mirror-like reflections; higher values make surfaces more matte. Some polished surfaces remain sharp at any value.=表面の反射の鮮明さを調整します。低いと鏡のような反射になり、高いとつや消しの表面に近づきます。一部の磨かれた面は、どの値でも鮮明なままです。
 Water Reflections=水面反射
 Adjusts reflection strength on water. Enhanced Water Rendering extends reflections to water that otherwise does not reflect, including in some zones.=水面の反射の強さを調整します。「強化水面レンダリング」を使うと、一部のエリアなど、通常は反射しない水面にも反射が広がります。
 
@@ -552,7 +550,7 @@ Lights Only=ライトのみ
 Visualizes the reach and intensity of XIris light sources without wall occlusion. Blue is weakest, red strongest and gray indicates no light; nearby lights are labeled with their type, range and strength.=壁による遮りを除いて、XIris の光源が届く範囲と強さを表示します。青が最も弱く、赤が最も強く、灰色は光なしです。近くの光には、種類、範囲、強さのラベルが付きます。
 Material Map Coverage=マテリアルマップ適用状況
 Material view: gray \= unassigned; blue-gray \= stone; brown \= wood; cyan \= metal; gold \= sand; dark brown \= soil; white \= snow; purple \= fabric; beige \= paper; green \= plants; light blue \= ice; terracotta \= ceramic; deep blue \= water. Bright green \= active material-pack maps. Pack-only view: green \= maps available; red \= maps missing.=材質ビュー：灰色＝未割り当て、青灰色＝石、茶色＝木、シアン＝金属、金色＝砂、こげ茶＝土、白＝雪、紫＝布、ベージュ＝紙、緑＝植物、水色＝氷、テラコッタ＝陶器、濃い青＝水。明るい緑＝使用中のパックのマップ。パックのみのビュー：緑＝マップあり、赤＝マップなし。
-Shows material assignments and material-pack coverage. When Material-Based Reflections are active, colors identify materials and bright green marks active pack maps. Otherwise, green marks textures with pack maps and red marks textures without them.=材質の割り当てと、マテリアルパックの適用範囲を表示します。「材質に応じた反射」の使用中は、色が材質を、明るい緑が使用中のパックのマップを示します。それ以外では、緑がパックにマップのあるテクスチャ、赤がないテクスチャを示します。
+Shows material assignments and material-pack coverage. With Reflection Strength above 0%, colors identify materials and bright green marks active pack maps. Otherwise, green marks textures with pack maps and red marks textures without them.=材質の割り当てと、マテリアルパックの適用範囲を表示します。「反射強度」が 0% より大きいときは、色が材質を、明るい緑が使用中のパックのマップを示します。それ以外では、緑がパックにマップのあるテクスチャ、赤がないテクスチャを示します。
 Time of Day=時刻
 Set Time of Day=時刻を固定
 Freezes the visual time of day at the selected hour, including lighting, fog, sky and lamps. The actual game clock and NPC schedules are unaffected.=ライティング、霧、空、ランプを含む見た目の時刻を、選んだ時刻で止めます。実際のゲーム内時計と NPC の予定には影響しません。

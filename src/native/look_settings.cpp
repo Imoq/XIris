@@ -70,7 +70,7 @@ bool gone_setting(const char *verb, const char *word, const char *value) {
         {"sun", "everything"}, {"sun", "pixel"}, {"sun", "plantself"}, {"sun", "fadeheight"},
         {"sun", "horizon"}, {"sun", "tuning"}, {"sun", "charambient"}, {"dlss", "effects"}, {"traced", "screen"}, {"lamps", "windows"},
         {"glows", "still"}, {"glows", "lamps"}, {"lamps", "place"}, {"lamps", "add"}, {"lamps", "single"},
-        {"lamps", "models"}, {"lamps", "characters"}, {"traced", "sky"}, {"traced", "dome"}, {"ao", "bodies"},
+        {"lamps", "models"}, {"lamps", "characters"}, {"traced", "sky"}, {"traced", "dome"}, {"traced", "surfaces"}, {"ao", "bodies"},
         {"bounce", "speed"}, {"bounce", "lamps"}};
     for (const auto &g : gone)
         if (is(verb, g[0]) && is(word, g[1])) return true;
