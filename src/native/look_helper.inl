@@ -1592,8 +1592,12 @@ void look_lamps_frame(bool own,bool surface) {
                 const auto twin=zone_lights_.find(l.twin);
                 if (piece==scenery_->registry.objects.end() || piece->second.hidden || twin==zone_lights_.end() || !twin->second.lit) continue;
                 const LampLight &t=twin->second;
-                const float raw=t.full*share_of(t),reach=t.light.Range;
+                float raw=t.full*share_of(t),reach=t.light.Range;
                 if (!(reach>0) || !std::isfinite(raw) || !(t.colour[0]+t.colour[1]+t.colour[2]>0)) continue;
+                if (look_used_.lamps_flames && t.flame>=0 && size_t(t.flame)<flame_lamp_of_.size() && flame_lamp_of_[size_t(t.flame)]>=0)   // (its twin's lamp by its place)
+                    if (const FlameLamp &lamp=flame_lamps_[size_t(flame_lamp_of_[size_t(t.flame)])]; lamp.table_power>0) {
+                        raw=lamp.table_power*share_of(t)*t.level/(std::max)(t.colour[0],(std::max)(t.colour[1],t.colour[2])); reach=lamp.table_reach;
+                    }
                 float &power=piece_lamp_power_.try_emplace(l.piece,0.f).first->second;   // (from dark, it fades in)
                 power+=(raw-power)*ease;
                 if (!(power>1e-4f)) continue;
