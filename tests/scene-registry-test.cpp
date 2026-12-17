@@ -448,6 +448,8 @@ int main(int argc,char **argv) {
             CHECK(spare);
             size_t alone=0; for (const LampPlace &p:lamp_places_in(27)) alone+=p.model && p.strength;   // (Phomiuna: lamps no picture marks)
             CHECK(alone>500);
+            CHECK(lava_share(5.f,10.f,205)==1.f && fabsf(10.f*lava_share(10.f,10.f,205)-7.f)<1e-4f && fabsf(30.f*lava_share(30.f,15.f,205)-7.f)<1e-4f);   // (lava: 7 at most there,
+            CHECK(lava_share(100.f,60.f,205)==.7f && lava_share(40.f,26.f,63)==.7f && fabsf(8.f*lava_share(8.f,26.f,63)-7.f)<1e-4f);   // a cavern's fill less)
             const LampPlace *hearth=lamp_place_at(lamp_places_in(230),-192.05f,-8.8f,102.31f);   // (a fireplace: its light stays within its walls)
             CHECK(hearth && hearth->model==kInHearth && hearth->strength==60);
             // A lamp not drawn yet: lit by its schedule whether the game has run it or not; one the server switches only once run.

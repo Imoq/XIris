@@ -1947,6 +1947,19 @@ void look_lamps_frame(bool own,bool surface) {
                 }
             }
             const size_t others=nearest.size();
+            // (the game's own lights at lava, and copies' given one, held down: lava_share)
+            if (look_used_.lamps_flames) for (Near &e:nearest) {
+                if (strcmp(e.what,"game light") && strcmp(e.what,"added lamp")) continue;
+                bool lava=lamp_zone_==kLavaZone;
+                for (size_t g=0;g<glows_lit_.size() && !lava;++g) {
+                    const GlowLight &glow=kGlows[glows_lit_[g].kind];
+                    lava=!strcmp(glow.name,"lava") && d2(flames[glows_lit_[g].flame].at,e.point)<glow.apart*glow.apart;
+                }
+                if (!lava) continue;
+                const float share=lava_share((std::max)(e.lamp.colour[0],(std::max)(e.lamp.colour[1],e.lamp.colour[2])),e.lamp.reach,lamp_zone_);
+                for (float &c:e.lamp.colour) c*=share;
+                snprintf(e.what,sizeof e.what,"lava");
+            }
             for (size_t k=0;k<glows_lit_.size();++k) {
                 GlowLit &g=glows_lit_[k];
                 const LampFlame &f=flames[g.flame];

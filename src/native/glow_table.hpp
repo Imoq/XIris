@@ -10,11 +10,21 @@ inline constexpr GlowKindName kGlowKinds[]{
 #include "glow_table.inl"
 };
 // Each kind's light: its reach and strength, how far over its picture's place it hangs, how wide it is (nothing in that ball
-// blocks it), how near two pictures are one light, and whether it is lit by night alone.
+// blocks it; below 0: on a wall, whose sides do, look_lamps.hlsli's lamp_stop), how near two pictures
+// are one light, and whether it is lit by night alone.
 struct GlowLight { const char *name; float reach, power, rise, width, apart; bool night; };
 inline constexpr GlowLight kGlows[]{
-    {"magic", 7, 1.5f, 1.2f, 2, 3, false}, {"crystal", 8, 4, 0, 3, 2, false}, {"window", 5, 1.5f, 0, 1.5f, 2.5f, true},
+    {"magic", 7, 1.5f, 1.2f, 2, 3, false}, {"crystal", 8, 4, 0, 3, 2, false}, {"window", 5, 1.5f, 0, -1.5f, 2.5f, true},
     {"glowing plant", 4, 1.5f, 0.3f, 1, 2.5f, false}, {"lava", 14, 5, 2.5f, 2, 12, false},
 };
+// The game's own lights at lava, by eye (December 17, 2026): strengths of 10 and more looked too strong once real. All of
+// Ifrit's Cauldron's are lava's and go to 7 at most; one that fills a cavern there (a reach of 40 and more), and those by
+// the lava of Halvung and Mount Zhayolm, keep seven tenths of theirs.
+inline constexpr int kLavaZone = 205;
+inline constexpr float kLavaMost = 7.f;
+inline float lava_share(float strength, float reach, int zone) {
+    if (!(strength > kLavaMost)) return 1.f;
+    return zone == kLavaZone && reach < 40.f ? kLavaMost / strength : strength * .7f < kLavaMost ? kLavaMost / strength : .7f;
+}
 inline const GlowKindName *glow_kind_of(uint32_t shown, bool sheet, uint32_t folder) { return placed_kind_in(kGlowKinds, shown, sheet, folder); }
 }
