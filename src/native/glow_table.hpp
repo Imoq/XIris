@@ -26,5 +26,19 @@ inline float lava_share(float strength, float reach, int zone) {
     if (!(strength > kLavaMost)) return 1.f;
     return zone == kLavaZone && reach < 40.f ? kLavaMost / strength : strength * .7f < kLavaMost ? kLavaMost / strength : .7f;
 }
+// The way out from a lit window's wall, by its place in the zone's file; x and z 0 for any other picture. A light in the glass
+// itself lights it edge-on, and it half shadows itself, changing with every turn of the camera: kWindowOut stands it clear.
+struct WindowSide { int16_t zone, x, y, z, faces; };
+inline constexpr WindowSide kWindowSides[]{
+#include "window_sides.inl"
+};
+inline constexpr float kWindowOut = .7f;
+inline void window_out(int zone, float x, float y, float z, float &out_x, float &out_z) {
+    out_x = out_z = 0;
+    for (const WindowSide &w : kWindowSides)
+        if (w.zone == zone && std::fabs(w.x * .1f - x) < .11f && std::fabs(w.y * .1f - y) < .11f && std::fabs(w.z * .1f - z) < .11f) {
+            out_x = kWindowOut * std::cos(w.faces * .0174533f); out_z = kWindowOut * std::sin(w.faces * .0174533f); return;
+        }
+}
 inline const GlowKindName *glow_kind_of(uint32_t shown, bool sheet, uint32_t folder) { return placed_kind_in(kGlowKinds, shown, sheet, folder); }
 }

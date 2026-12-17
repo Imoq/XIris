@@ -1983,7 +1983,8 @@ void look_lamps_frame(bool own,bool surface) {
                 const bool on=!g.covered && (!f.switched || f.ran) && (look_used_.lamps_crystals || strcmp(glow.name,"crystal"));
                 g.power+=((on ? glow.power*(glow.night ? night : 1.f) : 0.f)-g.power)*ease;
                 if (!(g.power>0.01f)) continue;
-                const DirectX::XMFLOAT3 at{own.x,own.y-glow.rise,own.z};
+                float out_x,out_z; window_out(lamp_zone_,f.at.x,f.at.y,f.at.z,out_x,out_z);   // (0 for all but a window)
+                const DirectX::XMFLOAT3 at{own.x+out_x,own.y-glow.rise,own.z+out_z};
                 nearest.push_back({0.f,{{at.x,at.y,at.z},glow.reach,{g.colour[0]*g.power,g.colour[1]*g.power,g.colour[2]*g.power},glow.width},at,2});
                 snprintf(nearest.back().what,sizeof nearest.back().what,"%s",glow.name); ++added;
             }
