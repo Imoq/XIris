@@ -1281,7 +1281,8 @@ void your_settings(ULONGLONG now) {
             ImGui::AlignTextToFramePadding();
             ImGui::TextUnformatted(tr("Copy From"));
             ImGui::SameLine();
-            ImGui::SetNextItemWidth(180 * scale_now);
+            const float copy_room = ImGui::CalcTextSize(tr("Copy")).x + 2 * ImGui::GetStyle().FramePadding.x + ImGui::GetStyle().ItemSpacing.x;
+            ImGui::SetNextItemWidth((std::min)(180 * scale_now, ImGui::GetContentRegionAvail().x - copy_room));
             if (ImGui::BeginCombo("##xiris_copy_from", copy_from.c_str())) {
                 for (const auto &n : list) if (ImGui::Selectable(n.c_str(), n == copy_from)) copy_from = n;
                 ImGui::EndCombo();
@@ -1389,6 +1390,7 @@ void top_line() {
         ImGui::EndDisabled();
         x += w;
     }
+    if (at.x + need > right) at.y += high + style.ItemSpacing.y, x = at.x - style.ItemSpacing.x;   // (too long a language for that line: the preset under it)
     ImGui::SetCursorScreenPos(ImVec2(x + style.ItemSpacing.x, at.y));
     ImGui::SetNextItemWidth(presets);
     ImGui::BeginDisabled(preset.off);
