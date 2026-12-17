@@ -822,13 +822,13 @@ inline uint32_t look_traced_dlss(const LookOptions &o) {
     if (!t.dlss) t.dlss = DlssQuality;
     return look_effective(t).traced ? t.dlss : 0;
 }
-// What path tracing asked for still lacks (look_effective's gate), by the panel's names: "needs A, B", or empty.
+// What path tracing asked for still lacks (look_effective's gate), by the panel's names: "requires A, B", or empty.
 inline std::string look_traced_needs(const LookOptions &o, bool headset) {
     std::string s;
-    const auto need = [&s](bool lacking, const char *name) { if (lacking) s += (s.empty() ? "needs " : ", ") + std::string(name); };
-    need(o.sun_maps, "ray tracing (Shadow Maps is on)");   // (the rest it turns on itself, its own upscaling mode too)
-    need(!o.sun, "Sun & Moon Shadows");
-    if (headset) need(!o.vr_dlss, "a VR upscaling mode (the VR tab)");
+    const auto need = [&s](bool lacking, const char *name) { if (lacking) s += (s.empty() ? "requires " : ", ") + std::string(name); };
+    need(o.sun_maps, "Ray Tracing instead of Shadow Maps");   // (the rest it turns on itself, its own upscaling mode too)
+    need(!o.sun, "sun and moon shadow rendering");
+    if (headset) need(!o.vr_dlss, "a VR upscaling mode (VR page)");
     return s;
 }
 // What the chosen check holds (look_hold_for_check), by the panel's names, for its Diagnostics tab: `on` the switches it
@@ -845,9 +845,9 @@ inline void look_check_holds(const LookOptions &o, std::string &on, std::string 
     const LookOptions a = look_effective(plain), b = look_effective(o);
     const auto add = [](std::string &s, bool changed, const char *name) { if (changed) s += (s.empty() ? "" : ", ") + std::string(name); };
     static const struct { uint32_t LookOptions::*field; const char *name; } parts[] = {
-        {&LookOptions::motion, "Motion Vectors"}, {&LookOptions::sun, "Sun & Moon Shadows"},
+        {&LookOptions::motion, "Motion Vectors"}, {&LookOptions::sun, "Sun & Moon Shadow Rendering"},
         {&LookOptions::sun_own, "Enhanced Sun & Moon Lighting"}, {&LookOptions::sun_bounce, "Global Illumination (GI)"},
-        {&LookOptions::bounce_ours, "Ambient Light Through GI"}, {&LookOptions::lamps_own, "Ray-Traced Lamps"},
+        {&LookOptions::bounce_ours, "Indirect Ambient Lighting"}, {&LookOptions::lamps_own, "Ray-Traced Lamps"},
         {&LookOptions::ao, "Ambient Occlusion (AO)"}, {&LookOptions::dlss, "Upscaling (DLAA / Native AA)"},
         {&LookOptions::traced, "Path Tracing"}};
     for (const auto &p : parts) {

@@ -185,11 +185,11 @@ std::string MaterialMaps::state() const {
     if (!tried_)
         return "off";
     if (!ready())
-        return "no pack found in " + narrow(dir_);
+        return "no material pack found in " + narrow(dir_);
     char s[256];
-    snprintf(s, sizeof s, "on, %u of our textures with maps (%u by their names), %u without%s%s%s", known_, by_name_, unknown_,
-             names_.content.empty() ? " (no names file for HD packs)" : "", failed_ ? " (some maps could not be read)" : "",
-             roughness_ ? "" : "; roughness from XIris (the pack has none)");
+    snprintf(s, sizeof s, "Active: %u textures with maps (%u matched by name), %u without%s%s%s", known_, by_name_, unknown_,
+             names_.content.empty() ? " (no name mapping file for HD packs)" : "", failed_ ? " (some maps could not be loaded)" : "",
+             roughness_ ? "" : "; using XIris roughness values because the pack has none");
     return s;
 }
 

@@ -76,7 +76,7 @@ std::string unescape(const std::string &s) {
             const char c = s[i + 1];
             if (c == 'n') { out.push_back('\n'); ++i; continue; }
             if (c == 't') { out.push_back('\t'); ++i; continue; }
-            if (c == '\\') { out.push_back('\\'); ++i; continue; }
+            if (c == '\\' || c == '=') { out.push_back(c); ++i; continue; }
         }
         out.push_back(s[i]);
     }
@@ -101,7 +101,8 @@ bool load_file(const std::wstring &path) {
         std::string line = content.substr(pos, len);
         pos = end < content.size() ? end + 1 : end;
         if (line.empty() || line[0] == '#') continue;
-        const size_t eq = line.find('=');
+        size_t eq = line.find('=');   // (the first not written \=: an English text can hold one)
+        while (eq != std::string::npos && eq && line[eq - 1] == '\\') eq = line.find('=', eq + 1);
         if (eq == std::string::npos || eq == 0) continue;
         std::string key = unescape(line.substr(0, eq));
         std::string val = unescape(line.substr(eq + 1));

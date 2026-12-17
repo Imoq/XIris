@@ -102,10 +102,10 @@ Image *look_proxy_depth(bool tests) {
     Image &world=*world_depth_;
     if ((proxy_depth_.width!=world.width || proxy_depth_.height!=world.height || proxy_depth_.format!=world.format || !proxy_depth_.res) &&
         (proxy_depth_.destroy(this), !proxy_depth_.create(this,world.width,world.height,1,1,D3DUSAGE_DEPTHSTENCIL,world.format,D3DPOOL_DEFAULT,false))) {
-        look_fallback_="no copy of the world depth at the game's size could be made"; return nullptr;
+        look_fallback_="a copy of the scene depth could not be created at the game's resolution"; return nullptr;
     }
     if (format_info(world.format).dxgi!=DXGI_FORMAT_R24G8_TYPELESS || !look_passes_.ready()) {   // the depth pass's format
-        look_fallback_="the world depth's format has no copy at the game's size"; return nullptr;
+        look_fallback_="the scene depth format cannot be copied at the game's resolution"; return nullptr;
     }
     if (proxy_stale_ && !tests) ++look_proxy_skipped_;
     if (proxy_stale_ && tests) {
@@ -587,7 +587,7 @@ void look_frame_end() {
             const UINT old_w=world_picture_->real_width(),old_h=world_picture_->real_height();
             const bool ok=look_reback(world_picture_,w,h,wide) && look_reback(world_depth_,dw,dh);
             if (!ok) {
-                look_fallback_="the world picture could not be redrawn at that size";
+                look_fallback_="the scene could not be rendered at the requested resolution";
                 look_reback(world_picture_,world_picture_->width,world_picture_->height);
                 look_reback(world_depth_,world_depth_->width,world_depth_->height);
             }

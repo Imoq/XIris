@@ -77,7 +77,7 @@ int main() {
         s.look = 1;
         CHECK(look_apply_command(s, "view sun") && s.view == ViewSun && s.sun == 0 && look_effective(s).view == ViewSun &&
               look_effective(s).sun == 1 && look_effective(s).helper == HelperOn);
-        CHECK(look_describe(s).find("showing the sun check view (held on for it: Sun & Moon Shadows)") != std::string::npos);
+        CHECK(look_describe(s).find("showing the sun check view (held on for it: Sun & Moon Shadow Rendering)") != std::string::npos);
         CHECK(look_apply_command(s, "sun on") && look_effective(s).view == ViewSun && look_effective(s).helper == HelperOn);
         CHECK(look_describe(s).find("showing the sun check view") != std::string::npos && look_describe(s).find("held on") == std::string::npos);
         LookOptions v = s;
@@ -181,8 +181,8 @@ int main() {
             LookOptions c = d;
             CHECK(look_apply_command(c, "view closed"));
             look_check_holds(c, on, gone);
-            CHECK(on == "Sun & Moon Shadows" && gone.empty() &&
-                  look_values(c).find("\ncheck_on=Sun & Moon Shadows\ncheck_off=\n") != std::string::npos);
+            CHECK(on == "Sun & Moon Shadow Rendering" && gone.empty() &&
+                  look_values(c).find("\ncheck_on=Sun & Moon Shadow Rendering\ncheck_off=\n") != std::string::npos);
             LookOptions g = s;   // Medium with GI off: where no sky is seen holds it on
             g.sun_bounce = 0;
             CHECK(look_apply_command(g, "view closed") && look_effective(g).sun_bounce == 1 && look_effective(g).view == ViewClosed);
@@ -193,7 +193,7 @@ int main() {
             const LookOptions pe = look_effective(p);
             CHECK(pe.traced == 1 && pe.traced_view == 1 && pe.dlss == DlssDlaa && pe.sun_bounce == 1 && pe.bounce_ours == 1);
             look_check_holds(p, on, gone);
-            CHECK(on == "Sun & Moon Shadows, Upscaling (DLAA / Native AA), Path Tracing" && gone.empty());
+            CHECK(on == "Sun & Moon Shadow Rendering, Upscaling (DLAA / Native AA), Path Tracing" && gone.empty());
             CHECK(look_traced_dlss(p) == DlssDlaa);   // (the check's DLAA, without a mode)
             CHECK(look_apply_command(p, "view sunonly") && p.traced_view == 0 && p.view == ViewSunOnly);
             CHECK(look_apply_command(p, "ao view on") && p.view == ViewPicture && p.ao_view == 1);
@@ -609,7 +609,7 @@ int main() {
                 const LookOptions he = look_effective(h);
                 CHECK(!he.sun_bounce && !he.lamps_own && !he.ao && !he.traced && he.view == ViewPicture && !he.traced_view && !he.ao_view && !he.lamps_balls && !he.lamps_heat);
             }
-            CHECK(look_traced_needs(r, false).find("ray tracing") != npos);
+            CHECK(look_traced_needs(r, false).find("Ray Tracing") != npos);
         }
         // Soft shadow edges: off at start, a switch and the light's size, nothing without our own light.
         CHECK(LookOptions{}.sun_soft == 0 && LookOptions{}.sun_size == 0.53f);
@@ -1034,7 +1034,7 @@ int main() {
                       look_describe(cl).find("showing in violet where no sky is seen") != npos);
                 LookOptions shut = cl;
                 CHECK(look_apply_command(shut, "lamps enclosed off") && shut.lamps_enclosed == 0 && look_effective(shut).view == ViewClosed &&
-                      look_effective(shut).bounce_ours == 1 && look_describe(shut).find("held on for it: Ambient Light Through GI") != npos &&
+                      look_effective(shut).bounce_ours == 1 && look_describe(shut).find("held on for it: Indirect Ambient Lighting") != npos &&
                       look_values(shut).find("\nlamps_enclosed=0\n") != npos);   // the rule off: the meters' fill held on to say where
                 CHECK(look_apply_command(shut, "lamps enclosed toggle") && shut.lamps_enclosed == 1);
                 LookOptions dark = cl; dark.sun_bounce = 0;   // GI off: held on for the view; the view off, nothing (kept for GI on)
@@ -1427,9 +1427,9 @@ int main() {
             t.dlss = DlssBalanced;
             CHECK(look_traced_dlss(t) == DlssBalanced);
             t.sun_maps = 1;
-            CHECK(look_traced_dlss(t) == 0 && look_effective(t).traced == 0 && look_traced_needs(t, false) == "needs ray tracing (Shadow Maps is on)");
+            CHECK(look_traced_dlss(t) == 0 && look_effective(t).traced == 0 && look_traced_needs(t, false) == "requires Ray Tracing instead of Shadow Maps");
             t.sun_maps = 0, t.vr_dlss = DlssOff;
-            CHECK(look_traced_needs(t, true) == "needs a VR upscaling mode (the VR tab)");
+            CHECK(look_traced_needs(t, true) == "requires a VR upscaling mode (VR page)");
             t.sun = 0;
             CHECK(look_traced_dlss(t) == 0 && look_effective(t).sun_own == 0);   // (Lighting Off still wins)
             t.sun = 1, t.look = 0;

@@ -22,6 +22,7 @@
 #include <atomic>
 #include <cfloat>
 #include <cmath>
+#include <cstdarg>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -669,7 +670,7 @@ void make_context() {
     QueryPerformanceFrequency(&ticks_per_second);
     QueryPerformanceCounter(&last_tick);
 }
-// As big as Windows' display scaling for the game's screen makes other programs, times Panel Size. The window's DPI is
+// As big as Windows' display scaling for the game's screen makes other programs, times Panel Scale. The window's DPI is
 // that scaling where the game knows of it, and 96 where Windows itself stretches the game's window by it. Drawn in the
 // interface's pixels: by their size against the window's.
 void scale_to(unsigned height) {
@@ -772,6 +773,24 @@ std::string shown(const Row &r, const std::string &v) {
 // A setting's start value as its row shows it.
 std::string start_shown(const Row &r) {
     return shown(r, local(r.key) ? local_start(r.key) : r.key == "panel_lang" ? "0" : value("default_" + r.key));
+}
+// What the renderer says the game itself lacks, in the panel's language: whole, or around the program's name.
+std::string notice_said(const std::string &s) {
+    const std::string fmt = "The game is limited to 2 GB of address space: %s is not Large Address Aware. This can cause zones to fail to load. See the XIris README for instructions to enable 4 GB support.";
+    const size_t at = fmt.find("%s"), after = fmt.size() - at - 2;
+    if (s.size() <= at + after || s.compare(0, at, fmt, 0, at) || s.compare(s.size() - after, after, fmt, at + 2, after)) return trs(s);
+    char out[1024];
+    snprintf(out, sizeof out, tr(fmt.c_str()), s.substr(at, s.size() - after - at).c_str());
+    return out;
+}
+// A question over its buttons (a popup), wrapped.
+void ask(const char *fmt, ...) {
+    va_list args;
+    va_start(args, fmt);
+    ImGui::PushTextWrapPos(ImGui::GetFontSize() * 32);
+    ImGui::TextV(fmt, args);
+    ImGui::PopTextWrapPos();
+    va_end(args);
 }
 // The reset mark: a small circling arrow. True when pressed.
 bool reset_mark(const std::string &key) {
@@ -975,7 +994,7 @@ void pin(const Row &r, float x, float y, bool section, bool hot) {
         pin_key = key;
     }
     const bool hover = ImGui::IsItemHovered();
-    if (hover) tell(r.label, on ? tr("Remove from Home") : tr("Pin to Home"));
+    if (hover) tell(r.label, on ? tr("Unpin from Home") : tr("Pin to Home"));
     auto *d = ImGui::GetWindowDrawList();
     const ImU32 c = ImGui::GetColorU32(hover ? ImGuiCol_Text : on ? ImGuiCol_SliderGrab : ImGuiCol_TextDisabled);
     auto pt = [&](float a, float b) { return ImVec2(x + (9 + .8f*a - .6f*b)*u, y + h/2 + (.6f*a + .8f*b)*u); };
@@ -1041,7 +1060,7 @@ void row(const Row &r, const std::vector<Row> &page_rows, int where = -1, bool a
     const bool hot = ImGui::IsWindowHovered(ImGuiHoveredFlags_AllowWhenBlockedByActiveItem) && ImGui::IsMouseHoveringRect(at, ImVec2(at.x + wide, at.y + row_height));
     if (hot) {
         ImGui::GetWindowDrawList()->AddRectFilled(ImVec2(at.x - 4 * scale_now, at.y), ImVec2(at.x + wide, at.y + row_height), ImGui::GetColorU32(ImGuiCol_Text, 0.05f), style.FrameRounding);
-        tell(r.label, (r.off ? r.needs + "\n" : r.reset ? std::string(tr("Changed. The arrow puts it back:")) + " " + start_shown(r) + "\n" : std::string()) + r.help);
+        tell(r.label, (r.off ? r.needs + "\n" : std::string()) + r.help);
         if (ImGui::IsMouseClicked(ImGuiMouseButton_Right) && r.reset) to_default(r.key);
     }
     ImGui::BeginDisabled(r.off);
@@ -1109,11 +1128,11 @@ bool change_ini(const Lines &lines) {   // each key to its value, "" to take its
 }
 void frame_times(bool bar);
 // What a button put on the clipboard, in a box that is always there and scrolls: nothing moves.
-void copied_box(const char *id, const std::string &copied, float height) {
+void copied_box(const char *id, const std::string &copied, const char *empty, float height) {
     ImGui::PushStyleColor(ImGuiCol_ScrollbarGrab, ImGui::GetStyleColorVec4(ImGuiCol_SliderGrab));   // (the usual one is lost on the box's colour)
     if (ImGui::BeginChild(id, ImVec2(0, height), ImGuiChildFlags_FrameStyle)) {
-        if (copied.empty()) dim_line(tr("What is copied shows here."));
-        else dim_line(tr("Copied:")), dim_line(copied);
+        if (copied.empty()) dim_line(empty);
+        else dim_line(tr("Copied to clipboard:")), dim_line(copied);
     }
     ImGui::EndChild();
     ImGui::PopStyleColor();
@@ -1123,7 +1142,7 @@ void copied_box(const char *id, const std::string &copied, float height) {
 void report_info(float bottom) {
     static std::string copied;
     heading(tr("Report a Problem"));
-    dim_line(tr("Copies what a report needs: your XIris, graphics card and driver, changed settings, plugins and add-ons. Paste it into your report. No character or folder names are in it."));
+    dim_line(tr("Copy system, XIris and game details for a bug report, including Windows version, GPU and driver, launcher, resolution, lighting mode, zone number, frame times, changed settings, plugins, add-ons and saved troubleshooting settings. Character and folder names are excluded."));
     if (ImGui::Button((std::string(tr("Copy Report Info")) + "##xiris_report").c_str())) {
         std::string body;
         copied = report_text(this_version(), system_name(), loaded_now(), addons, read_ini(body) ? start_lines_in(body) : Lines(), values);
@@ -1131,7 +1150,7 @@ void report_info(float bottom) {
         ImGui::SetNextWindowScroll(ImVec2(0, 0));
     }
     const float line = ImGui::GetTextLineHeight(), least = 3 * line + 2 * ImGui::GetStyle().FramePadding.y;
-    copied_box("##xiris_copied", copied, bottom ? (std::max)(least, bottom - ImGui::GetCursorScreenPos().y) : least + 3 * line);
+    copied_box("##xiris_copied", copied, tr("Copied report information will appear here."), bottom ? (std::max)(least, bottom - ImGui::GetCursorScreenPos().y) : least + 3 * line);
 }
 // Under that, over the page's rows: the lines of xiris.ini a reply to a report asks for, and any of them at will, typed
 // or pasted here rather than into the file. What they do is shown before anything is saved. The renderer reads the file
@@ -1153,13 +1172,13 @@ void start_settings() {
         const auto &all = start_lines();
         return tr(std::find_if(all.begin(), all.end(), [&](const StartLine &l) { return key == l.key; })->says);
     };
-    heading(tr("Settings for Problem Solving"));
-    dim_line(tr("Type a setting, or paste one from a reply to your report. It is kept in xiris.ini for every character, and counts from the game's next start."));
+    heading(tr("Troubleshooting Settings"));
+    dim_line(tr("Enter or paste a troubleshooting setting. Changes are saved to xiris.ini for all characters and apply after restarting the game."));
     static char wanted[2048] = "";
     const bool keys = follow_game_keyboard();
     ImGui::InputTextMultiline("##xiris_start", wanted, sizeof wanted, ImVec2(-FLT_MIN, ImGui::GetTextLineHeight() * 3 + 2 * ImGui::GetStyle().FramePadding.y),
                               ImGuiInputTextFlags_WordWrap | (keys ? 0 : ImGuiInputTextFlags_ReadOnly));
-    tell_item(tr("Settings for Problem Solving"), tr("One setting a line: its name, an equals sign and its value. Ctrl+V pastes, and so does the Paste button."));
+    tell_item(tr("Troubleshooting Settings"), tr("Enter one setting per line in name=value format. Use Ctrl+V or the Paste button to paste."));
     std::string text = wanted;
     text.erase(std::remove(text.begin(), text.end(), '`'), text.end());   // (a post's marks round a line of code)
     const Lines lines = start_lines_in(text);
@@ -1185,15 +1204,15 @@ void start_settings() {
         ImGui::PopTextWrapPos();
         dim_line(says(key));
     }
-    if (failed) dim_line(tr("xiris.ini could not be changed."));
-    else if (changed) dim_line(tr("Saved. Close the game and start it again for the change to count."));
+    if (failed) dim_line(tr("Could not save changes to xiris.ini."));
+    else if (changed) dim_line(tr("Saved. Restart the game to apply your changes."));
     // Every setting it takes, shut at first; opened by itself when what was typed is none of them.
     const bool unknown = lines.empty() && text.find_first_not_of(" \t\r\n") != std::string::npos;
     static bool was_unknown = false;
     if (unknown && !was_unknown) ImGui::SetNextItemOpen(true);
     was_unknown = unknown;
-    if (!ImGui::TreeNodeEx((std::string(tr("Settings You Can Use Here")) + "##xiris_start_list").c_str(), ImGuiTreeNodeFlags_SpanAvailWidth | ImGuiTreeNodeFlags_NoTreePushOnOpen)) return;
-    dim_line(tr("Click one to write its name in the box, then add its value."));
+    if (!ImGui::TreeNodeEx((std::string(tr("Available Troubleshooting Settings")) + "##xiris_start_list").c_str(), ImGuiTreeNodeFlags_SpanAvailWidth | ImGuiTreeNodeFlags_NoTreePushOnOpen)) return;
+    dim_line(tr("Select a setting to insert its name, then enter a value."));
     if (!ImGui::BeginTable("##xiris_start_keys", 2, ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerH)) return;
     ImGui::TableSetupColumn("", ImGuiTableColumnFlags_WidthFixed);
     ImGui::TableSetupColumn("", ImGuiTableColumnFlags_WidthStretch);
@@ -1217,16 +1236,16 @@ void your_settings(ULONGLONG now) {
             ImGui::SetClipboardText(copied.c_str());
             ImGui::SetNextWindowScroll(ImVec2(0, 0));
         }
-        tell_item(tr("Share"), tr("Puts a settings code for your look on the clipboard, to post for others. Frame rate, upscaling, DLSS, frame generation and VR settings are left out, and so are HDR's switch and its two brightness values, which are your screen's."));
+        tell_item(tr("Share"), tr("Copies a shareable code containing your visual settings, including Render Scale, Draw Distance, Cutscene Speed and DLSS 5. FPS controls, upscaler selection and upscaling mode, frame generation, VR settings, HDR on/off, Paper White and Peak Brightness are excluded."));
         const float box = ImGui::GetTextLineHeight() * 3 + 2 * ImGui::GetStyle().FramePadding.y;
-        copied_box("##xiris_shared", copied, box);
+        copied_box("##xiris_shared", copied, tr("Copied settings code will appear here."), box);
         // Only the code's own settings are kept, never other text, and nothing changes before Import is confirmed.
         heading(tr("Import a Look"));
-        dim_line(tr("Paste a settings code someone shared, or type one."));
+        dim_line(tr("Paste or enter a shared XIris settings code."));
         static char wanted[16384] = "";
         ImGui::InputTextMultiline("##xiris_code", wanted, sizeof wanted, ImVec2(-FLT_MIN, box),
                                   ImGuiInputTextFlags_WordWrap | (follow_game_keyboard() ? 0 : ImGuiInputTextFlags_ReadOnly));
-        const char *const help = tr("Takes a settings code someone posted. Your frame rate, upscaling, DLSS, frame generation and VR settings are kept, and so are HDR's switch and its two brightness values.");
+        const char *const help = tr("Replaces your visual settings with a shared look, including Render Scale, Draw Distance, Cutscene Speed and DLSS 5. FPS controls, upscaler selection and upscaling mode, frame generation, VR settings, HDR on/off, Paper White and Peak Brightness are preserved.");
         tell_item(tr("Import"), help);
         const bool code = !from_code(wanted).empty();
         ImGui::BeginDisabled(!code);
@@ -1234,7 +1253,7 @@ void your_settings(ULONGLONG now) {
         ImGui::EndDisabled();
         tell_item(tr("Import"), help);
         if (ImGui::BeginPopup("##xiris_import")) {
-            ImGui::Text(tr("Replace %s's settings with this code?"), character.c_str());
+            ask(tr("Replace %s's current look? Included settings will be replaced, and any shareable settings missing from the code will return to their defaults."), character.c_str());
             if (ImGui::Button((std::string(tr("Apply")) + "##xiris_import").c_str())) {
                 import_code(wanted);
                 wanted[0] = 0;
@@ -1250,15 +1269,15 @@ void your_settings(ULONGLONG now) {
             snprintf(wanted, sizeof wanted, "%s", clip ? clip : "");
             ImGui::ClearActiveID();   // (the box, if it has the keyboard, would put its own text back)
         }
-        if (!code && std::strspn(wanted, " \t\r\n") != std::strlen(wanted)) dim_line(tr("This is not an XIris settings code."));
+        if (!code && std::strspn(wanted, " \t\r\n") != std::strlen(wanted)) dim_line(tr("Invalid XIris settings code."));
     }
     heading(tr("Your Settings"));
     if (!character.empty()) {
         const auto &list = others(now);
         if (!list.empty()) {
             if (std::find(list.begin(), list.end(), copy_from) == list.end()) copy_from = list[0];
-            char tip[512];
-            snprintf(tip, sizeof tip, tr("Replaces %s's look with the chosen character's, at once and at every login. %s's frame rate, upscaling, DLSS, frame generation and VR settings are kept, and so are HDR's switch and its two brightness values."), character.c_str(), character.c_str());
+            char tip[1024];
+            snprintf(tip, sizeof tip, tr("Replaces %s's visual settings with those of the selected character. %s's FPS controls, upscaler selection and upscaling mode, frame generation, VR settings, HDR on/off, Paper White and Peak Brightness are preserved. Render Scale, Draw Distance, Cutscene Speed and DLSS 5 settings are copied."), character.c_str(), character.c_str());
             ImGui::AlignTextToFramePadding();
             ImGui::TextUnformatted(tr("Copy From"));
             ImGui::SameLine();
@@ -1267,12 +1286,12 @@ void your_settings(ULONGLONG now) {
                 for (const auto &n : list) if (ImGui::Selectable(n.c_str(), n == copy_from)) copy_from = n;
                 ImGui::EndCombo();
             }
-            tell_item(tr("Copy From"), tr("Another character's saved settings: the characters that changed a setting in XIris on this PC."));
+            tell_item(tr("Copy From"), tr("Choose another character with saved XIris settings on this PC."));
             ImGui::SameLine();
             if (ImGui::Button((std::string(tr("Copy")) + "##xiris_copy").c_str())) ImGui::OpenPopup("##xiris_copy");
             tell_item(tr("Copy From"), tip);
             if (ImGui::BeginPopup("##xiris_copy")) {
-                ImGui::Text(tr("Replace %s's settings with %s's?"), character.c_str(), copy_from.c_str());
+                ask(tr("Replace %s's settings with %s's?"), character.c_str(), copy_from.c_str());
                 if (ImGui::Button((std::string(tr("Copy Settings")) + "##xiris_copy").c_str())) { copy_settings(copy_from); ImGui::CloseCurrentPopup(); }
                 ImGui::SameLine();
                 if (ImGui::Button((std::string(tr("Cancel")) + "##xiris_copy").c_str())) ImGui::CloseCurrentPopup();
@@ -1281,9 +1300,9 @@ void your_settings(ULONGLONG now) {
         }
     }
     if (ImGui::Button(tr("Reset All Settings"))) ImGui::OpenPopup("##xiris_reset");
-    tell_item(tr("Reset All Settings"), tr("Every setting back to XIris's starting values, at once and at the next start. The VR page's headset placement settings are kept."));
+    tell_item(tr("Reset All Settings"), tr("Restores default settings now and for future sessions, including setting Lighting to Off. VR headset placement, language, Expanded Texture Memory, Home pins and saved troubleshooting settings are preserved."));
     if (ImGui::BeginPopup("##xiris_reset")) {
-        ImGui::TextUnformatted(tr("Put every setting back to XIris's starting values?"));
+        ask("%s", tr("Restore default settings? Lighting will be turned off and saved adjustments reset. VR headset placement, language, Expanded Texture Memory, Home pins and troubleshooting settings will be kept."));
         if (ImGui::Button((std::string(tr("Reset Everything")) + "##xiris_reset").c_str())) { reset_all(); ImGui::CloseCurrentPopup(); }
         ImGui::SameLine();
         if (ImGui::Button((std::string(tr("Cancel")) + "##xiris_reset").c_str())) ImGui::CloseCurrentPopup();
@@ -1298,11 +1317,11 @@ void last_line() {
     if (check) check_for_update();
     const std::string latest = check ? newer_release() : std::string();
     char out[128] = "", whose[160];
-    if (!latest.empty()) snprintf(out, sizeof out, tr("XIris %s is out."), latest.c_str());
-    snprintf(whose, sizeof whose, tr("Settings for %s."), character.c_str());
-    const std::string says = save_failed || home_failed ? std::string(tr("Changes could not be saved for the next start."))
-        : character.empty() ? std::string(tr("Changes apply at once, until you log in: then your character's saved settings load."))
-        : std::string(whose) + " " + tr("Changes apply at once and are saved.");
+    if (!latest.empty()) snprintf(out, sizeof out, tr("XIris %s is available."), latest.c_str());
+    snprintf(whose, sizeof whose, tr("Settings for %s"), character.c_str());
+    const std::string says = save_failed || home_failed ? std::string(tr("Changes applied, but could not be saved for the next session."))
+        : character.empty() ? std::string(tr("Changes apply immediately. Your character's saved settings will load when you log in."))
+        : std::string(whose) + " | " + tr("Changes apply immediately and are saved.");
     const ImGuiStyle &style = ImGui::GetStyle();
     const ImVec2 at = ImGui::GetCursorScreenPos();
     const auto width = [](const char *s) { return ImGui::CalcTextSize(s).x; };
@@ -1384,7 +1403,7 @@ void side(const Shown &s) {
     if (follow_game_keyboard() || query[0]) {
         ImGui::SetNextItemWidth(-FLT_MIN);
         ImGui::InputTextWithHint("##xiris_find", tr("Search settings"), query, sizeof query, ImGuiInputTextFlags_EscapeClearsAll);
-        tell_item(tr("Search settings"), tr("Finds a setting by its name or by what it does. Enter, or a click outside the box, gives the keys back to the game."));
+        tell_item(tr("Search settings"), tr("Search by setting name or description. Press Enter or click outside the search box to return keyboard control to the game."));
     }
     const auto entry = [](int i, const std::string &title, bool waits = false) {
         ImGui::PushID(i);
@@ -1457,7 +1476,7 @@ void cards(const Shown &s, bool on_home) {
             ImGui::SetNextItemAllowOverlap();
             ImGui::InvisibleButton("##move", size);
             if (ImGui::IsItemActive() && ImGui::IsMouseDragging(0)) dragging = id;
-            if (ImGui::IsItemHovered()) tell(pages()[p].title + ": " + name, tr("Drag a section by its title to move it."));
+            if (ImGui::IsItemHovered()) tell(pages()[p].title + ": " + name, tr("Drag groups by their titles to rearrange your Home page."));
             if (ImGui::IsItemHovered() || dragging == id)
                 ImGui::GetWindowDrawList()->AddRectFilled(ImVec2(a.x - 4*scale_now, a.y), ImVec2(a.x + size.x, a.y + size.y), ImGui::GetColorU32(ImGuiCol_FrameBgHovered), ImGui::GetStyle().FrameRounding);
             ImGui::SetCursorScreenPos(a);
@@ -1512,14 +1531,14 @@ void cards(const Shown &s, bool on_home) {
     if (!ImGui::IsMouseDown(0)) dragging.clear();
     ImGui::SetCursorScreenPos(ImVec2(start.x, (std::max)(bottom[0], bottom[1])));
     ImGui::Dummy(ImVec2(0, 0));
-    if (on_home && !count) dim_line(tr("Hover over a section or setting and click its pin to add it here."));
+    if (on_home && !count) dim_line(tr("Pin your favorite settings or groups to build your own Home page. Hover over a setting or group to find its pin."));
 }
 
 void page_now(const Shown &s, ULONGLONG now) {
     if (query[0]) {
         const std::vector<Found> found = search(query, s.all);
         char title[64];
-        snprintf(title, sizeof title, tr("%d found"), int(found.size()));
+        snprintf(title, sizeof title, tr("%d results"), int(found.size()));
         page_title(title);
         for (const Found &x : found) row(x.row, s.all[size_t(x.page)], x.page);
         return;
@@ -1527,7 +1546,7 @@ void page_now(const Shown &s, ULONGLONG now) {
     if (page != page_drawn) page_drawn = page, ImGui::SetScrollY(0);
     if (page == -1) {
         page_title(tr("Home"));
-        if (home.size() > 1) dim_line(tr("Drag a section by its title to move it."));
+        if (home.size() > 1) dim_line(tr("Drag groups by their titles to rearrange your Home page."));
         cards(s, true);
         return;
     }
@@ -1552,7 +1571,7 @@ void page_now(const Shown &s, ULONGLONG now) {
         report_info(split ? top + beside : 0);
         if (split) ImGui::TableNextColumn();
         heading(tr("Frame Time"));
-        dim_line(tr("Where the graphics card's time goes. The largest part is the first place to look for speed."));
+        dim_line(tr("Shows where GPU rendering time is spent. The largest contributors are good places to start when improving performance."));
         frame_times(true);
         beside = ImGui::GetItemRectMax().y - top;
         if (split) ImGui::EndTable();
@@ -1578,7 +1597,7 @@ float strip_height(const Shown &s, float wide) {
 }
 void strip(float height) {
     if (ImGui::BeginChild("##xiris_strip", ImVec2(0, height))) {
-        if (strip_title.empty()) dim_line(tr("Point at a setting to see what it does."));
+        if (strip_title.empty()) dim_line(tr("Hover over a setting for more information."));
         else ImGui::TextUnformatted(strip_title.c_str()), dim_line(strip_text);
     }
     ImGui::EndChild();
@@ -1587,7 +1606,7 @@ void strip(float height) {
 void panel_window(ULONGLONG now) {
     const ImVec2 screen = ImGui::GetIO().DisplaySize;
     const auto at_most = [&](float w, float h, float share) { return ImVec2((std::min)(w * scale_now, screen.x * share), (std::min)(h * scale_now, screen.y * share)); };
-    static float drawn_scale = 0;   // (another Panel Size or screen: the window's own size goes with it)
+    static float drawn_scale = 0;   // (another Panel Scale or screen: the window's own size goes with it)
     const ImGuiWindow *was = ImGui::FindWindowByName("###xiris_panel");
     if (was && drawn_scale && drawn_scale != scale_now)
         ImGui::SetNextWindowSize(ImVec2(was->SizeFull.x * scale_now / drawn_scale, was->SizeFull.y * scale_now / drawn_scale));
@@ -1597,12 +1616,12 @@ void panel_window(ULONGLONG now) {
     ImGui::SetNextWindowSizeConstraints(at_most(520, 360, 1), screen);
     if (ImGui::Begin("XIris###xiris_panel", &open, ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse)) {
         if (value("ready") != "1") {
-            ImGui::TextUnformatted(tr("XIris is starting."));
+            ImGui::TextUnformatted(tr("Starting XIris…"));
         } else {
             top_line();
             // What the game itself lacks, in the renderer's words: a zone it could not load, a game with 2 GB of memory.
             for (const char *k : {"state_zone_notice", "state_memory_notice"})
-                if (const auto t = value(k); !t.empty()) ImGui::TextWrapped("%s", t.c_str());
+                if (const auto t = notice_said(value(k)); !t.empty()) ImGui::TextWrapped("%s", t.c_str());
             // The renderer's second program (lighting and upscaling) stopped: it starts again by itself, three times at most.
             if (value("state_helper") == "stopped") {
                 bool restart = false;
@@ -1673,7 +1692,7 @@ void ms_line(const char *name, double ms, const char *says = nullptr) {   // (th
 // Where the frame's time goes (the Diagnostics page and under the FPS counter): nothing until a second is measured.
 void frame_times(bool bar) {
     const std::vector<Cost> costs = frame_costs(values);
-    if (costs.empty()) { dim_line(tr("Measuring...")); return; }
+    if (costs.empty()) { dim_line(tr("Measuring…")); return; }
     const double card = num(values, "state_cost_card");
     if (bar) {
         ImDrawList *d = ImGui::GetWindowDrawList();
@@ -1690,7 +1709,7 @@ void frame_times(bool bar) {
         ImGui::Dummy(ImVec2(wide, high));
     }
     ms_line(tr("Frame"), num(values, "state_cost_frame"));
-    ms_line(tr("Graphics Card"), card);
+    ms_line(tr("GPU"), card);
     for (const Cost &c : costs) {
         ImGui::PushStyleColor(ImGuiCol_Text, c.colour);
         ms_line(tr(c.name), c.ms, bar ? tr(c.says) : nullptr);
@@ -1807,7 +1826,7 @@ ImDrawData *frame(unsigned width, unsigned height) {
     if (open || fps_on) fps_window(fps_on);
     else fps_since = -1;
     if (open) panel_window(now);
-    if (!notice.empty()) notice_window(notice);
+    if (!notice.empty()) notice_window(notice_said(notice));
     ImGui::Render();
     mouse_taken = io.WantCaptureMouse;
     tell_mouse(mouse_taken);
