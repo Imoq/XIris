@@ -460,11 +460,9 @@ Uses AMD's noise reduction technology instead of XIris's built-in filter with FS
 AMD Ray Regeneration is unavailable. Using XIris's built-in noise reduction.=AMD Ray Regeneration 不可用，正在使用 XIris 内置降噪。
 Reflections=实时反射
 Reflection Strength=场景表面反射强度
-Adjusts how strongly scenery and characters reflect their surroundings.=调整场景和角色反射周围环境的强度。
+Adjusts how strongly scenery and characters reflect their surroundings. Polished surfaces reflect more than wood, soil or cloth.=调整场景和角色反射周围环境的强度。抛光表面的反射强于木材、泥土或布料。
 Surface Roughness=表面粗糙度
-Controls how sharp or blurred surface reflections appear. Lower values produce mirror-like reflections; higher values make surfaces more matte.=控制表面反射的清晰或模糊程度。较低的值产生镜面般的反射；较高的值使表面更哑光。
-Material-Based Reflections=基于材质的反射
-Varies reflections by material: polished surfaces reflect more than wood, soil or cloth. Unknown materials do not reflect, walls reflect about a quarter as strongly as floors, and some polished surfaces remain sharp regardless of Surface Roughness. Turn off for uniform reflections.=按材质区分反射：抛光表面的反射强于木材、泥土或布料。未知材质不反射，墙面反射强度约为地面的四分之一，部分抛光表面无论“表面粗糙度”如何都保持清晰。关闭后反射统一。
+Controls how sharp or blurred surface reflections appear. Lower values produce mirror-like reflections; higher values make surfaces more matte. Some polished surfaces remain sharp at any value.=控制表面反射的清晰或模糊程度。较低的值产生镜面般的反射；较高的值使表面更哑光。部分抛光表面在任何数值下都保持清晰。
 Water Reflections=水面实时反射
 Adjusts reflection strength on water. Enhanced Water Rendering extends reflections to water that otherwise does not reflect, including in some zones.=调整水面的反射强度。“增强水面渲染”可将反射扩展到原本不反射的水面，包括某些区域中的水面。
 
@@ -552,7 +550,7 @@ Lights Only=仅显示光源
 Visualizes the reach and intensity of XIris light sources without wall occlusion. Blue is weakest, red strongest and gray indicates no light; nearby lights are labeled with their type, range and strength.=在不考虑墙壁遮挡的情况下显示 XIris 光源的范围和强度。蓝色最弱，红色最强，灰色表示无光；附近光源会标注类型、范围和强度。
 Material Map Coverage=材质贴图覆盖率检查
 Material view: gray \= unassigned; blue-gray \= stone; brown \= wood; cyan \= metal; gold \= sand; dark brown \= soil; white \= snow; purple \= fabric; beige \= paper; green \= plants; light blue \= ice; terracotta \= ceramic; deep blue \= water. Bright green \= active material-pack maps. Pack-only view: green \= maps available; red \= maps missing.=材质视图：灰色＝未分配；蓝灰色＝石材；棕色＝木材；青色＝金属；金色＝沙；深棕色＝泥土；白色＝雪；紫色＝布料；米色＝纸张；绿色＝植物；浅蓝色＝冰；赤陶色＝陶瓷；深蓝色＝水。亮绿色＝正在使用的材质包贴图。仅材质包视图：绿色＝有贴图；红色＝缺少贴图。
-Shows material assignments and material-pack coverage. When Material-Based Reflections are active, colors identify materials and bright green marks active pack maps. Otherwise, green marks textures with pack maps and red marks textures without them.=显示材质分配和材质包覆盖情况。“基于材质的反射”启用时，颜色表示材质，亮绿色表示正在使用的材质包贴图。否则，绿色表示材质包中有贴图的纹理，红色表示没有贴图的纹理。
+Shows material assignments and material-pack coverage. With Reflection Strength above 0%, colors identify materials and bright green marks active pack maps. Otherwise, green marks textures with pack maps and red marks textures without them.=显示材质分配和材质包覆盖情况。“场景表面反射强度”高于 0% 时，颜色表示材质，亮绿色表示正在使用的材质包贴图。否则，绿色表示材质包中有贴图的纹理，红色表示没有贴图的纹理。
 Time of Day=时间
 Set Time of Day=设定时间
 Freezes the visual time of day at the selected hour, including lighting, fog, sky and lamps. The actual game clock and NPC schedules are unaffected.=将视觉上的时间固定在所选时刻，包括光照、雾、天空和灯具。不影响实际的游戏时钟和 NPC 日程。

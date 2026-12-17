@@ -535,14 +535,11 @@ std::vector<Row> traced(const C &c) {
         state(c.on("traced") && u.fsr && c.on("traced_regen") && c.is("state_regen", "unavailable")
             ? "AMD Ray Regeneration is unavailable. Using XIris's built-in noise reduction." : ""),
         slider("traced_shine", "Reflection Strength", 0, 100, PCT, 100, "Adjusts how strongly scenery and characters reflect "
-            "their surroundings.").indent(1).off(mirrors_off),
+            "their surroundings. Polished surfaces reflect more than wood, soil or cloth.").indent(1).off(mirrors_off),
         slider("traced_rough", "Surface Roughness", 5, 100, PCT, 100, "Controls how sharp or blurred surface reflections appear. "
-            "Lower values produce mirror-like reflections; higher values make surfaces more matte.")
+            "Lower values produce mirror-like reflections; higher values make surfaces more matte. Some polished "
+            "surfaces remain sharp at any value.")
             .indent(2).off(mirrors_off || !shine),
-        toggle("traced_surfaces", "Material-Based Reflections", "Varies reflections by material: polished surfaces reflect more than "
-            "wood, soil or cloth. Unknown materials do not reflect, walls reflect about a quarter as strongly as "
-            "floors, and some polished surfaces remain sharp regardless of Surface Roughness. Turn off for uniform "
-            "reflections.").indent(2).off(mirrors_off || !shine),
         slider("traced_water", "Water Reflections", 0, 100, PCT, 100, "Adjusts reflection strength on water. Enhanced Water "
             "Rendering extends reflections to water that otherwise does not reflect, including in some zones.").indent(1).off(mirrors_off),
     };
@@ -747,8 +744,8 @@ std::vector<Row> checks(const C &c) {
         toggle("lamps_heat", "Lights Only", "Visualizes the reach and intensity of XIris light sources without wall occlusion. "
             "Blue is weakest, red strongest and gray indicates no light; nearby lights are labeled with their type, "
             "range and strength.").check().rays(),
-        toggle("material_check", "Material Map Coverage", "Shows material assignments and material-pack coverage. When "
-            "Material-Based Reflections are active, colors identify materials and bright green marks active pack "
+        toggle("material_check", "Material Map Coverage", "Shows material assignments and material-pack coverage. With "
+            "Reflection Strength above 0%, colors identify materials and bright green marks active pack "
             "maps. Otherwise, green marks textures with pack maps and red marks textures without them.").check(),
         state(c.on("material_check") ? "Material view: gray = unassigned; blue-gray = stone; brown = wood; cyan = metal; gold = "
             "sand; dark brown = soil; white = snow; purple = fabric; beige = paper; green = plants; light blue = "
@@ -858,7 +855,7 @@ const std::vector<Page> &layout() {
             { "Fog & Mist", nullptr, { "mist", "air_fog", "draw_fog" } } } },
         { "surfaces", "Surfaces & Water", nullptr, {
             { "Materials", nullptr, { "material_maps" } },
-            { "Reflections", nullptr, { "traced_shine", ">traced_rough", ">traced_surfaces" } },
+            { "Reflections", nullptr, { "traced_shine", ">traced_rough" } },
             { "Water", nullptr, { "traced_water", "water" } } } },
         { "cel", "Cel Shading", "Style", {
             { "Cel Shading", "cel", { "cel_outline", "cel_width", "cel_detail", "cel_fade", "cel_shade", "cel_tones" } } } },
@@ -985,7 +982,7 @@ std::vector<std::vector<Row>> all_rows(const Values &v) {
         const bool look = r.key.rfind("sky_", 0) == 0 || r.key == "lamps_far" || r.key == "draw_light";   // (any card, but Lighting Off has the game's own)
         const bool graphics_off = c.is("look", "0") && !hdr && (lighting_own || needs_own || look || from == "effects");
         const bool away = from == "vr" && !c.vr, rays = needs_rays(r, from);
-        const bool reflections = r.key == "traced_shine" || r.key == "traced_rough" || r.key == "traced_surfaces" ||
+        const bool reflections = r.key == "traced_shine" || r.key == "traced_rough" ||
                                  r.key == "traced_water";
         const bool needs_pt = from == "traced" && !reflections && mode != 3;
         const bool no_lighting = !chosen && ((lighting_own && !r.any_card) || air || look);
@@ -1114,7 +1111,7 @@ const std::unordered_map<std::string, const char *> OLD_NAMES = {
     { "paint_shade", "Baked Shading" }, { "bounce_lamp_strength", "Lamp GI Intensity" }, { "lamp_size", "Lamp Size" },
     { "lamps_crystals", "Crystals Give Light" }, { "lamps_plants", "Glowing Plant Lights" },
     { "lamps_flames", "Flame-First Lamps (Trial)" }, { "lamps_body", "Lanterns Glow From Within" }, { "spell_most", "Most Effect Lights" },
-    { "material_maps", "Material Maps (Trial)" }, { "traced_surfaces", "Reflections by Surface" }, { "water", "Water (Trial)" },
+    { "material_maps", "Material Maps (Trial)" }, { "water", "Water (Trial)" },
     { "cel_fade", "Line Distance" }, { "dlss5_automask", "NVIDIA's Skin Mask" }, { "dlss5_mix", "XIris's Mixing" },
     { "dlss5_keep", "Keep XIris's Lighting" }, { "dlss5_colors", "DLSS 5 Colors" }, { "dlss5_lights", "Keep Bright Lights" },
     { "dlss5_compare", "Compare: Left Half Without DLSS 5" }, { "panel_size", "Panel Size" },
@@ -1173,7 +1170,7 @@ const std::vector<std::string> &order() {
         "traced_bounces", "traced_bodies", "traced_lamps", "traced_preset", "traced_shine", "traced_rough",
         "traced", "effect_light", "spell_light", "ability_light", "skill_light", "monster_light", "pet_light", "item_light",
         "craft_light", "weapon_light", "emote_light", "effect_mine", "effect_players", "effect_others", "spell_reach", "spell_most", "paint_shade", "air_fog", "streaks", "halos", "mist",
-        "traced_surfaces", "traced_water", "traced_regen", "material_maps", "ao", "shaft_strength",
+        "traced_water", "traced_regen", "material_maps", "ao", "shaft_strength",
         "sun_own",
         "sun_strength", "sun_darkness", "sun_characters_shade", "sun", "upscaler", "dlss", "vr_dlss", "vr_edge", "vr_spacewarp", "vr_ahead", "framegen_by",
         "framegen", "dlss5_preset", "dlss5_mix", "dlss5_model", "dlss5_passes", "dlss5_size", "dlss5_look", "dlss5_amount", "dlss5_tone", "dlss5_detail", "dlss5_automask", "dlss5_skin", "dlss5_keep", "dlss5_colors",
