@@ -442,6 +442,8 @@ int main(int argc,char **argv) {
             CHECK(lamp_model_named("ramp02","ramp02          ") && lamp_model_named("ramp02","ramp02") && !lamp_model_named("ramp02","ramp022         "));
             bool spare=false; for (const LampPlace &p:lamp_places_in(143)) spare=spare || (p.model && !p.strength);
             CHECK(spare);
+            size_t alone=0; for (const LampPlace &p:lamp_places_in(27)) alone+=p.model && p.strength;   // (Phomiuna: lamps no picture marks)
+            CHECK(alone>500);
             // A lamp not drawn yet: lit by its schedule whether the game has run it or not; one the server switches only once run.
             CHECK(undrawn_lamp_lights(false,false,false,false,true) && undrawn_lamp_lights(false,true,true,false,true));
             CHECK(!undrawn_lamp_lights(false,false,true,true,true) && !undrawn_lamp_lights(true,true,false,true,true));
