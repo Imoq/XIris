@@ -407,7 +407,7 @@ void LampRegistry::drop(size_t file) {
 }
 void LampRegistry::new_scene() {
     if(!flames_.empty()) ++flames_version_;
-    flames_.clear();files_.clear();met_.clear();last_met_=0;last_flame_=-1;setup_checked_=setup_odd_=0;
+    flames_.clear();files_.clear();met_.clear();last_met_=0;last_flame_=-1;setup_checked_=setup_odd_=0;borne_out_=false;
     zone_key_=0;zone_root_=0;recalled_=0;
 }
 // lamp-places.txt: a line for each flame of a zone's part, "zone-key shown sheet switched x y z" (the key and what it
@@ -534,13 +534,14 @@ void LampRegistry::walk(File &file) {
     unsigned lights=0,missed=0;
     for(const auto &[object,s]:sources_) if(s.root==file.root) { ++lights;missed+=!file.generators.count(s.generator); }
     char a[5];name(file.tag,a);
-    if(!sound || !lights || missed) {
+    if(!sound || (!lights && !file.picture) || missed || (file.picture && !file.generators.count(file.picture))) {
         file.refused=true;file.generators.clear();
         log("native: lamps you see: the data file %s is not read whole (%s; %u resources and %u generators read, %u of its %u lights "
             "the game has run not among them); its pictures count only as the game runs them",a,sound ? "its lights do not bear the list out" :
             "the list of resources did not read soundly",resources,generator_count,missed,lights);
         return;
     }
+    if(file.picture) borne_out_=true;
     // What each kind of placed picture is painted as: the resource of the name it shows, of its kind (a sheet a texture, a
     // flat picture a model, else the other), in its own folder where there is one.
     std::vector<TextureName> textures;
@@ -606,7 +607,6 @@ void LampRegistry::walk(File &file) {
 void LampRegistry::meet(uintptr_t generator) {
     const auto frame=renderer_ ? renderer_->frame : 0;
     if(generator==last_met_) { if(last_flame_>=0) flames_[size_t(last_flame_)].seen_frame=frame; return; }
-    if(files_.empty()) return;   // (no light has shown the layout to hold here yet, or which files are scenery's)
     const int32_t listed=listed_flame(generator);
     last_met_=generator;last_flame_=listed;
     if(listed>=0) {
@@ -616,18 +616,34 @@ void LampRegistry::meet(uintptr_t generator) {
     }
 }
 int32_t LampRegistry::listed_flame(uintptr_t generator) {
-    if(files_.empty()) return -1;
-    auto &m=met(generator);
-    if(!m.listed) {
-        m.listed=true;
+    if(const Met &m=met(generator);m.listed) return m.flame;
+    int32_t listed=-1;
+    {
         HitchScope hitch(g_hitch.lamps);
         Reader &readable=frame_reader(renderer_ ? renderer_->frame : 0);Setup setup{};uint32_t tags[8]{};uintptr_t root=0;
         if(read_setup(readable,generator,layout_.stream,setup) && placed(setup)) {
             const unsigned levels=chain(readable,generator,tags,root);
-            if(levels && file_of(root)) m.flame=flame(root,tags,levels,setup.shown,setup.makes==0x0e,setup.at);
+            // (its own file, which no light may have shown; a switched lamp's short-lived copy is not in the file's list. May forget every generator met)
+            if(scenery_picture(tags,levels) && tags[0]!=fourcc("clon")) picture_file(root,tags[levels-1],generator);
+            if(levels && file_of(root)) listed=flame(root,tags,levels,setup.shown,setup.makes==0x0e,setup.at);
         }
     }
-    return m.flame;
+    auto &m=met(generator);
+    m.listed=true;m.flame=listed;
+    return listed;
+}
+// A scenery data file known by one of its placed pictures (Davoi, Chateau d'Oraguille, most [S] fields: the game runs no light of its
+// own there, or fewer than three). It is read whole as one known by its lights is, and must then hold that picture's generator.
+void LampRegistry::picture_file(uintptr_t root,uint32_t tag,uintptr_t generator) {
+    const auto link=rd<uintptr_t>(root+kNext);
+    File *file=file_of(root);
+    if(file && (file->tag!=tag || file->link!=link)) { drop(size_t(file-files_.data()));file=nullptr; }
+    if(!file) {
+        File f;f.root=root;f.tag=tag;f.link=link;f.added=snapshots_;
+        files_.push_back(std::move(f));file=&files_.back();
+        met_.clear();last_met_=0;last_flame_=-1;
+    }
+    if(!file->walked && !file->picture && !(file->lights && flames_confirmed())) file->picture=generator;
 }
 LampRegistry::Met &LampRegistry::met(uintptr_t generator) {
     const auto tag=rd<uint32_t>(generator+kName);const auto setup_at=rd<uintptr_t>(generator+layout_.stream-4);
@@ -666,7 +682,10 @@ bool LampRegistry::zone_picture(uintptr_t generator) {
     HitchScope hitch(g_hitch.lamps);
     Reader &readable=frame_reader(self->renderer_ ? self->renderer_->frame : 0);Setup setup{};uint32_t tags[8]{};uintptr_t root=0;
     if(!read_setup(readable,generator,self->layout_.stream,setup) || !placed(setup)) return false;
-    const unsigned levels=chain(readable,generator,tags,root);
+    return scenery_picture(tags,chain(readable,generator,tags,root));
+}
+// By the names in its tree: a picture of the zone's scenery, its file named as the zones' are (two or three characters, the last `_`).
+bool LampRegistry::scenery_picture(const uint32_t tags[8],unsigned levels) {
     for(unsigned i=0;i<levels;++i) if(!printable(tags[i])) return false;
     if(!picture_tags(tags,levels)) return false;
     const auto letter=[&](unsigned i) { return char((tags[levels-1]>>(8*i))&255); };
@@ -705,7 +724,7 @@ void LampRegistry::begin(uint64_t epoch,uint64_t frame,const std::array<uintptr_
         // read from data files. A file whose lights the game does not run again within a few frames has gone.
         sources_.clear();body_keys_.clear();++restarts_;
         met_.clear();last_met_=0;last_flame_=-1;
-        for(auto &f:files_) { f.stale_since=snapshots_+1;f.lights=0; }
+        for(auto &f:files_) if(!f.picture) { f.stale_since=snapshots_+1;f.lights=0; }
     }
     epoch_=epoch;++snapshots_;bound_.clear();references_={};
     for(unsigned pool=0;pool<tables.size();++pool) if(tables[pool]) for(unsigned i=0;i<256;++i) {
@@ -738,7 +757,7 @@ void LampRegistry::begin(uint64_t epoch,uint64_t frame,const std::array<uintptr_
     // (After the binding: reading a file whole asks which of the game's pools refers to its lights.)
     for(size_t i=0;i<files_.size();) {
         if(files_[i].stale_since && snapshots_>=files_[i].stale_since+8) { drop(i);continue; }
-        if(!files_[i].walked && !files_[i].stale_since && snapshots_>=files_[i].added+2 && flames_confirmed()) walk(files_[i]);
+        if(!files_[i].walked && !files_[i].stale_since && snapshots_>=files_[i].added+2 && (flames_confirmed() || files_[i].picture)) walk(files_[i]);
         ++i;
     }
 }

@@ -1101,6 +1101,7 @@ void look_lamps_frame(bool own,bool surface) {
         //     its twin is); one the server switches, once the game has shown it lit.
         // The zone's lights and what follows from them are kept from frame to frame: the registry is without its lights
         // for a frame or more whenever the game swaps a part of a town (its records start anew), and lamps must not blink.
+        const float night=night_clock_>=0 ? look_night_share(float(night_clock_%5184000)/3600.f) : 1.f;
         uint32_t moved=0,added=0;
         auto *registry=scenery_->registry.lamps;
         const auto d2=[](const DirectX::XMFLOAT3 &a,const DirectX::XMFLOAT3 &b) { const float x=a.x-b.x,y=a.y-b.y,z=a.z-b.z; return x*x+y*y+z*z; };
@@ -1530,10 +1531,11 @@ void look_lamps_frame(bool own,bool surface) {
                     if (!drawn_once) {   // (as its kind's drawn copies, where there is one)
                         const auto kind=flame_kinds_.find(flame_kind(first));
                         const FlameKind *k=kind!=flame_kinds_.end() && kind->second.drawn ? &kind->second : nullptr;
-                        if (!undrawn_lamp_lights(fabsf(first.at.x)<0.5f && fabsf(first.at.z)<0.5f,first.ran,first.switched,k!=nullptr,l.table_power>0 && light)) continue;
+                        // (one of our list that the game runs is a lamp, however it is drawn: Meriphataud Mountains [S]'s lanterns)
+                        if (!undrawn_lamp_lights(fabsf(first.at.x)<0.5f && fabsf(first.at.z)<0.5f,first.ran,first.switched,k!=nullptr || l.by_place,l.table_power>0 && light)) continue;
                         if (k) { size=k->size; own.y=first.at.y-k->rise; if (flame_glow_[l.first]) glow=k->size; }
-                        if (!light && timed==kind_lit_.end()) share=k->share;
-                        if (!(l.tint[0]+l.tint[1]+l.tint[2]>0)) memcpy(l.tint,k ? k->tint : light->colour,sizeof l.tint);
+                        if (!light && timed==kind_lit_.end()) share=k ? k->share : cave_share_>=1.f ? 1.f : night;
+                        if (!(l.tint[0]+l.tint[1]+l.tint[2]>0)) memcpy(l.tint,k ? k->tint : light ? light->colour : l.kind_colour[0]>0 ? l.kind_colour : kLampModels[0].colour,sizeof l.tint);   // (a lantern's)
                     }
                     if (!(l.tint[0]+l.tint[1]+l.tint[2]>0)) continue;
                     if (!l.placed || d2(own,l.from)>kPlacedAnew*kPlacedAnew) place(l,own);
@@ -1881,7 +1883,6 @@ void look_lamps_frame(bool own,bool surface) {
                     log("native: lamps you see: %zu lamps that are a model alone lit in zone %d (of %zu places in the list, %zu pieces of such models)",
                         models_alone_.size(),lamp_zone_,zone_places.size(),named.size());
             }
-            const float night=night_clock_>=0 ? look_night_share(float(night_clock_%5184000)/3600.f) : 1.f;
             static thread_local std::vector<size_t> open;   // (the lights in the list that are no lamp's of the list yet)
             open.clear();
             if (!models_alone_.empty()) for (size_t e=0;e<nearest.size();++e)
@@ -3990,7 +3991,7 @@ bool look_sun_frame(const SceneRegistry &scene,const DirectX::XMFLOAT3 &eye,cons
                 const auto *lamps=scenery_->registry.lamps;
                 if (!lamps->flames_confirmed())
                     log("native: lamps you see: not in use here (%u of this zone's lights read as the layout expects, %u do not; three "
-                        "are needed, and no fewer than those that do not): the game's lamp lights stay where the game has them",
+                        "are needed, or a data file borne out by one of its pictures, and no fewer than those that do not): the game's lamp lights stay where the game has them",
                         lamps->flames_checked(),lamps->flames_odd());
                 else if (lamps_moved_least_!=UINT32_MAX)
                     log("native: lamps you see: %u placed pictures in %u scenery data files (%u of them read whole; %u more flames recalled from "
