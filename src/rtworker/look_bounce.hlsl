@@ -664,13 +664,13 @@ bool truth_lamp_blocked(uint i, float3 p, float3 face, float lift, bool along, f
     const float ball = truth_spell_ball(i, length(to));
     if (ball > 0)
         if (ball > truth_random(rng)) return false;
-    const float3 target = to + truth_ball(0.5 * lamp_colour[i].w, rng);
+    const float3 target = to + truth_ball(0.5 * lamp_width(i), rng);
     const float far = length(target);
     const float3 aim = target / max(far, 1e-4);
-    // (a light wider than its 1-unit stop, a crystal's: the ray ends where it enters the light's ball, on its way to the
+    // (a light wider than its stop, a crystal's: the ray ends where it enters the light's ball, on its way to the
     // point picked within it)
     const float toward = dot(to, aim), enter = toward - sqrt(max(stop * stop - (dot(to, to) - toward * toward), 0));
-    return truth_blocked(p + truth_off(face, aim, along) * lift, aim, (stop > 1 ? enter : far - 1) - lift, body_gap, rng, false,
+    return truth_blocked(p + truth_off(face, aim, along) * lift, aim, (stop > 1 ? enter : far - stop) - lift, body_gap, rng, false,
                          lamp_own_body(i));
 }
 float3 truth_lamp(uint i, float3 p, float3 n, float3 face, float lift, bool along, float body_gap, inout uint rng) {

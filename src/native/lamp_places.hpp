@@ -8,8 +8,13 @@
 #include <iterator>
 namespace xi12::native {
 // A place in tenths of a unit, the strength in tenths (0: a spare on a shelf, never lit), and what stands there: 0 a lamp
-// the zone places a picture of (LampFlame), else kLampModels[model - 1], a model alone.
-struct LampPlace { int16_t x, y, z; uint8_t strength, model; };
+// the zone places a picture of (LampFlame), kInHearth such a fire in a fireplace (strength 0 there: its kind's), else
+// kLampModels[model - 1], a model alone.
+inline constexpr uint8_t kInHearth = 255;
+struct LampPlace {
+    int16_t x, y, z; uint8_t strength, model;
+    bool alone() const { return model && model != kInHearth; }
+};
 inline constexpr LampPlace kLampPlaces[]{
 #define LAMP_PLACE_ROWS
 #include "lamp_places.inl"
@@ -45,7 +50,7 @@ inline LampPlaces lamp_places_in(int zone) {
 inline const LampPlace *lamp_place_at(const LampPlaces & zone, float x, float y, float z) {
     const LampPlace *best = nullptr; float least = 4.f;
     for (const LampPlace &p : zone) {
-        if (p.model) continue;
+        if (p.alone()) continue;
         const float dx = p.x * .1f - x, dy = p.y * .1f - y, dz = p.z * .1f - z, d = dx * dx + dy * dy + dz * dz;
         if (d <= least) { least = d; best = &p; }
     }

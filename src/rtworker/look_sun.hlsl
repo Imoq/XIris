@@ -788,7 +788,7 @@ bool lamp_light(uint2 px, bool softly, bool trace, out float3 light, out float s
                 if (nearest(ray, footprint, px, candidates, body_rays, t, marked ? 0.25 : 0, true, lamp_own_body(i))) {
                     const float amount = (gives.r + gives.g + gives.b) * (1 - ball), from = t + lift;
                     taken += amount;
-                    wide += amount * lamp_colour[i].w * from / max(gap - from, 0.05);
+                    wide += amount * lamp_width(i) * from / max(gap - from, 0.05);
                 }
             } else if (blocked(ray, footprint, px, candidates, body_rays, marked ? 0.25 : 0, lamp_own_body(i)))
                 gives *= ball;   // (a spell's ball keeps its share; any other light: none)

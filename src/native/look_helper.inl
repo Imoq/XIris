@@ -491,7 +491,7 @@ std::vector<uint32_t> crystal_lamps_;   // glowing crystals of a kind the game l
 // where `scheduled`), whatever the camera sees; the shares above only where those give it no light.
 struct FlameLamp { uint32_t first=0; std::vector<uint32_t> flames; float tint[3]{}; DirectX::XMFLOAT3 at{},from{};
                    float width=0,kind_reach=0,kind_power=0,kind_colour[3]{}; bool placed=false;
-                   const LampKindRow *holder=nullptr; float table_reach=0,table_power=0; bool by_place=false;
+                   const LampKindRow *holder=nullptr; float table_reach=0,table_power=0; bool by_place=false,hearth=false;   // (`hearth`: in a fireplace, whose walls stand within a unit of it)
                    uint32_t schedule=0; bool looked_up=false,scheduled=false; };
 int lamp_zone_=-1,flame_lamps_zone_=-1;   // (the zone's number as last known, and the one the lamps were worked out for)
 uint64_t flame_schedules_frame_=UINT64_MAX;   // (the pairing their schedules were looked up by: lamp_pairing_frame_)
@@ -1275,7 +1275,7 @@ void look_lamps_frame(bool own,bool surface) {
                 for (const LampFlame &f:flames) all_flames.push_back(f.at);
                 auto found=model_lamps(pieces,lit,all_flames,lights);
                 found.erase(std::remove_if(found.begin(),found.end(),[&](const ModelLamp &m) {   // (a spare lantern on a shelf stays dark, and a listed lamp's hook or post is no second lamp)
-                    for (const LampPlace &p:zone_places) if (p.model) {
+                    for (const LampPlace &p:zone_places) if (p.alone()) {
                         const float d=d2({p.x*.1f,p.y*.1f,p.z*.1f},m.at);
                         if (!p.strength ? d<=1.f : d<=9.f && !lamp_model_named(kLampModels[p.model-1].name,pieces[m.piece].model)) return true;
                     }
@@ -1365,6 +1365,7 @@ void look_lamps_frame(bool own,bool surface) {
                         least=across; l.at={in(own.x,p.lo.x,p.hi.x),in(own.y,p.lo.y,p.hi.y),in(own.z,p.lo.z,p.hi.z)};
                         l.width=d2(l.at,own)>0 ? (std::max)(x,(std::max)(y,z)) : 0.f;
                     }
+                    if (l.hearth) l.width=-(std::max)(l.width,0.01f);   // (below 0: its shadow rays go nearer, look_lamps.hlsli's lamp_stop)
                     const LampFlame &f=flames[l.first];
                     if (const FlameKindName *k=flame_kind_of(f.shown,f.sheet,f.folder)) { l.kind_reach=k->reach; l.kind_power=k->power; memcpy(l.kind_colour,k->colour,sizeof l.kind_colour); }
                 };
@@ -1425,9 +1426,11 @@ void look_lamps_frame(bool own,bool surface) {
                             const float v=(std::max)(p.hi.x-p.lo.x,0.05f)*(std::max)(p.hi.y-p.lo.y,0.05f)*(std::max)(p.hi.z-p.lo.z,0.05f);
                             if (v<least) { least=v; best=&p; }
                         }
-                        l.holder=nullptr; l.table_reach=l.table_power=0; l.by_place=false;
+                        l.holder=nullptr; l.table_reach=l.table_power=0; l.by_place=l.hearth=false;
                         const auto by_place=[&] {   // (the list's strength over its kind's; a campfire or brazier has none there)
-                            if (const LampPlace *p=lamp_place_at(zone_places,at.x,at.y,at.z)) { l.table_power=p->strength*.1f; l.table_reach=lamp_place_reach(l.table_power); l.by_place=true; ++with_place; }
+                            const LampPlace *p=lamp_place_at(zone_places,at.x,at.y,at.z);
+                            l.hearth=p && p->model==kInHearth;
+                            if (p && p->strength) { l.table_power=p->strength*.1f; l.table_reach=lamp_place_reach(l.table_power); l.by_place=true; ++with_place; }
                         };
                         if (!best) { ++unknown["(none)"]; by_place(); continue; }
                         const float side=(std::max)(best->hi.x-best->lo.x,(std::max)(best->hi.y-best->lo.y,best->hi.z-best->lo.z));
@@ -1801,7 +1804,7 @@ void look_lamps_frame(bool own,bool surface) {
                         log("native: lamps you see: list: flame-first: ... HELD to its painted glow, %.2f units across: no more than reach %.1f, power %.2f",
                             l.glow,most_reach,most_power);
                     }
-                    if (lamp.width>0)
+                    if (lamp.width)
                         log("native: lamps you see: list: flame-first: ... its light moved off the wall into its lantern, %.2f %.2f %.2f, %.2f units wide",
                             lamp.at.x,lamp.at.y,lamp.at.z,lamp.width);
                 }
@@ -1847,7 +1850,7 @@ void look_lamps_frame(bool own,bool surface) {
                 struct Piece { uint64_t key; uint8_t model; DirectX::XMFLOAT3 lo,hi; };
                 std::vector<Piece> named;
                 bool wanted[std::size(kLampModels)]{};
-                for (const LampPlace &p:zone_places) if (p.model && p.strength) wanted[p.model-1]=true;
+                for (const LampPlace &p:zone_places) if (p.alone() && p.strength) wanted[p.model-1]=true;
                 if (std::find(std::begin(wanted),std::end(wanted),true)!=std::end(wanted)) for (const SceneObject *o:scenery_->registry.slots) {
                     if (!o || o->moving || (o->family!=SceneFamily::Scenery && o->family!=SceneFamily::Wind)) continue;
                     const SceneryAsset *a=o->lods[0].get();
@@ -1867,7 +1870,7 @@ void look_lamps_frame(bool own,bool surface) {
                     }
                 }
                 for (const LampPlace &p:zone_places) {
-                    if (!p.model || !p.strength) continue;
+                    if (!p.alone() || !p.strength) continue;
                     ModelAlone l; l.place=&p; l.at={p.x*.1f,p.y*.1f,p.z*.1f};
                     float least=1.5f*1.5f;   // (its piece: the nearest of that name by its box; one name can be two models, so by the place's name too)
                     for (const Piece &n:named) {
@@ -2012,7 +2015,7 @@ void look_lamps_slot(look::Slot &slot) {
         for (uint32_t i=0;i<frame_lamp_count_;++i) {
             slot.lamp[i]=frame_lamps_[i];
             // (a crystal's light keeps its own width, the crystal's: the shaders' lamp_stop ends its rays at its edge)
-            if (slot.lamp_direct>0) { slot.lamp[i].reach*=look_used_.lamp_reach; slot.lamp[i].size=(std::max)(look_used_.lamp_size,frame_lamps_[i].size); }
+            if (slot.lamp_direct>0) { slot.lamp[i].reach*=look_used_.lamp_reach; slot.lamp[i].size=copysignf((std::max)(look_used_.lamp_size,fabsf(frame_lamps_[i].size)),frame_lamps_[i].size); }
             slot.lamp_kinds[i/16]|=uint32_t(frame_lamp_kinds_[i]&3)<<(2*(i%16));
             memcpy(slot_lamp_names_[i],frame_lamp_names_[i],sizeof slot_lamp_names_[i]);
         }
