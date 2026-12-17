@@ -3363,6 +3363,7 @@ namespace xi12::native
 			if (flags & D3DCLEAR_TARGET)
 			{
 				color4(color, c);
+				if (look_used_.water && rt_->img == world_picture_) c[3] = 0;   // (how much of the game's water shows: prepare, own_alpha)
 				const auto rr = scaled(rt_->img);
 				r_.list->ClearRenderTargetView(rt_->img->rtv_handle(this, rt_->subresource()), c, static_cast<UINT>(rr.size()), rr.data());
 			}
@@ -5366,6 +5367,15 @@ namespace xi12::native
 					k.sread = static_cast<uint8_t>(rs_[D3DRS_STENCILMASK]);
 					k.swrite = static_cast<uint8_t>(rs_[D3DRS_STENCILWRITEMASK]);
 				}
+			}
+			// With our water on, the world picture's alpha holds how much of the game's water sheets shows at each pixel (an
+			// effect blended over the world that writes depth), and their mirror fades by it (look_bounce.hlsl's truth_look):
+			// 0 from the clear and on our solid scenery, each sheet laid over the ones below (Karugo-Narugo's surf lies over its
+			// sea, all but gone at its rims). What else writes no depth (the sky, a spell) leaves it alone.
+			if (look_used_.water && !independent_view_target_ && !ui_count_ && (rt_->img == world_picture_ || (stereo_.mode && rt_ == stereo_scene_.Get())))
+			{
+				if (!k.zwrite) k.write_mask &= 7;
+				else if (k.blend && effect_scope_) k.own_alpha = 1;
 			}
 			if (label_layer_)   // as a label drawn straight into the eyes (below)
 			{

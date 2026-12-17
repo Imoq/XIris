@@ -94,7 +94,8 @@ namespace xi12::native
 		// A label's glyphs in one eye's names layer (the look in the eyes, pretransformed): a card in the world, its pixels mapped to
 		// the eye's clip space by the VR constants' label_from_screen (Device's name card).
 		uint8_t name_card = 0;
-		uint8_t reserved[7] = {};   // (no implicit padding: the key is hashed byte for byte)
+		uint8_t own_alpha = 0;  // blended, its alpha laid over the picture's (the game's water sheets: how much of them shows)
+		uint8_t reserved[6] = {};   // (no implicit padding: the key is hashed byte for byte)
 		DXGI_FORMAT rtv = DXGI_FORMAT_UNKNOWN, dsv = DXGI_FORMAT_UNKNOWN;
 		uint32_t stereo = 0;  // 0 reference, 1 view instanced, 2 sequential eye comparison
 	};
