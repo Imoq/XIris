@@ -290,6 +290,13 @@ struct WaterSheet {
         return share.empty() ? 255 : share[size_t(cz) * width() + cx];
     }
 };
+// Lufaise Meadows' lake goes on north of the one sheet the game draws on it, and no file marks that part as water: its
+// mirror ended in a straight line across the lake. The sheet's box takes in the whole lake; its banks lie over the level.
+// shortcut: this one lake, told by its sheet's own height and box; a list, should another lake need it.
+inline void water_sheet_whole_lake(WaterSheet &s) {
+    const auto at = [](float v, float want) { return std::fabs(v - want) < 1.f; };
+    if (at(s.height, 1.23f) && at(s.x0, 23) && at(s.z0, -30) && at(s.x1, 167) && at(s.z1, 126)) s.x0 = 16, s.z1 = 184;
+}
 // One triangle of the sheet's draw: its corners' x, z and alpha (0 to 1). `fine`: the sheet's squares, each `parts` by `parts`.
 struct WaterSheetCorner { float x, z, alpha; };
 inline void water_sheet_triangle(const WaterSheet &s, int parts, std::vector<float> &fine, const WaterSheetCorner &a, const WaterSheetCorner &b, const WaterSheetCorner &c) {

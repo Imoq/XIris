@@ -1017,6 +1017,7 @@ cbuffer VSCommon : register(b3) {
 		bt.SrcBlendAlpha = blend_factor(src, true);
 		bt.DestBlendAlpha = blend_factor(dst, true);
 		bt.BlendOp = bt.BlendOpAlpha = static_cast<D3D12_BLEND_OP>(k.op >= 1 && k.op <= 5 ? k.op : 1);
+		if (k.own_alpha) { bt.SrcBlendAlpha = D3D12_BLEND_ONE; bt.DestBlendAlpha = D3D12_BLEND_INV_SRC_ALPHA; bt.BlendOpAlpha = D3D12_BLEND_OP_ADD; }
 		bt.RenderTargetWriteMask = k.write_mask;
 		if (k.panel == 1)
 		{

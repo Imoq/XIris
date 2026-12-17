@@ -1025,7 +1025,7 @@ struct Look {
     float3 card;             // a tree's or a fence's own card: its plane
     bool wet, own_water, sea;
     float3 at;
-    float shallow;           // how much of the water's mirror its depth takes (shallow water comes in from none)
+    float shallow;           // how much of the water's mirror it takes (by its depth, kind 2: shallow water comes in from none; by how much of the sheet shows, kind 1)
 };
 void truth_look(uint2 px, out Look s) {
     s = (Look)0;
@@ -1046,7 +1046,9 @@ void truth_look(uint2 px, out Look s) {
     const bool sheet_over = sheet_shown && ours_under &&
         point_at(int2(px), asfloat(view_surface[uint3(px, 0)].x)).y - water_code_deep(under_code) - sheet.y > 1;   // (+y is down)
     if (sheet_shown && (!ours_under || sheet_over)) {   // the game's own water: its picture, and the water's mirror on it
-        s.kind = 1, s.at = sheet;
+        // (its mirror goes with it where it fades out, all of it where half of it shows or more: the renderer leaves how
+        // much shows in the picture's alpha. Whole to its last corner, Fort Karugo-Narugo's was a pale wedge on the sea.)
+        s.kind = 1, s.at = sheet, s.shallow = saturate(2 * view_colour[px].a);
         return;
     }
     // So too where the game draws something else over that scenery, under the water's surface or at it (Buburimu's other
@@ -1240,7 +1242,7 @@ bool truth_pixel(uint2 px, inout uint rng, uint bounces, bool cached, out float3
         const float3 back = normalize(inverse_view[3].xyz - s.at);
         rough = 0.08;
         const float3 seen = water_seen(s.at, back, rng, far);
-        const float mirror = water_share(back);
+        const float mirror = s.shallow * water_share(back);
         colour = lerp(truth_base(px), seen, mirror);
         albedo = 0.5 * (1 - mirror);
         normal = float3(0, -1, 0);
@@ -1530,7 +1532,7 @@ void mirrors(uint3 id : SV_DispatchThreadID) {
     float mirror;
     if (water) {
         seen = water_seen(s.at, toward, rng, far);
-        mirror = (s.kind == 2 ? s.shallow * (1 - inside) : 1) * water_share(toward);
+        mirror = s.shallow * (1 - inside) * water_share(toward);
     } else {   // surface shine: its glint where the sun or moon reaches the pixel: the sun pass's own answer where it traced
                // it this frame, else one ray (as path tracing's light on it; none where the sun has no share)
         const float shaded = (traced_job.x & 4096) ? view_shade[px].x : -1;
