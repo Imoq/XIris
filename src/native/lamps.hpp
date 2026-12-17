@@ -2,6 +2,7 @@
 #include "game.hpp"
 #include "scenery_assets.hpp"
 #include "flame_table.hpp"
+#include "lamp_places.hpp"
 #include <cstdio>
 #include <memory_resource>
 #include <unordered_map>
