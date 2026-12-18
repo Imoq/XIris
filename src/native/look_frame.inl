@@ -173,7 +173,9 @@ bool look_copy_draw(D3DPRIMITIVETYPE type,UINT prims,const void *data,UINT strid
     const DWORD diffuse=reinterpret_cast<const DWORD *>(static_cast<const uint8_t *>(data)+16)[0];
     bool through_w=false;
     if (final_copy_scope_ && !final_copy_seen_) {
+        flush_ui();   // (a plugin's last names, before the layer is read)
         final_copy_seen_=true;
+        if (independent_view_target_==&names_target_) { independent_view_target_=nullptr; dirty_|=DIRTY_RT|DIRTY_VP|DIRTY_VSCOMMON; }
         if (src!=world_picture_) {
             if (world_picture_) log("native: look: the world picture changed (%ux%u -> %ux%u)",world_picture_->width,world_picture_->height,src->width,src->height);
             world_picture_=src; world_depth_=nullptr; look_track(src); motion_fresh_="the world picture changed";
@@ -296,6 +298,7 @@ bool make_window_image() {
 // units: a walking character's name moves with it).
 struct NameAnchor { float world[3]; float rect[4]; };
 std::vector<NameAnchor> name_anchors_, name_anchors_before_;
+std::vector<std::array<float,4>> plugin_names_;   // a plugin's nameplates this frame (look_plugin_names): each draw's rectangle
 static void name_anchor(void *owner, const float *world, bool seen) {
     auto &d=*static_cast<Device *>(owner);
     if (!d.names_scope_ || !seen || d.name_anchors_.size()>=LookPasses::MovedNames::kMost) return;
@@ -304,7 +307,8 @@ static void name_anchor(void *owner, const float *world, bool seen) {
 // A draw into the names layer (pretransformed: its positions are the game's screen pixels): the last name's rectangle grows.
 void look_name_bounds(const void *data, UINT stride, UINT first, UINT count) {
     if (flash_scope_ || name_anchors_.empty() || !world_picture_ || !data || stride<8) return;
-    float (&r)[4]=name_anchors_.back().rect;
+    if (!names_scope_) plugin_names_.push_back({FLT_MAX,FLT_MAX,-FLT_MAX,-FLT_MAX});   // (its name is found later: framegen_name_steps)
+    float *r=names_scope_ ? name_anchors_.back().rect : plugin_names_.back().data();
     const float sx=look_scale(names_target_.width,world_picture_->width), sy=look_scale(names_target_.height,world_picture_->height);
     const uint8_t *v=static_cast<const uint8_t *>(data)+size_t(first)*stride;
     for (UINT i=0;i<count;++i,v+=stride) {
@@ -332,9 +336,13 @@ void look_flash_scope(bool begin) {
         independent_view_target_=nullptr; dirty_|=DIRTY_RT|DIRTY_VP|DIRTY_VSCOMMON;
     }
 }
+// A plugin's own nameplates (HeadsUp): drawn into the world picture from inside the game's final copy, just before it, long
+// after the game's name pass. Left there the upscaler took them for scenery: blurred, and shaking under FSR, as they do not
+// carry the camera shift. The game itself draws nothing into the world picture there.
+bool look_plugin_names() const { return final_copy_scope_ && !final_copy_seen_ && look_used_.names_after; }
 // In prepare, before bind_targets: a pretransformed name draw into the world picture goes to the names layer instead.
 void look_route_names(const VertexDecl &decl) {
-    const bool divert=(names_scope_ || flash_scope_) && decl.rhw && rt_->img==world_picture_ && world_depth_ &&
+    const bool divert=(names_scope_ || flash_scope_ || look_plugin_names()) && decl.rhw && rt_->img==world_picture_ && world_depth_ &&
         (flash_scope_ || (ds_ && ds_->img==world_depth_)) && begin_names_layer();
     if (divert!=(independent_view_target_==&names_target_)) {
         independent_view_target_=divert ? &names_target_ : nullptr;
@@ -626,7 +634,7 @@ void look_frame_end() {
     }
     final_copy_seen_=after_final_copy_=names_drawn_=body_drawn_=window_image_ready_=false;
     framegen_layers_live_=false; framegen_menu_=nullptr; framegen_layers_off_="the game's copy was not seen";
-    name_anchors_before_.swap(name_anchors_); name_anchors_.clear();
+    name_anchors_before_.swap(name_anchors_); name_anchors_.clear(); plugin_names_.clear();
     helper_between_made_=false;   // (made at a frame's hand-off, shown at its Present: never carried to the next frame)
     motion_view_srv_={};
     proxy_stale_=true; proxy_why_=0;
@@ -639,7 +647,7 @@ void look_reset() {
     look_fallback_=nullptr; look_depth_warned_=false;
     window_image_.Reset(); names_layer_.Reset(); body_layer_.Reset(); names_depth_.destroy(this); invisible_depth_.destroy(this); proxy_depth_.destroy(this); names_failed_=false; proxy_stale_=true; proxy_why_=0;
     final_copy_seen_=after_final_copy_=names_drawn_=body_drawn_=window_image_ready_=names_scope_=false;
-    framegen_layers_live_=false; framegen_menu_=nullptr; name_anchors_.clear(); name_anchors_before_.clear();
+    framegen_layers_live_=false; framegen_menu_=nullptr; name_anchors_.clear(); name_anchors_before_.clear(); plugin_names_.clear();
     if (independent_view_target_==&names_target_) independent_view_target_=nullptr;
     motion_reset();
     look_shift_reset();

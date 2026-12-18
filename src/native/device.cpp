@@ -5028,8 +5028,8 @@ namespace xi12::native
 			}
 			else
 				decl = fvf_decl(vs_);
-			if (names_scope_ || flash_scope_ || independent_view_target_ == &names_target_)
-				look_route_names(*decl);   // names after the copy, and the game's screen flash
+			if (names_scope_ || flash_scope_ || look_plugin_names() || independent_view_target_ == &names_target_)
+				look_route_names(*decl);   // names after the copy (a plugin's too), and the game's screen flash
 			stereo_pso_ = nullptr;
 			panel_pso_ = nullptr;
             const bool independent_actor = independent_view_target_ != nullptr;
