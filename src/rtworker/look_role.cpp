@@ -858,6 +858,13 @@ class Helper {
     // write them to look-times.csv from a copy (formatting them here would hold the renderer's queue, which waits on us
     // with a one-second rescue).
     bool times_ = false, passes_ = false, passed_[kRing]{};
+    // The performance pass's switches (only with the timestamps on, so never in play): a file perf-<name>.flag beside us
+    // puts that change's old way back, so one running game times both. Read every 30th hand-off (perf_poll).
+    static constexpr const wchar_t *kPerfFlags[] = {L"lamps-full", L"paths-full", L"paths-each"};
+    std::wstring perf_folder_;
+    uint32_t perf_old_ = 0;   // bit i: kPerfFlags[i]'s file is there
+    bool perf_old(unsigned i) const { return (perf_old_ >> i) & 1; }
+    void perf_poll();
     static constexpr unsigned time_stride_ = kTimePoints;
     void cost_add(unsigned r);
     uint8_t time_order_[kRing][kTimePoints]{};   // the points the slot's job marked, in order
@@ -1587,6 +1594,7 @@ HRESULT Helper::start() {
         const DWORD length = GetModuleFileNameW(nullptr, path, MAX_PATH);
         if (wchar_t *slash = length && length < MAX_PATH ? wcsrchr(path, L'\\') : nullptr) {
             *slash = 0;
+            perf_folder_ = path;
             time_flag_ = std::wstring(path) + L"\\look-times.flag";
             time_csv_ = std::wstring(path) + L"\\look-times.csv";
             time_rows_.resize(kTimeRows);
@@ -3994,8 +4002,19 @@ void Helper::serve(uint64_t n) {
 #endif
     queue_->Signal(between_done_.Get(), n);
     served_ = n;
-    if (times_ && n % 30 == 0)   // (after the answer is queued: the renderer's queue never waits on this)
+    if (times_ && n % 30 == 0) {   // (after the answer is queued: the renderer's queue never waits on this)
         time_poll();
+        perf_poll();
+    }
+}
+
+void Helper::perf_poll() {
+    uint32_t old = 0;
+    for (unsigned i = 0; i < sizeof kPerfFlags / sizeof *kPerfFlags; ++i)
+        if (GetFileAttributesW((perf_folder_ + L"\\perf-" + kPerfFlags[i] + L".flag").c_str()) != INVALID_FILE_ATTRIBUTES)
+            old |= 1u << i;
+    if (old != perf_old_ && (perf_old_ = old, log()))
+        fprintf(log_, "perf: old ways now 0x%x (hand-off %llu)\n", old, static_cast<unsigned long long>(served_)), fflush(log_);
 }
 
 void Helper::serve_written() {
