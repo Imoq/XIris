@@ -272,25 +272,32 @@ float ps_steady(float4 pos : SV_Position) : SV_Target {
             const float v = ink_picture.Load(int3(clamp(p + int2(x, y), 0, hi), 0));
             lo = min(lo, v); top = max(top, v);
         }
-    // The motion of the nearest surface within the lines' reach: an outline's outer half lies on the background beside a
-    // shape and moves with the shape, not with the background under it (TAA takes the nearest motion around a pixel so).
-    static const float2 ways[8] = { float2(1, 0), float2(-1, 0), float2(0, 1), float2(0, -1),
-                                    float2(0.7071, 0.7071), float2(-0.7071, -0.7071), float2(0.7071, -0.7071), float2(-0.7071, 0.7071) };
-    const float reach = max(1.0, outline_width * (dst_size.y / 1080.0) * (0.4 + 0.6 * outline)) + 1;
-    float2 nearest_at = pos.xy;
-    float nearest = depth_at(pos.xy);
-    [unroll] for (int k = 0; k < 16; ++k) {
-        const float2 q = clamp(pos.xy + ways[k & 7] * (k < 8 ? reach : 1), 0.5, dst_size - 0.5);
-        const float d = depth_at(q);
-        if (d < nearest) { nearest = d; nearest_at = q; }
+    float steadied = ink;
+    // A flat neighbourhood (most of the picture: no line near) can only get its own value back from the history, so its
+    // 17 depth taps, the motion and the 16 history taps are left out; the result is the same to the bit.
+    [branch] if (lo != top) {
+        // The motion of the nearest surface within the lines' reach: an outline's outer half lies on the background beside a
+        // shape and moves with the shape, not with the background under it (TAA takes the nearest motion around a pixel so).
+        static const float2 ways[8] = { float2(1, 0), float2(-1, 0), float2(0, 1), float2(0, -1),
+                                        float2(0.7071, 0.7071), float2(-0.7071, -0.7071), float2(0.7071, -0.7071), float2(-0.7071, 0.7071) };
+        const float reach = max(1.0, outline_width * (dst_size.y / 1080.0) * (0.4 + 0.6 * outline)) + 1;
+        float2 nearest_at = pos.xy;
+        float nearest = depth_at(pos.xy);
+        [unroll] for (int k = 0; k < 16; ++k) {
+            const float2 q = clamp(pos.xy + ways[k & 7] * (k < 8 ? reach : 1), 0.5, dst_size - 0.5);
+            const float d = depth_at(q);
+            if (d < nearest) { nearest = d; nearest_at = q; }
+        }
+        const int2 at = clamp(int2(nearest_at / dst_size * depth_size), 0, int2(depth_size) - 1);
+        const float2 step = motion_step * motion_picture.Load(int3(at, 0)) * dst_size / depth_size, from = pos.xy + step;
+        if (!(any(from < 0) || any(from > dst_size))) {   // (outside last frame's picture: no history)
+            // The blink shows when the picture is (nearly) still; moving, this frame's lines count for more, up to all of it
+            // at 8 pixels a frame, where a history read along the motion is least sure.
+            const float blend = lerp(history_blend, 1, saturate(length(step) / 8));
+            steadied = lerp(clamp(ink_before_at(from), lo, top), ink, blend);
+        }
     }
-    const int2 at = clamp(int2(nearest_at / dst_size * depth_size), 0, int2(depth_size) - 1);
-    const float2 step = motion_step * motion_picture.Load(int3(at, 0)) * dst_size / depth_size, from = pos.xy + step;
-    if (any(from < 0) || any(from > dst_size)) return ink;   // (outside last frame's picture: no history)
-    // The blink shows when the picture is (nearly) still; moving, this frame's lines count for more, up to all of it at 8
-    // pixels a frame, where a history read along the motion is least sure.
-    const float blend = lerp(history_blend, 1, saturate(length(step) / 8));
-    return lerp(clamp(ink_before_at(from), lo, top), ink, blend);
+    return steadied;
 }
 )" R"(   // (another literal: the compiler's limit for one)
 // Other programs' outlines (actor_outlines.hpp), as their own drawing makes them on the game's renderer: the outlined body
