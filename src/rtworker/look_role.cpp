@@ -4709,8 +4709,12 @@ int Helper::run() {
             code = 5;
             break;
         }
+        LARGE_INTEGER loop_rate, loop_from, loop_scene, loop_served;   // (the performance pass's "slow" line, timestamps on)
+        QueryPerformanceFrequency(&loop_rate), QueryPerformanceCounter(&loop_from);
+        loop_scene = loop_from;
 #ifdef XI12_SUN
         scene_.update(fence_->GetCompletedValue());   // new assets and placements, before the frames that trace them
+        QueryPerformanceCounter(&loop_scene);
         for (const std::string &failure : scene_.failures())   // (xiris.log only counts them)
             if (log())
                 fprintf(log_, "sun: %s\n", failure.c_str()), fflush(log_);
@@ -4726,6 +4730,23 @@ int Helper::run() {
         InterlockedExchange(&c_->sun_assets, LONG(scene_.assets()));
 #endif
         serve_written();
+        QueryPerformanceCounter(&loop_served);
+        if (times_ && log()) {   // a pass of ours that held the renderer's hand-off 4 ms or more, and where it went
+            const double ms = 1000. / double(loop_rate.QuadPart), scene = double(loop_scene.QuadPart - loop_from.QuadPart) * ms,
+                         all = double(loop_served.QuadPart - loop_from.QuadPart) * ms;
+            if (all >= 4.) {
+#ifdef XI12_SUN
+                const LookScene::Phases &p = scene_.phases();
+                fprintf(log_, "slow: %.1f ms before hand-off %llu was answered: the scene %.1f (let go %.1f, a new zone's drop %.1f, opened %.1f, "
+                              "built %.1f for %u shapes, placements %.1f, swept %.1f), the rest and the job's recording %.1f\n",
+                        all, static_cast<unsigned long long>(served_), scene, double(p.freed), double(p.dropped), double(p.opened),
+                        double(p.built), p.shapes, double(p.frames), double(p.swept), all - scene);
+#else
+                fprintf(log_, "slow: %.1f ms before hand-off %llu was answered\n", all, static_cast<unsigned long long>(served_));
+#endif
+                fflush(log_);
+            }
+        }
         for (unsigned r = 0; r < kRing; ++r)
             collect(r);
 #ifdef XI12_SUN

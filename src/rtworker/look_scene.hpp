@@ -10,6 +10,7 @@
 // that stops on a surface can read its corners; `parts()` says where each of its parts is in that buffer.
 // On a card without ray tracing (rays() false) no structure is built: the shapes and each frame's placements are kept
 // for the sun's shadow maps alone (look_maps.hpp), which a card with ray tracing can be asked to use too (want_maps).
+#include <future>
 #include "protocol.hpp"
 #include <d3d12.h>
 #include <string>
@@ -81,6 +82,10 @@ class LookScene {
     Views take_views(uint32_t count);
     void give_back(const Views &views);   // free again once the GPU is past what is already submitted
     unsigned instances() const { return instances_; }
+    // The last update's own time by part, in ms (the performance pass's log line: Helper's "slow"): what the GPU is past
+    // let go, a new zone's drop, assets opened, shapes built (and how many), frames of placements, the unused swept.
+    struct Phases { float freed, dropped, opened, built, frames, swept; unsigned shapes; };
+    const Phases &phases() const { return phases_; }
     unsigned assets() const { return unsigned(shapes_.size()); }
     const char *why() const { return why_; }
     unsigned result() const { return result_; }
@@ -94,6 +99,7 @@ class LookScene {
     void close();
 
   private:
+    Phases phases_{};
     struct Pending {   // an asset whose upload the renderer has not finished yet, or whose build waits for memory
         rt::AssetSlot slot;
         ComPtr<ID3D12Resource> source;
@@ -170,6 +176,7 @@ class LookScene {
     uint64_t pass_ = 0;
     std::vector<Built> built_;                     // the last few frames', oldest first
     std::vector<Retired> retired_;
+    std::vector<std::future<void>> letting_go_;   // large batches of them, each released on a thread of its own (update)
     ComPtr<ID3D12DescriptorHeap> heap_;
     ComPtr<ID3D12Resource> parts_;                 // parts(): an upload buffer, mapped for good
     uint32_t *part_values_ = nullptr;
