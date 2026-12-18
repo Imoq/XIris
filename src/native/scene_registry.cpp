@@ -408,7 +408,7 @@ uint32_t SceneRegistry::camera_list(const XMFLOAT3 &eye) const {
 void SceneRegistry::clear() {
     empty_zone_since = 0;
     retirements += objects.size(); objects.clear(); actor_objects.clear(); assets.clear(); surface_assets.clear(); area_inputs.clear(); local_inputs.clear(); ++local_generation;
-    local_light_tables={}; view_grid={}; water_map={}; water_read=false; ++water_generation; water_sheet_list.clear(); water_sheet_keys.clear(); water_sheets={}; ++water_sheets_generation; view_ready=false; view_distance_only=false; view_has_lists=false; view_error_logged=false; view_native_list=0; view_list_found=0;
+    local_light_tables={}; view_grid={}; water_making={}; water_map={}; water_read=false; ++water_generation; water_sheet_list.clear(); water_sheet_keys.clear(); water_sheets={}; ++water_sheets_generation; view_ready=false; view_distance_only=false; view_has_lists=false; view_error_logged=false; view_native_list=0; view_list_found=0;
     view_audit_frame=UINT64_MAX;view_eye_ready[0]=view_eye_ready[1]=false;
 #ifdef XI12_SCENE_DEBUG
     view_compare_frame=UINT64_MAX;view_compare_list=UINTPTR_MAX;
@@ -890,7 +890,15 @@ void SceneRegistry::begin(const ZoneLight *light, uint64_t current_frame) {
     if(view_requested && view_layout.collision_owner) {
         const auto owner=renderer+view_layout.collision_owner;
         const char *refresh_reason=nullptr, *view_failure="unknown";
-        if(!water_wanted && water_read) { water_map={}; water_read=false; ++water_generation; }
+        if(!water_wanted && water_read) { water_making={}; water_map={}; water_read=false; ++water_generation; }
+        if(water_making.valid() && water_making.wait_for(std::chrono::seconds(0))==std::future_status::ready) {   // the map, made meanwhile
+            water_map=water_making.get(); ++water_generation;
+            if(water_map.empty()) log("native: water: %zu water faces in this zone, no map (they span too far)",water_faces);
+            else log("native: water: the zone's water map: %u water faces at %u levels (the first at %.2f) over %d x %d units from %.0f %.0f; "
+                     "%u squares without a level of their own took the level of the water beside them; %u squares hold a higher water over the lower",
+                     water_map.faces,water_map.levels,water_first,water_map.width,water_map.height,water_map.origin_x,
+                     water_map.origin_z,water_map.taken,water_map.stacked);
+        }
         const bool water_due=view_ready && water_wanted && !water_read;
         if(water_due) refresh_reason="Water (Trial) switched on: the zone's water is read";
         if(!view_distance_only && (!view_ready || water_due || !scene_view_refresh(owner,view_layout,view_grid,&refresh_reason))) {
@@ -904,17 +912,16 @@ void SceneRegistry::begin(const ZoneLight *light, uint64_t current_frame) {
                 log("native: M1 view epoch=%llu distance-only selection (moving-zone ride: pool 0 mode 3 %s, pool 1 %u pieces)",epoch,
                     pool_moving[0]?"registered":"left to the game",pools[1].count);
             } else view_ready=scene_view_snapshot(owner,view_layout,pools[0].placements,pools[0].count,layout.placement_step,view_grid,&view_failure);
-            // The zone's water map, from the snapshot's water faces (kept only as the map), while it is wanted.
+            // The zone's water map, from the snapshot's water faces (kept only as the map), while it is wanted: made on a
+            // thread of its own (water_making), so the frame that reads a zone with a sea is not 100 ms long.
             water_read=view_ready && water_wanted;
-            water_map=water_read ? water_map_build(view_grid.water) : WaterMap{}; ++water_generation;
+            water_making={}; water_map={}; ++water_generation;
+            water_faces=view_grid.water.size(); water_first=water_faces ? view_grid.water.front().level : 0.f;
+            if(water_read && water_faces) water_making=std::async(std::launch::async,[faces=std::move(view_grid.water)]{ return water_map_build(faces); });
             if(view_ready && !view_distance_only) {
                 if(!view_grid.water_known) log("native: water: the zone's water is not read (the collision objects are not laid out as the zone file's); the game's own stays");
-                else if(!water_read && !view_grid.water.empty()) log("native: water: %zu water faces in this zone; their map is made with Water (Trial) on",view_grid.water.size());
-                else if(water_map.empty()) log("native: water: %zu water faces in this zone, no map%s",view_grid.water.size(),view_grid.water.empty() ? "" : " (they span too far)");
-                else log("native: water: the zone's water map: %u water faces at %u levels (the first at %.2f) over %d x %d units from %.0f %.0f; "
-                         "%u squares without a level of their own took the level of the water beside them; %u squares hold a higher water over the lower",
-                         water_map.faces,water_map.levels,view_grid.water.front().level,water_map.width,water_map.height,water_map.origin_x,
-                         water_map.origin_z,water_map.taken,water_map.stacked);
+                else if(!water_read && water_faces) log("native: water: %zu water faces in this zone; their map is made with Water (Trial) on",water_faces);
+                else if(!water_faces) log("native: water: 0 water faces in this zone, no map");
             }
             view_grid.water.clear(); view_grid.water.shrink_to_fit();
             if(view_ready) log("native: M1 view snapshot epoch=%llu cells=%zu objects=%zu geometries=%zu collision_pairs=%zu lists=%zu ms=%.2f",epoch,size_t(view_grid.width)*view_grid.height,view_grid.objects.size(),view_grid.geometries.size(),view_grid.collisions.size(),view_grid.lists.size(),qpc_ms_since(view_started));
