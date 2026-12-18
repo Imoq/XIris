@@ -10,6 +10,7 @@
 #include <deque>
 #include <map>
 #include <mutex>
+#include <future>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -152,6 +153,7 @@ namespace xi12::native
 		double stats_wait_worst_us = 0, frame_wait_us_before = 0;
 		uint64_t stats_readback_bytes = 0;
 		void wait_idle();
+		void let_go_wait();   // teardown: every release thread done before the device goes
 		uint64_t completed();
 		uint64_t pending_value() const { return fence_value + 1; }   // value the current (open) list will signal
 		void ensure_open();
@@ -337,6 +339,7 @@ namespace xi12::native
 		std::unordered_map<UINT, std::deque<std::pair<uint64_t, UploadAlloc>>> dyn_free_;
 
 		std::deque<std::pair<uint64_t, IUnknown *>> releases_;
+		std::vector<std::future<void>> letting_go_;   // large batches of them, each released on a thread of its own (retire)
 
 		// buffer memory (buffer_alloc): free ranges of each block by offset (to merge neighbours) and by size (best fit)
 		struct ArenaBlock

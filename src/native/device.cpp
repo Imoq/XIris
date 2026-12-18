@@ -317,6 +317,7 @@ namespace xi12::native
 			log("native: device released after %llu frames", static_cast<unsigned long long>(r_.frame));
 			log_pipeline_stats();
 			r_.wait_idle();
+			r_.let_go_wait();
 			helper_teardown();   // after wait_idle: nothing is queued behind the look helper
 			shutdown_diagnostics::checkpoint("gpu-idle");
 			pointer_image_.destroy(this);

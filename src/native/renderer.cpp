@@ -520,6 +520,11 @@ namespace xi12::native
 		return look_link.hand_off(queue, slot, fence_value + 1);
 	}
 
+	void Renderer::let_go_wait()
+	{
+		letting_go_.clear();   // (each waits for its thread as it goes)
+	}
+
 	void Renderer::wait_idle()
 	{
 		// A start that failed before the queue and fence were made has no GPU work to wait for.
@@ -700,12 +705,28 @@ namespace xi12::native
 			srv_tail_ = srv_marks_.front().second;
 			srv_marks_.pop_front();
 		}
-		std::lock_guard<std::mutex> lock(lists_mutex_);
-		while (!releases_.empty() && releases_.front().first <= done)
+		// What the card is past is released: a large batch on a thread of its own. A zone change frees the old zone's hundreds
+		// of textures and buffers at once, 50 to 90 ms of Release calls in one frame of the game's thread: a long frame right
+		// after every zone change. (All of them Direct3D's own objects, which any thread may release.)
+		std::vector<IUnknown *> due;
 		{
-			releases_.front().second->Release();
-			releases_.pop_front();
+			std::lock_guard<std::mutex> lock(lists_mutex_);
+			while (!releases_.empty() && releases_.front().first <= done)
+			{
+				due.push_back(releases_.front().second);
+				releases_.pop_front();
+			}
 		}
+		for (size_t i = 0; i < letting_go_.size();)
+			if (letting_go_[i].wait_for(std::chrono::seconds(0)) == std::future_status::ready)
+				letting_go_.erase(letting_go_.begin() + ptrdiff_t(i));
+			else
+				++i;
+		if (due.size() >= 32)
+			letting_go_.push_back(std::async(std::launch::async, [due = std::move(due)] { for (IUnknown *o : due) o->Release(); }));
+		else
+			for (IUnknown *o : due)
+				o->Release();
 		std::lock_guard<std::mutex> arena_lock(arena_mutex_);
 		while (!arena_frees_.empty() && arena_frees_.front().first <= done)
 		{
