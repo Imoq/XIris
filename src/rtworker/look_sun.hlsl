@@ -859,11 +859,12 @@ float2 lamp_pixel(uint2 xy, bool trace) {
 }
 [numthreads(8, 8, 1)]
 void lamps(uint3 id : SV_DispatchThreadID) {
-    if (edge > 0) {   // lens-edge lighting (edge_block): a thread a 2 x 2 block, the dispatch half as wide and high
+    const bool half = (lamp_set.z & 4) != 0;   // the flat view's soft lamp shadows at half rate: every block shares
+    if (edge > 0 || half) {   // lens-edge lighting (edge_block): a thread a 2 x 2 block, the dispatch half as wide and high
         const uint2 first = id.xy * 2;
         if (!in_picture(first)) return;
         const float2 given = lamp_pixel(first, true);
-        const bool sharing = lamp_set.w != 0 && edge_block(first);   // (soft lamp shadows: `shade`)
+        const bool sharing = lamp_set.w != 0 && (half || edge_block(first));   // (soft lamp shadows: `shade`)
         for (uint k = 1; k < 4; ++k) {
             const uint2 o = block_other(first, k);
             if (!in_picture(o)) continue;
