@@ -3003,7 +3003,8 @@ bool Helper::traced_pass(ID3D12GraphicsCommandList2 *list, Opened &g, const Slot
     const float bounces = slot.traced_set[TracedBounces];
     j.traced[0] = (bounces >= 2.5f ? 3u : bounces >= 1.5f ? 2u : 1u) | (g.paint ? 256u : 0u) |   // (bit 8: the layered own colour)
                   (g.paint && (slot.traced_flags & TracedWaterDepth) ? 512u : 0u) |              // (bit 9: its depth under our own water)
-                  (g.sky && (slot.traced_flags & TracedSkyRound) ? 1024u : 0u);                  // (bit 10: the game's sky round the eye)
+                  (g.sky && (slot.traced_flags & TracedSkyRound) ? 1024u : 0u) |                 // (bit 10: the game's sky round the eye)
+                  (perf_old(1) ? 0u : 8192u | (perf_old(2) ? 0u : 16384u));                      // (bit 13: a path goes past a hit one time in two; 14: a wave together)
     const float view = slot.traced_set[TracedView], characters = slot.traced_set[TracedCharacters];
     j.traced[1] = view >= 0.5f && view < float(TracedViews) ? uint32_t(view + 0.5f) : 0u;   // a check view
     const float body_dial = characters >= 0.5f && characters <= 3.f ? characters : 1.f;
