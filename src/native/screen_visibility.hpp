@@ -18,6 +18,9 @@ void remove_screen_visibility(Device *device);
 void screen_visibility_frame_end(Device *device);
 // The world picture changed size: no result from before this frame is served, as after a camera jump.
 void screen_visibility_jump(uint64_t from_frame);
+// The test whose own drawing is running now: its rectangle in the scratch picture's pixels (x0, y0, x1, y1, as the game
+// passed it). The game tests depth nowhere outside it. False outside a test of ours.
+bool screen_visibility_test_rect(const Device *device, float rect[4]);
 // Writes the running answer totals per kind to the log (one line set at every look change, so phases compare).
 void screen_visibility_log(const char *when);
 

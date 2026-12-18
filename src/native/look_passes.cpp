@@ -868,10 +868,11 @@ bool LookPasses::move_shapes(Outline &o) {
 }
 
 void LookPasses::depth(D3D12_CPU_DESCRIPTOR_HANDLE target, UINT width, UINT height, D3D12_CPU_DESCRIPTOR_HANDLE world_depth,
-                       UINT world_width, UINT world_height) {
+                       UINT world_width, UINT world_height, const D3D12_RECT *part) {
     const float c[kConstants]{float(world_width), float(world_height), float(width), float(height), 0, 0, 0, 0, 1, 1, 1};
     r_->list->OMSetRenderTargets(0, nullptr, FALSE, &target);
     bind(width, height, world_depth, r_->null_srv_2d, c);
+    if (part) r_->list->RSSetScissorRects(1, part);
     r_->list->SetPipelineState(depth_pso_.Get());
     r_->list->DrawInstanced(3, 1, 0, 0);
 }
