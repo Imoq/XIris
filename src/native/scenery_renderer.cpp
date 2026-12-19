@@ -525,9 +525,14 @@ OwnOut ps_sun_own(OwnVertex o) {
  // millionths of a unit up flipped it wet and dry from frame to frame.)
  const float code=sqrt(saturate(deep/64));
  const uint depth_q=sea && deep>=0 ? (uint(clamp(code*255+.5,2,253))&~1u)|1u : code*255>=.5 ? uint(clamp(code*255+.5,2,253))&~1u : 0;   // (elsewhere even)
+ // (That rounds by half a unit 15 down, so the level came out in steps and what it mirrored had stairs for edges. The rest
+ // of the root, in 16ths of a 255th, is in the lowest 6 bits of the exact distance, its 100 000th: look_bounce.hlsl.)
+ if(water.w>.5 && depth_q) r.surface.x=(r.surface.x&~63u)|(uint(clamp(code*255,1,254)*16)&63u);
  r.paint=float4(saturate(own_colour),water.w>.5 ? (deep<-1.5 ? 1./255 : deep<0 ? 1 : depth_q/255.) : r.color.a);
+ if(water.w>.5) r.color.a=0;   // (none of the game's water over it yet: its sheets add how much of each shows, DrawKey::own_alpha)
  return r;
 }
+)" R"(
 // Only the ground layer's second draw can discard. Keep the solid shader free to test depth early.
 // Returning just the surface lets the compiler drop lighting and water work that cannot affect it.
 uint2 ps_layer(OwnVertex o) : SV_Target3 {
@@ -661,7 +666,7 @@ ID3D12PipelineState *SceneryRenderer::state(DXGI_FORMAT color,DXGI_FORMAT depth,
     p.RasterizerState.DepthBias=-int(bias);
     auto &blend=p.BlendState.RenderTarget[0]; blend.RenderTargetWriteMask=D3D12_COLOR_WRITE_ENABLE_ALL;
     blend.BlendEnable=surface.blend; blend.SrcBlend=D3D12_BLEND_SRC_ALPHA; blend.DestBlend=D3D12_BLEND_INV_SRC_ALPHA;
-    blend.BlendOp=blend.BlendOpAlpha=D3D12_BLEND_OP_ADD; blend.SrcBlendAlpha=D3D12_BLEND_SRC_ALPHA; blend.DestBlendAlpha=D3D12_BLEND_INV_SRC_ALPHA;
+    blend.BlendOp=blend.BlendOpAlpha=D3D12_BLEND_OP_ADD; blend.SrcBlendAlpha=D3D12_BLEND_ZERO; blend.DestBlendAlpha=D3D12_BLEND_ONE;   // (the solid piece's alpha stays: DrawKey::own_alpha)
     p.DepthStencilState.DepthEnable=TRUE; p.DepthStencilState.DepthWriteMask=surface.blend && !rigid?D3D12_DEPTH_WRITE_MASK_ZERO:D3D12_DEPTH_WRITE_MASK_ALL;
     p.DepthStencilState.DepthFunc=D3D12_COMPARISON_FUNC_LESS_EQUAL;
     p.NumRenderTargets=1; p.RTVFormats[0]=color; p.DSVFormat=depth; p.SampleDesc.Count=1;

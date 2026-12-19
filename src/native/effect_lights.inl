@@ -486,6 +486,7 @@ void effect_sea_note(D3DPRIMITIVETYPE type,UINT primitives) {
     auto &scene=scenery_->registry;
     s.height=0.5f*(low+high);
     if(!(high-low<0.5f) || s.x1-s.x0<4 || s.z1-s.z0<4) return;
+    water_sheet_whole_lake(s);
     // Its shape: its triangles by its corners' alpha. (Corners past the first 16,384, or indices we cannot read: its box.)
     const bool sea=high-low<0.05f && s.x1-s.x0>=32 && s.z1-s.z0>=32;
     if(scene.water_map.unlevelled.empty() && (!sea || scene.water_sheet_keys.count(scene.water_sheet_key(s)))) return;   // (nothing new in it)

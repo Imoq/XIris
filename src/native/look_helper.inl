@@ -3194,7 +3194,23 @@ bool framegen_name_steps(LookPasses::MovedNames &steps, UINT w, UINT h) const {
         x=(cx/cw*.5f+.5f)*float(w); y=(.5f-cy/cw*.5f)*float(h);
         return true;
     };
-    for (const NameAnchor &a:name_anchors_) {
+    // A plugin's nameplates belong to the name whose place is nearest on the screen, and take its step.
+    // shortcut: a plate pushed far from its own name (a crowd's stack) may take a neighbour's; the plugin would have to say whose it is.
+    std::vector<NameAnchor> names=name_anchors_;
+    for (const std::array<float,4> &p:plugin_names_) {
+        NameAnchor *mine=nullptr;
+        float nearest=FLT_MAX;
+        for (NameAnchor &a:names) {
+            float x,y;
+            if (!project(motion_now_.vp,a.world,x,y)) continue;
+            const float dx=.5f*(p[0]+p[2])-x, dy=.5f*(p[1]+p[3])-y, d=dx*dx+dy*dy;
+            if (d<nearest) { nearest=d; mine=&a; }
+        }
+        if (!mine) continue;
+        mine->rect[0]=(std::min)(mine->rect[0],p[0]); mine->rect[1]=(std::min)(mine->rect[1],p[1]);
+        mine->rect[2]=(std::max)(mine->rect[2],p[2]); mine->rect[3]=(std::max)(mine->rect[3],p[3]);
+    }
+    for (const NameAnchor &a:names) {
         if (a.rect[2]<a.rect[0] || steps.count>=LookPasses::MovedNames::kMost) continue;   // (no glyphs drawn for it)
         const float *before=a.world;
         float nearest=4.f;   // (2 units, squared)

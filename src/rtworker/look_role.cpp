@@ -2773,6 +2773,7 @@ bool Helper::bounce_pass(ID3D12GraphicsCommandList2 *list, const Slot &slot, uns
         std::memcpy(j.water_box, slot.water_box, sizeof j.water_box);
         std::memcpy(j.water_height, slot.water_height, sizeof j.water_height);
         j.water_set[0] = float(count), j.water_set[1] = slot.water < 1.f ? slot.water : 1.f;
+        j.water_set[2] = 0.0016f;   // its mirror rays' scatter: roughness 0.04 squared (0.08 until December 17: far trees smeared)
     }
     {   // (the true picture: no check view, characters as every surface)
         const float one = 1.f;

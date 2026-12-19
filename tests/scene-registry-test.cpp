@@ -271,6 +271,10 @@ int main(int argc,char **argv) {
             WaterSheet lower{2.f,0,0,40,40};   // (a lower sheet seen where the upper one is not: the lower's height)
             { const WaterSheets two=water_sheets_build({unseen,lower}); CHECK(two.at(2,2)==0.f && two.at(26,6)==2.f); }
             { WaterSheet open=unseen; water_sheet_open(open); CHECK(open.shown(9,9)>0 && open.shown(9,9)<=WaterSheet::kUnseen && open.shown(0,0)==unseen.shown(0,0)); }
+            // Lufaise Meadows' sheet takes in its whole lake; the same box at another height is another sheet, left alone.
+            WaterSheet lake{1.227f,23.2f,-29.9f,166.9f,126.1f}, other=lake; other.height=-5.f;
+            water_sheet_whole_lake(lake); water_sheet_whole_lake(other);
+            CHECK(lake.shown(9,44)==255 && lake.x1==166.9f && other.z1==126.1f);
             CHECK(unseen.shown(0,0)>200 && unseen.shown(6,1)>0 && unseen.shown(6,1)<16 && unseen.shown(9,9)==0);
             const WaterSheets faded=water_sheets_build({fading});
             CHECK(faded.at(2,2)==3.9f && faded.at(38,38)==WaterMap::kNone && faded.share[0]>.85f);
