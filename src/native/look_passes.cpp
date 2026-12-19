@@ -314,10 +314,10 @@ float4 ring_at(float2 pos) {
     }
     return best;
 }
-// The player's Brightness, Contrast, Dark Areas, Warmth and Color. Black and white stay where they are, so an HDR world's light above white
-// follows on from the picture as it did.
+// The player's Brightness, Contrast, Dark Areas, Warmth and Color. Black and white stay where they are. An HDR world's light
+// above white goes with them on its own, or sunlit sand would blaze on in a darkened picture: it follows on from white.
 float3 bent(float3 c, float s) { return s * c / (1 + (s - 1) * c); }   // 0 and 1 kept; steeper by s at 0, flatter by s at 1
-float3 graded(float2 pos, float3 c, inout float3 above) {
+float3 graded(float2 pos, float3 c, bool hdr, inout float3 above) {
     // A fine, still noise of one 8-bit step first: the curves spread the steps of a smooth sky, which would show as bands.
     const float noise = frac(52.9829189 * frac(dot(floor(pos), float2(0.06711056, 0.00583715)))) - 0.5;
     c += noise * min(1 / 255.0, min(c, 1 - c));
@@ -328,22 +328,25 @@ float3 graded(float2 pos, float3 c, inout float3 above) {
     const float most = max(c.r, max(c.g, c.b)), lift = exp2(1.5 * dark);
     c *= lerp(lift / (1 + (lift - 1) * most), 1, smoothstep(0, 0.6, most));
     c.rb = float2(bent(c, exp2(0.75 * warmth)).r, bent(c, exp2(-0.75 * warmth)).b);
-    const float l = brightness(c);
-    if (grade.z > 0) {   // dull colours more than vivid ones, and no channel past white (the hue stays)
-        const float top = max(c.r, max(c.g, c.b)), low = min(c.r, min(c.g, c.b));
-        const float more = 1 + grade.z * (1 - (top - low) / max(top, 1e-5));
-        return l + (c - l) * min(more, (1 - l) / max(top - l, 1e-5));
+    above *= exp2(grade.x + grade.y + float3(0.75, 0, -0.75) * warmth);
+    float3 whole = c + above;
+    const float l = dot(whole, float3(0.299, 0.587, 0.114));
+    float more = 1 + grade.z;
+    if (grade.z > 0) {   // dull colours more than vivid ones, and without HDR no channel past white (the hue stays)
+        const float top = max(whole.r, max(whole.g, whole.b)), low = min(whole.r, min(whole.g, whole.b));
+        more = 1 + grade.z * (1 - (top - low) / max(top, 1e-5));
+        if (!hdr) more = min(more, (1 - l) / max(top - l, 1e-5));
     }
-    const float3 whole = lerp(l, c, 1 + grade.z) + lerp(dot(above, float3(0.299, 0.587, 0.114)), above, 1 + grade.z);
+    whole = max(l + (whole - l) * more, 0);
     above = max(whole - 1, 0);
     return saturate(whole);
 }
 // world: an HDR world's light (the helper's float result, above white kept), taken through the same multiplies as the
 // picture up to the game's interface (none in it: the screen pass shows it where the finished frame is that light as the
 // game copied it, a made frame's as its real frame's); the picture itself is the same as without it.
-float4 window_colour(float4 pos, out float3 world) {
+float4 window_colour(float4 pos, bool hdr, out float3 world) {
     float4 c = resized(pos.xy);
-    float3 above = max(c.rgb - 1, 0);
+    float3 above = hdr ? max(c.rgb - 1, 0) : 0;
     c = saturate(c);
     if (sharpen > 0 && all(src_size == dst_size)) c.rgb = sharpened(int2(pos.xy), c.rgb);   // (1:1: DLSS's output)
     if (!one_to_one && cel > 0) { const float f = toned(pos.xy, c.rgb); c.rgb = saturate(c.rgb * f); above *= f; }
@@ -367,7 +370,7 @@ float4 window_colour(float4 pos, out float3 world) {
             c = float4(c.rgb * (1 - b.a) + b.rgb, c.a * (1 - b.a) + b.a);
         }
     }
-    if (any(grade != 0) || dark != 0 || warmth != 0) c.rgb = graded(pos.xy, c.rgb, above);
+    if (any(grade != 0) || dark != 0 || warmth != 0) c.rgb = graded(pos.xy, c.rgb, hdr, above);
     if (!one_to_one && ring_samples > 0) {   // other programs' outlines, under the names
         const float4 r = ring_at(pos.xy);
         c = float4(c.rgb * (1 - r.a) + r.rgb, c.a);
@@ -403,19 +406,19 @@ float4 window_colour(float4 pos, out float3 world) {
     }
     return c;
 }
-float4 ps_window(float4 pos : SV_Position) : SV_Target { float3 world; return window_colour(pos, world); }
+float4 ps_window(float4 pos : SV_Position) : SV_Target { float3 world; return window_colour(pos, false, world); }
 // Ordinary 1:1 SDR frames need neither the resize kernel nor HDR conversion or the extra effect layers.
 float4 ps_same(float4 pos : SV_Position) : SV_Target {
     one_to_one = true;
     float3 world;
-    return window_colour(pos, world);
+    return window_colour(pos, false, world);
 }
 // With an HDR world: the picture, and the world's own light beside it.
 struct Both { float4 picture : SV_Target0; float4 world : SV_Target1; };
 Both ps_window_hdr(float4 pos : SV_Position) {
     Both o;
     float3 world;
-    o.picture = window_colour(pos, world);
+    o.picture = window_colour(pos, true, world);
     o.world = float4(world, 1);
     return o;
 }
