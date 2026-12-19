@@ -82,10 +82,6 @@ class LookScene {
     Views take_views(uint32_t count);
     void give_back(const Views &views);   // free again once the GPU is past what is already submitted
     unsigned instances() const { return instances_; }
-    // The last update's own time by part, in ms (the performance pass's log line: Helper's "slow"): what the GPU is past
-    // let go, a new zone's drop, assets opened, shapes built (and how many), frames of placements, the unused swept.
-    struct Phases { float freed, dropped, opened, built, frames, swept; unsigned shapes; };
-    const Phases &phases() const { return phases_; }
     unsigned assets() const { return unsigned(shapes_.size()); }
     const char *why() const { return why_; }
     unsigned result() const { return result_; }
@@ -99,7 +95,6 @@ class LookScene {
     void close();
 
   private:
-    Phases phases_{};
     struct Pending {   // an asset whose upload the renderer has not finished yet, or whose build waits for memory
         rt::AssetSlot slot;
         ComPtr<ID3D12Resource> source;

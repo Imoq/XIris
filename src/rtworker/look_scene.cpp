@@ -587,15 +587,6 @@ void LookScene::drop_scene() {
 void LookScene::update(uint64_t completed) {
     if (!c_ || !queue_)
         return;
-    LARGE_INTEGER rate, was, now;   // (phases(): each part's own time)
-    QueryPerformanceFrequency(&rate), QueryPerformanceCounter(&was);
-    const auto took = [&] {
-        QueryPerformanceCounter(&now);
-        const float ms = float(double(now.QuadPart - was.QuadPart) * 1000. / double(rate.QuadPart));
-        was = now;
-        return ms;
-    };
-    phases_ = {};
     // What the GPU is past is let go: a large batch on a thread of its own. A zone change retires every shape of the old
     // zone at once (thousands of structures, buffers and textures), and releasing them in this pass held the new zone's
     // first hand-offs 50 to 120 ms: a long frame at every zone change. (A millisecond's worth a pass did not do: single
@@ -614,14 +605,12 @@ void LookScene::update(uint64_t completed) {
             retired_.erase(retired_.begin() + ptrdiff_t(i));
         } else
             ++i;
-    phases_.freed = took();
     // A new zone (the renderer's scene epoch): every structure goes (once the GPU is past them).
     const uint64_t epoch = uint64_t(InterlockedCompareExchange64(&c_->scene_epoch, 0, 0));
     if (epoch != epoch_) {
         drop_scene();
         epoch_ = epoch;
     }
-    phases_.dropped = took();
     // New assets: their buffer, upload fence and (alpha-tested) textures opened, the slot handed back at once.
     for (rt::AssetSlot &slot : c_->assets) {
         if (InterlockedCompareExchange(&slot.state, rt::SlotReading, rt::SlotReady) != rt::SlotReady)
@@ -665,7 +654,6 @@ void LookScene::update(uint64_t completed) {
         }
         InterlockedExchange(&slot.state, rt::SlotFree);
     }
-    phases_.opened = took();
     // Shapes whose upload the renderer's GPU has finished: built now, opaque ones first (the casters a zone starts with),
     // the first always, then within the pass's budget (the others wait for a later pass).
     uint64_t spent = 0;
@@ -696,10 +684,8 @@ void LookScene::update(uint64_t completed) {
                 }
             } else
                 InterlockedIncrement(&c_->assets_built);
-            ++phases_.shapes;
             pending_.erase(pending_.begin() + ptrdiff_t(i));
         }
-    phases_.built = took();
     // Every frame of placements this zone, oldest first: its structure (or the previous one, unchanged), kept a while.
     for (;;) {
         rt::FrameSlot *oldest = nullptr;
@@ -734,7 +720,6 @@ void LookScene::update(uint64_t completed) {
         newest_frame_ = oldest->frame > newest_frame_ ? oldest->frame : newest_frame_;
         InterlockedExchange(&oldest->state, rt::SlotFree);
     }
-    phases_.frames = took();
     // Shapes no placement has named for kUnused renderer frames and no kept structure names (each names only shapes
     // used at or after the frame it was built for).
     uint64_t named = UINT64_MAX;
@@ -749,7 +734,6 @@ void LookScene::update(uint64_t completed) {
         retire(std::move(it->second));
         it = shapes_.erase(it);
     }
-    phases_.swept = took();
 }
 
 void LookScene::close() {

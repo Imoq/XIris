@@ -859,13 +859,6 @@ class Helper {
     // write them to look-times.csv from a copy (formatting them here would hold the renderer's queue, which waits on us
     // with a one-second rescue).
     bool times_ = false, passes_ = false, passed_[kRing]{};
-    // The performance pass's switches (only with the timestamps on, so never in play): a file perf-<name>.flag beside us
-    // puts that change's old way back, so one running game times both. Read every 30th hand-off (perf_poll).
-    static constexpr const wchar_t *kPerfFlags[] = {L"lamps-full", L"paths-full", L"paths-each"};
-    std::wstring perf_folder_;
-    uint32_t perf_old_ = 0;   // bit i: kPerfFlags[i]'s file is there
-    bool perf_old(unsigned i) const { return (perf_old_ >> i) & 1; }
-    void perf_poll();
     static constexpr unsigned time_stride_ = kTimePoints;
     void cost_add(unsigned r);
     uint8_t time_order_[kRing][kTimePoints]{};   // the points the slot's job marked, in order
@@ -1595,7 +1588,6 @@ HRESULT Helper::start() {
         const DWORD length = GetModuleFileNameW(nullptr, path, MAX_PATH);
         if (wchar_t *slash = length && length < MAX_PATH ? wcsrchr(path, L'\\') : nullptr) {
             *slash = 0;
-            perf_folder_ = path;
             time_flag_ = std::wstring(path) + L"\\look-times.flag";
             time_csv_ = std::wstring(path) + L"\\look-times.csv";
             time_rows_.resize(kTimeRows);
@@ -1995,7 +1987,7 @@ bool Helper::sun_pass(ID3D12GraphicsCommandList2 *list, Opened &g, const Slot &s
     bool lamp_half = false;
     if (lamps) {   // (this job's lamp block, fill_lamps; the picture's own flags)
         lamp_soft = lamp_block_soft_ && lamp_soft_job_ && g.lamp_soft_heap;
-        lamp_half = lamp_soft && !lamp_block_.more[0] && g.desc.views != 2 && !(j.edge > 0.f) && !perf_old(0);
+        lamp_half = lamp_soft && !lamp_block_.more[0] && g.desc.views != 2 && !(j.edge > 0.f);
         lamp_block_.set[2] = (slot.lamp_marked != 0 ? 1u : 0u) | (g.paint ? 2u : 0u) | (lamp_half ? 4u : 0u);   // (bit 1: the layered own colour, t9)
         lamp_block_.set[3] = lamp_soft;
         std::memcpy(lamp_constant_values_ + r * kLampBlock, &lamp_block_, sizeof lamp_block_);
@@ -3005,8 +2997,7 @@ bool Helper::traced_pass(ID3D12GraphicsCommandList2 *list, Opened &g, const Slot
     const float bounces = slot.traced_set[TracedBounces];
     j.traced[0] = (bounces >= 2.5f ? 3u : bounces >= 1.5f ? 2u : 1u) | (g.paint ? 256u : 0u) |   // (bit 8: the layered own colour)
                   (g.paint && (slot.traced_flags & TracedWaterDepth) ? 512u : 0u) |              // (bit 9: its depth under our own water)
-                  (g.sky && (slot.traced_flags & TracedSkyRound) ? 1024u : 0u) |                 // (bit 10: the game's sky round the eye)
-                  (perf_old(1) ? 0u : 8192u | (perf_old(2) ? 0u : 16384u));                      // (bit 13: a path goes past a hit one time in two; 14: a wave together)
+                  (g.sky && (slot.traced_flags & TracedSkyRound) ? 1024u : 0u);                  // (bit 10: the game's sky round the eye)
     const float view = slot.traced_set[TracedView], characters = slot.traced_set[TracedCharacters];
     j.traced[1] = view >= 0.5f && view < float(TracedViews) ? uint32_t(view + 0.5f) : 0u;   // a check view
     const float body_dial = characters >= 0.5f && characters <= 3.f ? characters : 1.f;
@@ -4010,19 +4001,8 @@ void Helper::serve(uint64_t n) {
 #endif
     queue_->Signal(between_done_.Get(), n);
     served_ = n;
-    if (times_ && n % 30 == 0) {   // (after the answer is queued: the renderer's queue never waits on this)
+    if (times_ && n % 30 == 0)   // (after the answer is queued: the renderer's queue never waits on this)
         time_poll();
-        perf_poll();
-    }
-}
-
-void Helper::perf_poll() {
-    uint32_t old = 0;
-    for (unsigned i = 0; i < sizeof kPerfFlags / sizeof *kPerfFlags; ++i)
-        if (GetFileAttributesW((perf_folder_ + L"\\perf-" + kPerfFlags[i] + L".flag").c_str()) != INVALID_FILE_ATTRIBUTES)
-            old |= 1u << i;
-    if (old != perf_old_ && (perf_old_ = old, log()))
-        fprintf(log_, "perf: old ways now 0x%x (hand-off %llu)\n", old, static_cast<unsigned long long>(served_)), fflush(log_);
 }
 
 void Helper::serve_written() {
@@ -4711,12 +4691,8 @@ int Helper::run() {
             code = 5;
             break;
         }
-        LARGE_INTEGER loop_rate, loop_from, loop_scene, loop_served;   // (the performance pass's "slow" line, timestamps on)
-        QueryPerformanceFrequency(&loop_rate), QueryPerformanceCounter(&loop_from);
-        loop_scene = loop_from;
 #ifdef XI12_SUN
         scene_.update(fence_->GetCompletedValue());   // new assets and placements, before the frames that trace them
-        QueryPerformanceCounter(&loop_scene);
         for (const std::string &failure : scene_.failures())   // (xiris.log only counts them)
             if (log())
                 fprintf(log_, "sun: %s\n", failure.c_str()), fflush(log_);
@@ -4732,23 +4708,6 @@ int Helper::run() {
         InterlockedExchange(&c_->sun_assets, LONG(scene_.assets()));
 #endif
         serve_written();
-        QueryPerformanceCounter(&loop_served);
-        if (times_ && log()) {   // a pass of ours that held the renderer's hand-off 4 ms or more, and where it went
-            const double ms = 1000. / double(loop_rate.QuadPart), scene = double(loop_scene.QuadPart - loop_from.QuadPart) * ms,
-                         all = double(loop_served.QuadPart - loop_from.QuadPart) * ms;
-            if (all >= 4.) {
-#ifdef XI12_SUN
-                const LookScene::Phases &p = scene_.phases();
-                fprintf(log_, "slow: %.1f ms before hand-off %llu was answered: the scene %.1f (let go %.1f, a new zone's drop %.1f, opened %.1f, "
-                              "built %.1f for %u shapes, placements %.1f, swept %.1f), the rest and the job's recording %.1f\n",
-                        all, static_cast<unsigned long long>(served_), scene, double(p.freed), double(p.dropped), double(p.opened),
-                        double(p.built), p.shapes, double(p.frames), double(p.swept), all - scene);
-#else
-                fprintf(log_, "slow: %.1f ms before hand-off %llu was answered\n", all, static_cast<unsigned long long>(served_));
-#endif
-                fflush(log_);
-            }
-        }
         for (unsigned r = 0; r < kRing; ++r)
             collect(r);
 #ifdef XI12_SUN

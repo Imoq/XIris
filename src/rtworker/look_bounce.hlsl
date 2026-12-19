@@ -1377,16 +1377,13 @@ bool truth_pixel(uint2 px, inout uint rng, uint bounces, bool cached, out float3
         // after the spot's own rays, so nothing of it is held across them: read before them, and its light kept from one
         // bounce to the next, this pass took a sixth longer in the open, where neither use doubles the other.
         float3 given = 0;
-        // A path goes past a hit one time in two (traced_job.x's bit 13): the meters hold the light after any hit, so one
+        // A path goes past a hit one time in two: the meters hold the light after any hit, so one
         // that ends early is this pixel's 1- or 2-bounce picture this frame, and the grain remover takes the mix. Three
         // bounces then trace 1.75 on average: 3 to 3.6 ms less at 5120 x 2160 where paths do not reach the sky.
-        // (Bit 14: the choice is the wave's, its first lane's for all. Each pixel choosing for itself saved a quarter as
+        // (The choice is the wave's, its first lane's for all. Each pixel choosing for itself saved a quarter as
         // much: a wave's lanes run in step, and one going on holds the others' time.)
         bool end = k + 1 == bounces;
-        if (!end && cached && (traced_job.x & 8192)) {
-            const float chance = truth_random(rng);
-            end = ((traced_job.x & 16384) ? WaveReadLaneFirst(chance) : chance) < 0.5;
-        }
+        if (!end && cached) end = WaveReadLaneFirst(truth_random(rng)) < 0.5;
         const bool gives = tune.y > 0 && any(s.fill), last = cached && end;
         if (gives || last) {
             float open_here;
