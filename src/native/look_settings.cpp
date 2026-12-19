@@ -487,6 +487,12 @@ std::string look_describe(const LookOptions &o) {
         snprintf(sharp, sizeof sharp, ", sharpened %.0f %%", 100 * o.sharpen);
         s += sharp;
     }
+    if (o.picture_brightness != 0.f || o.picture_contrast != 0.f || o.picture_dark != 0.f || o.picture_color != 0.f || o.picture_warmth != 0.f) {
+        char line[144];
+        snprintf(line, sizeof line, ", picture brightness %+.0f %%, contrast %+.0f %%, dark areas %+.0f %%, color %+.0f %%, warmth %+.0f %%",
+                 100 * o.picture_brightness, 100 * o.picture_contrast, 100 * o.picture_dark, 100 * o.picture_color, 100 * o.picture_warmth);
+        s += line;
+    }
     if (o.cel && o.cel_shade > 0.f) {
         char line[64];
         snprintf(line, sizeof line, ", cel shading tones %.0f %% (%.0f)", 100 * o.cel_shade, o.cel_tones);
@@ -612,7 +618,6 @@ std::string look_describe(const LookOptions &o) {
         if (o.lamps_balls) s += ", lamp lights shown as balls (a check)";
         if (o.lamps_heat) s += ", our lights alone in false colour, labelled (a check)";
         if (o.lamps_body) s += ", lamps lighting their own lantern";
-        if (o.lamps_plants) s += ", glowing plants and mushrooms as lamps";   // (which glowing things count as lamps)
         if (!o.lamps_crystals) s += ", crystals not as lamps";
     }
     if (o.lamps_all && ((o.sun && o.sun_own && o.lamps_own) || (o.sun_bounce && o.bounce_lamp_strength > 0.f))) s += ", every lamp in view lit";

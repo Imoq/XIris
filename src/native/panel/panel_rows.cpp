@@ -275,6 +275,15 @@ std::vector<Row> display(const C &c) {
         toggle("aniso", "Anisotropic Filtering (16x)", "Keeps textures such as roads, floors and walls sharp when viewed at an angle."),
         slider("sharpen", "Sharpening", 0, 100, PCT, 100, "Adjusts how crisp edges and fine details appear after upscaling or at "
             "100% render scale. Menus and nameplates are unaffected."),
+        slider("picture_brightness", "Brightness", -100, 100, "%+.0f%%", 100, "Makes the world brighter or darker. Black and white stay as they are. Menus, chat and nameplates are unaffected."),
+        slider("picture_contrast", "Contrast", -100, 100, "%+.0f%%", 100, "Raises or lowers the difference between light and dark. High values make dark places darker. "
+            "Menus, chat and nameplates are unaffected."),
+        slider("picture_dark", "Dark Areas", -100, 100, "%+.0f%%", 100, "Brightens or darkens only the dark parts of the world, such as caves and shade, "
+            "and leaves the rest as it is. Menus, chat and nameplates are unaffected."),
+        slider("picture_color", "Color", -100, 100, "%+.0f%%", 100, "Makes colors richer or paler. Dull colors gain more than colors that are already vivid; "
+            "-100% is black and white. Menus, chat and nameplates are unaffected."),
+        slider("picture_warmth", "Warmth", -100, 100, "%+.0f%%", 100, "Makes colors warmer (more orange) or cooler (more blue). Black and white stay as they are. "
+            "Menus, chat and nameplates are unaffected."),
         slider("draw_distance", "Draw Distance", 0, 2000, "%.0f", 1, "Extends how far away scenery is drawn. Higher values "
             "reveal more of the zone but can reduce performance. Values from 0 to 100 retain the game's original "
             "draw distance; this setting cannot shorten it. Adjust distant fog and lighting on their respective "
@@ -470,8 +479,6 @@ std::vector<Row> lamps(const C &c) {
         toggle("lamps_body", "Illuminated Lanterns", "Makes lantern glass glow evenly from within, including surfaces facing away from the light.").indent(1).off(off),
         toggle("lamps_crystals", "Crystal Lighting", "Allows glowing crystals, Home Points, Waypoints and similar objects to "
             "illuminate nearby surfaces in their own colors.").indent(1).off(off),
-        toggle("lamps_plants", "Glowing Plant Lighting", "Allows supported glowing plants and mushrooms to illuminate nearby "
-            "surfaces instead of only appearing to glow.").indent(1).off(off),
         toggle("lamps_all", "All Lamps in View", "Allows up to 512 lamps within range to illuminate the scene instead of the "
             "nearest 32. Useful in areas with many lights, but may reduce performance.").indent(1).off(off),
         slider("lamp_strength", "Lamp Intensity", 0, 300, PCT, 100, "Adjusts the brightness of environmental lights. 100% uses "
@@ -828,7 +835,8 @@ const std::vector<Page> &layout() {
             { "Cutscenes", nullptr, { "cutscene_speed" } } } },
         { "image", "Image Quality", nullptr, {
             { "Resolution & Upscaling", nullptr, { "@dlss", "upscaler", "dlss", "world" } },
-            { "Detail & Distance", nullptr, { "sharpen", "detail", "aniso", "draw_distance" } } } },
+            { "Detail & Distance", nullptr, { "sharpen", "detail", "aniso", "draw_distance" } },
+            { "Picture Adjustment", nullptr, { "picture_brightness", "picture_contrast", "picture_dark", "picture_color", "picture_warmth" } } } },
         { "light", "Light & Shadow", "The World", {
             { "Sun & Moon", "sun_own", { "@sun", "sun_strength", "sun_tilt", "sun_soft", ">sun_size", "rock_soft" } },
             { "Shadows", nullptr, { "sun_darkness", "sun_characters_shade", "paint_shade" } },
@@ -839,7 +847,7 @@ const std::vector<Page> &layout() {
             { "Distance", nullptr, { "draw_light" } } } },
         { "lamps", "Environmental Lighting", nullptr, {
             { "Lamps", "lamps_own", { "lamp_strength", "bounce_lamp_strength", "lamp_reach", "lamp_size", "lamps_all" } },
-            { "Light Sources", nullptr, { "lamps_crystals", "lamps_plants", "lamps_flames" } },
+            { "Light Sources", nullptr, { "lamps_crystals", "lamps_flames" } },
             { "Glows", nullptr, { "lamps_body", "halos" } },
             { "Characters", nullptr, { "traced_bodies", "glow_light" } },
             { "Distance", nullptr, { "lamps_far" } } } },
@@ -1109,7 +1117,7 @@ namespace {
 const std::unordered_map<std::string, const char *> OLD_NAMES = {
     { "hdr_white", "Brightness (Paper White)" }, { "sun_tilt", "Sun & Moon Path Tilt" }, { "sun_size", "Sun & Moon Size" },
     { "paint_shade", "Baked Shading" }, { "bounce_lamp_strength", "Lamp GI Intensity" }, { "lamp_size", "Lamp Size" },
-    { "lamps_crystals", "Crystals Give Light" }, { "lamps_plants", "Glowing Plant Lights" },
+    { "lamps_crystals", "Crystals Give Light" },
     { "lamps_flames", "Flame-First Lamps (Trial)" }, { "lamps_body", "Lanterns Glow From Within" }, { "spell_most", "Most Effect Lights" },
     { "material_maps", "Material Maps (Trial)" }, { "water", "Water (Trial)" },
     { "cel_fade", "Line Distance" }, { "dlss5_automask", "NVIDIA's Skin Mask" }, { "dlss5_mix", "XIris's Mixing" },
@@ -1161,11 +1169,11 @@ std::string command(const std::string &key, const std::string &value) {
 // path tracing, DLSS last.
 const std::vector<std::string> &order() {
     static const std::vector<std::string> list = { "look", "preset", "world", "vsync", "hdr", "hdr_white", "hdr_peak", "hdr_sun", "hdr_sky", "fps_limit", "fps_background", "cutscene_speed",
-        "detail", "aniso", "sharpen", "cel", "cel_outline", "cel_width", "cel_detail", "cel_fade", "cel_shade", "cel_tones",
+        "detail", "aniso", "sharpen", "picture_brightness", "picture_contrast", "picture_dark", "picture_color", "picture_warmth", "cel", "cel_outline", "cel_width", "cel_detail", "cel_fade", "cel_shade", "cel_tones",
         "rock_soft", "sun_size", "sun_soft", "sun_maps", "sun_tilt", "night",
         "bounce_strength", "bounce_sky", "bounce_back", "bounce_colour", "bounce_lamp_strength",
         "cave_light", "min_light", "glow_light", "sun_bounce", "lamp_strength", "lamp_reach", "lamp_size", "lamps_far",
-        "lamps_body", "lamps_plants", "lamps_crystals", "lamps_all", "lamps_flames", "water", "sky_living", "sky_colour", "sky_glow", "sky_sunlight", "sky_tint", "draw_distance", "draw_fog", "draw_light",
+        "lamps_body", "lamps_crystals", "lamps_all", "lamps_flames", "water", "sky_living", "sky_colour", "sky_glow", "sky_sunlight", "sky_tint", "draw_distance", "draw_fog", "draw_light",
         "lamps_own", "ao_strength", "ao_radius",
         "traced_bounces", "traced_bodies", "traced_lamps", "traced_preset", "traced_shine", "traced_rough",
         "traced", "effect_light", "spell_light", "ability_light", "skill_light", "monster_light", "pet_light", "item_light",

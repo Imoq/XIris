@@ -128,7 +128,7 @@ int main() {
         CHECK(s.sun_bounce == 1 && s.bounce_strength == 0.75f && s.bounce_sky == 1.f && s.bounce_colour == 0.75f && s.bounce_floor == 0.35f &&
               s.bounce_lamp_strength == 1.5f && s.bounce_caves == 1 && s.bounce_ours == 1 && s.cave_light == 1.f && s.min_light == 0.75f && s.glow_light == 0.5f);
         CHECK(s.lamps_own == 1 && s.lamp_strength == 1.75f && s.lamp_reach == 3.f && s.lamp_size == 0.f &&
-              s.lamps_body == 1 && s.lamps_all == 0 && s.lamps_balls == 0 && s.lamps_plants == 0);
+              s.lamps_body == 1 && s.lamps_all == 0 && s.lamps_balls == 0);
         CHECK(s.ao == 1 && s.ao_strength == 1.f && s.ao_radius == 2.5f && s.shaft_strength == 0.f);
         // The quality presets: each sets only its own keys (never DLSS, path tracing's switch, the frame limit or a look
         // dial); a change to one of them is "custom" (0); Off switches the sun off and back on with the next; an unknown
@@ -725,10 +725,8 @@ int main() {
                 LookOptions before = lb; CHECK(!look_apply_command(lb, bad) && lb == before);
             }
         }
-        // Which glowing things are lamps: plants and mushrooms not at the start, crystals yes (and windows, with no switch); each a switch,
-        // said with lamps as our own lights where it differs from the start.
-        CHECK(LookOptions{}.lamps_plants == 0 && LookOptions{}.lamps_crystals == 1);
-        CHECK(look_values(LookOptions{}).find("\nlamps_plants=0\nlamps_crystals=1\n") != npos);
+        // Crystals are lamps at the start (and windows, with no switch): said with lamps as our own lights where it differs.
+        CHECK(LookOptions{}.lamps_crystals == 1 && look_values(LookOptions{}).find("\nlamps_crystals=1\n") != npos);
         // DLSS 5, a trial: off at first and from XIris's start, tone and detail at the model's whole change (where the
         // community's tools start them), skin detail at 0 (on the game's painted faces it roughens the skin), its own skin
         // mask on, its model NVIDIA's default, one pass; it brings the helper and the motion picture, and goes with the master.
@@ -825,6 +823,9 @@ int main() {
                   look_apply_command(n, "dlss5 amount 1"));
             // The limits as the helper takes them: none at 100 %, not at all at 0 %, 1.75 times at 50 %.
             CHECK(look_dlss5_limit(0.f) == 1.f && look_dlss5_limit(1.f) > 1e5f && look_dlss5_limit(0.5f) == 1.75f);
+            // Only NVIDIA's "not supported" blames the card; a refused file is named, and every other code still gives a reason.
+            CHECK(std::strstr(look_dlss5_refusal(0xBAD00001u), "RTX 50") && std::strstr(look_dlss5_refusal(0xBAD00004u), "patched"));
+            CHECK(std::strstr(look_dlss5_refusal(0xBAD0000Cu), "newer NVIDIA driver") && std::strstr(look_dlss5_refusal(0), "xiris-helper.log"));
             for (auto bad : {"dlss5 preset", "dlss5 preset custom", "dlss5 size", "dlss5 size ultra", "dlss5 keep 2", "dlss5 colors -1",
                              "dlss5 brighten", "dlss5 lights maybe", "dlss5 compare", "dlss5 sky 1.5"}) {
                 LookOptions before = n; CHECK(!look_apply_command(n, bad) && n == before);
@@ -892,11 +893,10 @@ int main() {
             LookOptions lg = s;
             CHECK(look_apply_command(lg, "sun on") && look_apply_command(lg, "sun own on") && look_apply_command(lg, "lamps on"));
             const auto d = look_describe(lg);
-            CHECK(d.find("plants and mushrooms") == npos && d.find("crystals not") == npos);
-            CHECK(look_apply_command(lg, "lamps plants on") && lg.lamps_plants == 1 && look_apply_command(lg, "lamps crystals off") &&
-                  lg.lamps_crystals == 0);
+            CHECK(d.find("crystals not") == npos);
+            CHECK(look_apply_command(lg, "lamps crystals off") && lg.lamps_crystals == 0);
             const auto e = look_describe(lg);
-            CHECK(e.find("glowing plants and mushrooms as lamps") != npos && e.find("crystals not as lamps") != npos);
+            CHECK(e.find("crystals not as lamps") != npos);
             CHECK(look_apply_command(lg, "lamps crystals toggle") && lg.lamps_crystals == 1);
             for (auto bad : {"lamps plants", "lamps crystals maybe"}) {
                 LookOptions before = lg; CHECK(!look_apply_command(lg, bad) && lg == before);
@@ -1338,6 +1338,18 @@ int main() {
         CHECK(v.find("\naniso=1\nsharpen=0.500\n") != std::string::npos && v.find("\nsun_tilt=-20.000\n") != std::string::npos);
         CHECK(look_describe(w).find("16x texture filtering") != std::string::npos && look_describe(w).find("sharpened 50 %") != std::string::npos);
         CHECK(look_describe(w).find("the sun's path turned 20 degrees toward the north") != std::string::npos);
+        // Brightness, Contrast, Dark Areas, Color and Warmth: none at start; kept with Lighting Off, not with the master off or under a view.
+        CHECK(start.picture_brightness == 0.f && start.picture_contrast == 0.f && start.picture_dark == 0.f && start.picture_color == 0.f && start.picture_warmth == 0.f);
+        LookOptions pic = start; look_preset(pic, LookPresetOff);
+        CHECK(look_apply_command(pic, "picture brightness 0.2") && look_apply_command(pic, "picture contrast -0.3") && look_apply_command(pic, "picture color 0.004") &&
+              look_apply_command(pic, "picture dark 0.5") && look_apply_command(pic, "picture warmth -0.4"));
+        CHECK(look_effective(pic).picture_dark == 0.5f && look_effective(pic).picture_warmth == -0.4f);
+        CHECK(!pic.sun && look_effective(pic).picture_brightness == 0.2f && look_effective(pic).picture_contrast == -0.3f && look_effective(pic).picture_color == 0.f);
+        LookOptions viewed_pic = pic; viewed_pic.view = ViewMotion;
+        CHECK(look_effective(viewed_pic).picture_brightness == 0.f && look_effective(viewed_pic).picture_contrast == 0.f &&
+              look_effective(viewed_pic).picture_dark == 0.f && look_effective(viewed_pic).picture_warmth == 0.f);
+        pic.look = 0;
+        CHECK(look_effective(pic).picture_brightness == 0.f && look_effective(pic).picture_contrast == 0.f);
         // Cel Shading: off at start with its values kept; its switch, its commands and their ranges, the values list;
         // neither the outlines nor the tones while the switch or the master is off, or under a diagnostics view.
         CHECK(start.cel == 0 && start.cel_outline == 0.8f && start.cel_width == 2.5f && start.cel_shade == 0.5f && start.cel_tones == 3.f);

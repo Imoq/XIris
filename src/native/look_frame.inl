@@ -196,7 +196,8 @@ bool look_copy_draw(D3DPRIMITIVETYPE type,UINT prims,const void *data,UINT strid
         if (look_used_.look && world_depth_) motion_frame();   // the world picture is complete here
         helper_handed_=helper_between_shown_=helper_between_made_=framegen_cut_=false; framegen_count_=0;
         if (look_used_.look && look_used_.helper) helper_round_trip();   // out to the helper and back
-        if (look_used_.look && (look_used_.resize || (look_used_.names_after && names_drawn_) || body_drawn_ || motion_view_srv_.ptr || look_used_.helper || look_used_.cel_outline>0.f || look_used_.cel_shade>0.f || rings_frame_==r_.frame))
+        if (look_used_.look && (look_used_.resize || (look_used_.names_after && names_drawn_) || body_drawn_ || motion_view_srv_.ptr || look_used_.helper || look_used_.cel_outline>0.f || look_used_.cel_shade>0.f || rings_frame_==r_.frame ||
+            picture_grade().any()))
             through_w=make_window_image();
         if (through_w) ++look_final_copies_;
     } else if (after_final_copy_ && window_image_ready_ && src==world_picture_ && rt_->img!=backbuffer_->img &&
@@ -249,6 +250,9 @@ bool ring_inputs(LookPasses::Ring &ring,UINT w,UINT h) {   // (w x h: the window
     ring.jitter[0]=jitter_now_[0]; ring.jitter[1]=jitter_now_[1];
     return true;
 }
+// The player's own Brightness, Contrast, Color, Dark Areas and Warmth (none under a diagnostics view: look_effective).
+LookPasses::Grade picture_grade() const { return {look_used_.picture_brightness,look_used_.picture_contrast,look_used_.picture_color,
+    look_used_.picture_dark,look_used_.picture_warmth}; }
 // W = the world picture at the bound target's size (the window), with the names layer over it. With the helper's
 // result this frame, W is made from that instead (the world picture's size at Stage 4).
 bool make_window_image() {
@@ -288,7 +292,7 @@ bool make_window_image() {
     // An HDR world's light beside W (the helper's float result this frame, not a check view): to the screen at Present.
     const bool hdr=helper_handed_ && helper_hdr_ && !helper_between_shown_ && !motion_view_srv_.ptr;
     look_passes_.window(out.rtv_handle(this,0),w,h,world,source_w,source_h,layer ? &names : nullptr,look_used_.resize!=0,nullptr,
-        motion_view_srv_.ptr ? 0.f : look_used_.sharpen,nullptr,nullptr,outlined ? &outline : nullptr,body,hdr ? &hdr_world_ : nullptr,   // (not a check view)
+        motion_view_srv_.ptr ? 0.f : look_used_.sharpen,picture_grade(),nullptr,nullptr,outlined ? &outline : nullptr,body,hdr ? &hdr_world_ : nullptr,   // (not a check view)
         0.f,true,ringed ? &ring : nullptr);   // (a larger world picture: the sharp shrink in two passes)
     if (hdr) hdr_world_frame_=r_.frame;
     if (helper_handed_ && motion_stats_frame_==r_.frame) {   // a motion statistics frame: the finished picture too

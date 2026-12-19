@@ -319,7 +319,7 @@ int main() {
         for (size_t i = 0; i + 1 < shadows.size(); ++i)
             if (shadows[i].key == "sun_soft") CHECK(shadows[i + 1].key == "sun_size" && shadows[i + 1].indent == 1);
         // Every setting in view: those once in Fine-tune folds are on their tabs.
-        CHECK(has("light", v, "sun_tilt") && has("light", v, "lamps_plants") && has("display", v, "cutscene_speed"));
+        CHECK(has("light", v, "sun_tilt") && has("light", v, "lamps_crystals") && has("display", v, "cutscene_speed"));
         // Shadow maps chosen where the card has none: ray tracing runs, and its rows are there.
         Values ray_only = v;
         ray_only["sun_maps"] = "1";
@@ -396,13 +396,13 @@ int main() {
                 return keys;
             };
             const auto lamp = names("Lamp intensity"), dark = names("dark"), bounces = names("  light   BOUNCES ");
-            CHECK(!lamp.empty() && lamp[0] == "lamp_strength" && std::count(dark.begin(), dark.end(), "min_light") == 1 && dark[0] == "sun_darkness");
+            CHECK(!lamp.empty() && lamp[0] == "lamp_strength" && std::count(dark.begin(), dark.end(), "min_light") == 1 && dark[0] == "picture_dark" && dark[1] == "sun_darkness");
             CHECK(!bounces.empty() && bounces[0] == "traced_bounces" && names("").empty() && names("   ").empty() && names("zzzz").empty());
             CHECK(search("water", all_rows(v))[0].page == page_of("surfaces"));
             // ... and by the name a setting had before.
             for (const auto &[old, key] : std::map<std::string, std::string>{ { "Brightness (Paper White)", "hdr_white" }, { "Sun & Moon Path Tilt", "sun_tilt" },
                      { "Sun & Moon Size", "sun_size" }, { "Baked Shading", "paint_shade" }, { "Lamp GI Intensity", "bounce_lamp_strength" }, { "lamp size", "lamp_size" },
-                     { "Crystals Give Light", "lamps_crystals" }, { "Glowing Plant Lights", "lamps_plants" }, { "Flame-First Lamps", "lamps_flames" },
+                     { "Crystals Give Light", "lamps_crystals" }, { "Flame-First Lamps", "lamps_flames" },
                      { "Lanterns Glow From Within", "lamps_body" }, { "Most Effect Lights", "spell_most" }, { "Material Maps", "material_maps" },
                      { "Water (Trial)", "water" }, { "Line Distance", "cel_fade" }, { "NVIDIA's Skin Mask", "dlss5_automask" },
                      { "XIris's Mixing", "dlss5_mix" }, { "Keep XIris's Lighting", "dlss5_keep" }, { "DLSS 5 Colors", "dlss5_colors" }, { "Keep Bright Lights", "dlss5_lights" },
@@ -632,6 +632,42 @@ int main() {
         frame();
         CHECK(sent == (std::vector<std::string>{ "defaults", command("dlss", "1") }) && listed(L"Nul_.txt") && !listed(L"Nul.txt"));
     }
+    // With no add-on the game's own word names the character (in_world), each with their own settings.
+    write(characters / L"Anna.txt", "dlss=2\n");
+    write(characters / L"Bert.txt", "dlss=3\n");
+    const auto world = [&](uint32_t id, const char *name) { sent.clear(); in_world(id, name); frame(); };
+    const std::vector<std::string> anna{ "defaults", command("dlss", "2") }, bert{ "defaults", command("dlss", "3") };
+    world(9, "Nul"), world(0, "");   // (whom the commands above named: in the world, then gone)
+    CHECK(sent.empty());
+    world(1, "");      // (in the world, the name not there yet)
+    CHECK(sent.empty());
+    world(1, "Anna");
+    CHECK(sent == anna);
+    world(1, "Anna");
+    CHECK(sent.empty());
+    world(0, ""), world(1, "Anna");   // zoning: nothing sent again
+    CHECK(sent.empty());
+    world(0, ""), world(2, "Bert");   // another character: theirs, and a change is kept for them alone
+    CHECK(sent == bert);
+    command("cel on"), frame();
+    CHECK(read(characters / L"Bert.txt").find("cel=1") != std::string::npos && read(characters / L"Anna.txt") == "dlss=2\n");
+    write(characters / L"Bert.txt", "dlss=3\n");
+    world(0, ""), world(1, "Anna");   // and back
+    CHECK(sent == anna);
+    // An add-on's name goes before the game's (one changed on the screen, say), given before the world or in it ...
+    world(0, ""), command("character Bert"), frame();
+    CHECK(sent == bert);
+    world(2, "Someone");
+    CHECK(sent.empty());
+    world(0, ""), world(1, "Someone"), sent.clear();
+    command("character Anna"), frame();
+    CHECK(sent == anna);
+    world(1, "Someone");
+    CHECK(sent.empty());
+    // ... for that character only: with the add-on unloaded since, the next one is named by the game.
+    world(0, ""), world(2, "Bert");
+    CHECK(sent == bert);
+    in_world(0, "");
     // Path tracing's Character Brightness saved under its older name, before it took in the sun's share: that 1.3 is
     // today's 1, so a saved 1.5 comes over as 1.5 / 1.3 and the character looks as it did.
     sent.clear();

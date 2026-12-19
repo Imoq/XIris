@@ -348,6 +348,15 @@ uintptr_t ZoneEnvironment::local_entity(uint32_t *index) {
     return entity;
 }
 
+uint32_t ZoneEnvironment::local_name(char (&name)[29]) {
+    std::memset(name, 0, sizeof name);
+    const auto entity = local_entity();
+    if (!entity)
+        return 0;
+    std::memcpy(name, reinterpret_cast<const void *>(entity + 0x7C), 28);
+    return local_id_;
+}
+
 void ZoneEnvironment::end_frame() {
     if (active_ == this && !fresh_)
         ++frames_without_light_;

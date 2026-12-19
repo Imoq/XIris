@@ -104,6 +104,7 @@ struct EffectSeen {
     uint32_t chain[8]{}; uint32_t links=0, file=0, action=0;
     uintptr_t script=0; bool status=false, ended=false;
     uintptr_t actors[2]{};
+    uintptr_t rides=0;   // without a running script: the actor its generator copy is fixed to (+0x3c; effect_body_glow), 0: none
 };
 static bool effect_seen(uintptr_t element,EffectSeen &s) {
     if(!effect_light_tables.clone) return false;
@@ -111,7 +112,7 @@ static bool effect_seen(uintptr_t element,EffectSeen &s) {
         const auto handle=*reinterpret_cast<const uintptr_t *>(element+0xfc);
         uintptr_t p=handle ? *reinterpret_cast<const uintptr_t *>(handle) : 0;
         if(!p || *reinterpret_cast<const uintptr_t *>(p)!=effect_light_tables.clone) return false;
-        const auto owner=*reinterpret_cast<const uintptr_t *>(p+0x64);
+        const auto owner=*reinterpret_cast<const uintptr_t *>(p+0x64),rides=*reinterpret_cast<const uintptr_t *>(p+0x3c);
         while(s.links<8) {
             s.chain[s.links++]=*reinterpret_cast<const uint32_t *>(p+0x20);
             const auto parent=*reinterpret_cast<const uintptr_t *>(p+0x28);
@@ -134,6 +135,7 @@ static bool effect_seen(uintptr_t element,EffectSeen &s) {
             }
             s.ended=owner_class==effect_light_tables.ended;
         }
+        if(!owner || s.ended) s.rides=rides;
         return true;
     } __except(EXCEPTION_EXECUTE_HANDLER) { return false; }
 }
@@ -326,6 +328,8 @@ void effect_light_corners_stream(UINT first,UINT count) {
 // Each group's strength (Effect Lighting's sliders), 0 for none.
 float effect_group_dial(uint32_t group) const {
     const auto &o=look_used_;
+    if(group==EffectBodies) return o.lamps_flames ? 1.f : 0.f;   // (Realistic Light Sources' own, not Effect Lighting's)
+    if(!o.effect_light) return 0.f;
     switch(group) {
     case EffectSpells: return o.spell_light;   case EffectAbilities: return o.ability_light; case EffectSkills: return o.skill_light;
     case EffectMonsters: return o.monster_light; case EffectPets: return o.pet_light;     case EffectItems: return o.item_light;
@@ -334,13 +338,21 @@ float effect_group_dial(uint32_t group) const {
     }
 }
 bool effect_lights_wanted() const {
-    if(!look_used_.effect_light || !look_used_.lamps_own || !effect_light_tables.clone) return false;
+    if(!look_used_.lamps_own || !effect_light_tables.clone) return false;
     for(uint32_t g=EffectSpells; g<EffectGroups; ++g) if(effect_group_dial(g)>0.f) return true;
     return false;
 }
 EffectWho effect_who_of(uintptr_t actor) const {
     const auto &r=GameTime::entity_ranges();
     return effect_who(effect_actor_index(actor),environment_installed_ ? environment_.local_index() : UINT32_MAX,r.players,r.players_end);
+}
+// An actor's model as its entity's look gives it (0: none), UINT32_MAX: not an actor whose entity names it back (the
+// game's own check: effect_doll_owner).
+uint32_t effect_actor_model(uintptr_t actor) const {
+    if(!scenery_ || !scenery_->registry.entity_layout.appearance) return UINT32_MAX;
+    const uintptr_t entity=effect_read_word(actor+0x70);
+    if(!entity || effect_read_word(entity+0xa0)!=actor) return UINT32_MAX;
+    return uint32_t(effect_read_word(entity+scenery_->registry.entity_layout.appearance))&0xffff;
 }
 // From the game's element dispatch: the element about to draw (its group and a glow's script kept while it draws), and
 // after it.
@@ -375,6 +387,16 @@ EffectLightNow effect_light_enter(uintptr_t element) {
                 effect_light_actors_[0]=left->second.actors[0]; effect_light_actors_[1]=left->second.actors[1];
             }
             else effect_leftovers_.erase(left);
+        }
+    }
+    // A glow its body always wears (effect_body_glow): one light a body (or two: effect_body_part), whoever's effects are on.
+    if(!group || group==EffectPets) {
+        const uintptr_t body=s.script ? s.actors[0] : s.rides;
+        const auto &r=GameTime::entity_ranges();
+        const uint32_t model=body && !s.action ? effect_actor_model(body) : UINT32_MAX;
+        if(model!=UINT32_MAX && !(look_used_.lamps_crystals && crystal_model(model)) &&
+           effect_body_glow(s.script!=0,s.status,s.ended,effect_actor_index(body),r.players,r.players_end,s.file,model)) {
+            group=EffectBodies; who=WhoUnknown; effect_light_source_=body+effect_body_part(model,s.links>1 ? s.chain[1] : 0); effect_light_actors_[0]=body; effect_light_actors_[1]=0;
         }
     }
     if(!group || !(effect_group_dial(group)>0.f) || !effect_who_lights(who,look_used_.effect_mine,look_used_.effect_players,look_used_.effect_others)
@@ -538,7 +560,7 @@ int32_t effect_flame_enter(uintptr_t element) {
     if(look_used_.lamps_flames && look_used_.lamps_own && scenery_ && scenery_->registry.lamps) {
         const int32_t f=LampRegistry::flame_of(effect_generator(element));
         const auto &flames=scenery_->registry.lamps->flames();
-        if(f>=0 && size_t(f)<flames.size() && flames[size_t(f)].lamp) effect_flame_=f;
+        if(f>=0 && size_t(f)<flames.size() && (flames[size_t(f)].lamp || flames[size_t(f)].glow_kind>=0)) effect_flame_=f;   // (or a glow: glow_table.hpp)
     }
     return prior;
 }
@@ -549,6 +571,11 @@ void effect_flame_note() {
     const LampFlame &f=flames[size_t(effect_flame_)];
     float colour[3],amount,corner_alpha;
     if(!effect_draw_colour(colour,amount,corner_alpha)) return;
+    // (a glow's picture that takes light away, a teleporter's, leaves its opposite colour on the ground)
+    if(!f.lamp && rs_[D3DRS_BLENDOP]==D3DBLENDOP_REVSUBTRACT) {
+        const float most=(std::max)(colour[0],(std::max)(colour[1],colour[2]));
+        for(float &c:colour) c=most-c;
+    }
     FlameDrawn &d=flame_drawn_[f.id];
     if(d.frame!=r_.frame) { d.frame=r_.frame; d.now=0; d.colour[0]=d.colour[1]=d.colour[2]=0; }
     for(int i=0;i<3;++i) { d.colour[i]+=colour[i]*amount; d.now=(std::max)(d.now,colour[i]*amount); }
@@ -639,7 +666,9 @@ void effect_light_note(UINT primitives) {
     float mid[3]{at.x,at.y,at.z};
     amount=(std::max)(amount,effect_light_cover(world*view*back,corner_alpha,mid));   // (whichever is more)
     at={mid[0],mid[1],mid[2]};   // (the draw counts where it draws, not at its origin)
-    if(!(colour[0]+colour[1]+colour[2]>0.02f) || !(amount>0)) return;
+    // (a body's glow by all it adds, however dark its picture's mean: a portal's is a small bright core on black)
+    if(!(colour[0]+colour[1]+colour[2]>(effect_light_kind_==EffectBodies ? 0.f : 0.02f)) || !(amount>0)) return;
+    if(effect_light_kind_==EffectBodies && rs_[D3DRS_BLENDOP]!=D3DBLENDOP_ADD) return;
     ++effect_light_draws_;
     const float where[3]{at.x,at.y,at.z};
     effect_light_add(effect_lights_,where,colour,amount,effect_light_kind_,effect_light_source_,effect_lights_eye_,effect_lights_most(),
@@ -727,13 +756,15 @@ void effect_lights_slot(look::Slot &slot) {
         const float dial=effect_group_dial(l.kind);
         if(!(most>0) || !(dial>0)) continue;
         // (3 at the census's median weight, 11; the square root, from a quarter to two and a half times that)
-        const float power=3.f*dial*std::clamp(std::sqrt(l.weight/11.f),.25f,2.5f)/most;
+        // (a body's glow has no least: an eye's glint is no lamp)
+        // (its second light, half a unit over the ground, at four tenths: at all of it the ground went white)
+        const float power=3.f*dial*(l.source&1 ? 0.4f : 1.f)*std::clamp(std::sqrt(l.weight/11.f),l.kind==EffectBodies ? 0.f : .25f,2.5f)/most;
         glows+=l.source!=0;
         const uint32_t i=slot.lamp_count++;
         slot.lamp[i]={{l.at[0],l.at[1],l.at[2]},look_used_.spell_reach,{l.colour[0]*power,l.colour[1]*power,l.colour[2]*power},0.3f};
         if(l.kind==EffectEmotes) slot.lamp_peak[i]=128;   // (half)
         slot.lamp_kinds[i/16]|=(l.source ? 2u : 3u)<<(2*(i%16));
-        static constexpr const char *kGroupNames[EffectGroups]{"effect","spell","ability","weapon skill","monster","pet","item","crafting","weapon glow","job emote"};
+        static constexpr const char *kGroupNames[EffectGroups]{"effect","spell","ability","weapon skill","monster","pet","item","crafting","weapon glow","job emote","creature"};
         snprintf(slot_lamp_names_[i],sizeof slot_lamp_names_[i],"%s",l.kind<EffectGroups ? kGroupNames[l.kind] : "effect");
         if(l.actors[0] || l.actors[1]) effect_lamp_lights_.push_back({i,uint32_t(&l-effect_lights_.data())});
         ++added;

@@ -25,9 +25,10 @@ struct FrameLimit {
         // up behind the screen (a frame waiting there is a frame of delay); a hair fast, a made frame is dropped now and then.
         if (shown > 1 && vsync && !vr && refresh && (setting == 1 || !rate)) rate = refresh;
         if (!in_front && background) rate = rate ? (std::min)(rate, double(background)) : background;
-        // Out of the world (title, character select, between zones) the game counts its waits for the servers in frames:
-        // never faster than 60 there (VanaCore: unlocked, FFXI-3001 three or four seconds after the map server's first packet).
-        if (!in_world) rate = rate ? (std::min)(rate, 60.0) : 60.0;
+        // Out of the world (title, character select, between zones) the game counts its waits for the servers in frames
+        // (VanaCore: unlocked, FFXI-3001 three or four seconds after the map server's first packet). The timeout is kept to
+        // the clock now (WaitClock); never unlimited there all the same.
+        if (!in_world) rate = rate ? (std::min)(rate, 1000.0) : 1000.0;
         return shown > 1 ? rate / shown : rate;
     }
 };

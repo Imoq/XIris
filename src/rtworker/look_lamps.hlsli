@@ -18,7 +18,7 @@ cbuffer lamp_job : register(b1) {
     uint4 lamp_columns;      // x, y: the grid's columns across world x and z (0: none)
     float4 lamp_grid;        // x, y: the grid's corner (world x, z); z: one over a column's width
     float4 lamp_at[LAMPS_MAX];      // each: its point in the world; w: its reach
-    float4 lamp_colour[LAMPS_MAX];  // each: its colour times its power; w: its width in units (soft shadows)
+    float4 lamp_colour[LAMPS_MAX];  // each: its colour times its power; w: its width in units (soft shadows; below 0: lamp_stop)
     uint4 lamp_kinds[LAMPS_MAX / 64];   // two bits a lamp (lamp i: word i / 16): 0 the game's light where the game has it,
                                         // 1 the game's light lit from the lamp you see, 2 a light of our own, 3 a spell's
                                         // (effect_lights.inl: spell_ball below)
@@ -41,7 +41,10 @@ uint lamp_own_body(uint i) { const uint b = (lamp_own[i / 16][(i / 4) & 3] >> (8
 float lamp_most(uint i) { const uint v = (lamp_peak[i / 16][(i / 4) & 3] >> (8 * (i % 4))) & 255; return v ? v / 255.0 : 1; }
 // Where a lamp's shadow rays stop, in units from its point: 1 (a lamp's own fitting stands around its flame), or half its
 // width where that is more: a crystal's light is as wide as the crystal, so nothing inside the crystal blocks it.
-float lamp_stop(uint i) { return max(1, 0.5 * lamp_colour[i].w); }
+// Below 0: a light close to walls that are not its own fitting (a fire in a hearth, a window), through which it shone out
+// beside the chimney: a third of a unit.
+float lamp_width(uint i) { return abs(lamp_colour[i].w); }
+float lamp_stop(uint i) { return lamp_colour[i].w < 0 ? 0.3 : max(1, 0.5 * lamp_colour[i].w); }
 // A spell's light is a ball of light about a body's size, not a point: its point often sits inside the caster, whose
 // skin faces away from it and went dark, lit only on its inner sides, flickering as the point moved. A character's point
 // within the ball takes the light whichever way it faces, as if lit from outside (1 within 1 unit, fading to 0 at 1.75:

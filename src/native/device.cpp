@@ -4275,6 +4275,11 @@ namespace xi12::native
         }
         void draw_panel()
         {
+            if (environment_installed_) {
+                char name[29];
+                const uint32_t id = environment_.local_name(name);
+                xi12::panel::in_world(id, name);
+            }
             ImDrawData *d = xi12::panel::frame(backbuffer_->width(), backbuffer_->height());
             if (!d) return;
             if (d->Textures)

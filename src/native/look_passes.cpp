@@ -8,7 +8,7 @@
 namespace xi12::native {
 namespace {
 using Microsoft::WRL::ComPtr;
-constexpr UINT kConstants = 32;   // the passes' root constants (cbuffer C)
+constexpr UINT kConstants = 37;   // the passes' root constants (cbuffer C)
 // One full-screen triangle; constants: source size, target size, mode (0 bilinear, 1 sharp, 2 sharp from ps_across's
 // rows), names present, and a
 // colour the result is multiplied by (VR's eyes: the game's screen tint, fades; 1 everywhere else).
@@ -27,7 +27,8 @@ cbuffer C : register(b0) { float2 src_size; float2 dst_size; float sharp; float 
                            float frosted;   // the window pass: an Invisible body's layer (body_layer) is bound
                            // Other programs' outlines (0 copies: none): the copies' distance (window pixels) and number,
                            // and the camera shift the rings' mask was drawn with (its pixels, y down).
-                           float ring_pixels; float ring_samples; float2 ring_jitter; };
+                           float ring_pixels; float ring_samples; float2 ring_jitter;
+                           float3 grade; float dark; float warmth; };   // the player's Brightness, Contrast and Color, Dark Areas, Warmth: -1 to 1 (0: as it is)
 // Frame generation's names (names_moved of them): each name's window rectangle in the names layer and where a made frame
 // moves it (xy).
 cbuffer Moved : register(b1) { float4 name_rect[64]; float4 name_shift[64]; };
@@ -320,12 +321,39 @@ float4 ring_at(float2 pos) {
     }
     return best;
 }
+// The player's Brightness, Contrast, Dark Areas, Warmth and Color. Black and white stay where they are. An HDR world's light
+// above white goes with them on its own, or sunlit sand would blaze on in a darkened picture: it follows on from white.
+float3 bent(float3 c, float s) { return s * c / (1 + (s - 1) * c); }   // 0 and 1 kept; steeper by s at 0, flatter by s at 1
+float3 graded(float2 pos, float3 c, bool hdr, inout float3 above) {
+    // A fine, still noise of one 8-bit step first: the curves spread the steps of a smooth sky, which would show as bands.
+    const float noise = frac(52.9829189 * frac(dot(floor(pos), float2(0.06711056, 0.00583715)))) - 0.5;
+    c += noise * min(1 / 255.0, min(c, 1 - c));
+    c = bent(c, exp2(2 * grade.x));
+    const float s = exp2(grade.y), mid = 0.4;   // contrast: steeper by s around mid; the darkest keep 1 / s of their steps
+    c = c < mid ? mid * bent(c / mid, 1 / s) : mid + (1 - mid) * bent((c - mid) / (1 - mid), s);
+    // Dark areas: a gain by the brightest channel (the hue stays, a vivid blue is not dark), none from 0.6 up.
+    const float most = max(c.r, max(c.g, c.b)), lift = exp2(1.5 * dark);
+    c *= lerp(lift / (1 + (lift - 1) * most), 1, smoothstep(0, 0.6, most));
+    c.rb = float2(bent(c, exp2(0.75 * warmth)).r, bent(c, exp2(-0.75 * warmth)).b);
+    above *= exp2(grade.x + grade.y + float3(0.75, 0, -0.75) * warmth);
+    float3 whole = c + above;
+    const float l = dot(whole, float3(0.299, 0.587, 0.114));
+    float more = 1 + grade.z;
+    if (grade.z > 0) {   // dull colours more than vivid ones, and without HDR no channel past white (the hue stays)
+        const float top = max(whole.r, max(whole.g, whole.b)), low = min(whole.r, min(whole.g, whole.b));
+        more = 1 + grade.z * (1 - (top - low) / max(top, 1e-5));
+        if (!hdr) more = min(more, (1 - l) / max(top - l, 1e-5));
+    }
+    whole = max(l + (whole - l) * more, 0);
+    above = max(whole - 1, 0);
+    return saturate(whole);
+}
 // world: an HDR world's light (the helper's float result, above white kept), taken through the same multiplies as the
 // picture up to the game's interface (none in it: the screen pass shows it where the finished frame is that light as the
 // game copied it, a made frame's as its real frame's); the picture itself is the same as without it.
-float4 window_colour(float4 pos, out float3 world) {
+float4 window_colour(float4 pos, bool hdr, out float3 world) {
     float4 c = resized(pos.xy);
-    float3 above = max(c.rgb - 1, 0);
+    float3 above = hdr ? max(c.rgb - 1, 0) : 0;
     c = saturate(c);
     if (sharpen > 0 && all(src_size == dst_size)) c.rgb = sharpened(int2(pos.xy), c.rgb);   // (1:1: DLSS's output)
     if (!one_to_one && cel > 0) { const float f = toned(pos.xy, c.rgb); c.rgb = saturate(c.rgb * f); above *= f; }
@@ -349,6 +377,7 @@ float4 window_colour(float4 pos, out float3 world) {
             c = float4(c.rgb * (1 - b.a) + b.rgb, c.a * (1 - b.a) + b.a);
         }
     }
+    if (any(grade != 0) || dark != 0 || warmth != 0) c.rgb = graded(pos.xy, c.rgb, hdr, above);
     if (!one_to_one && ring_samples > 0) {   // other programs' outlines, under the names
         const float4 r = ring_at(pos.xy);
         c = float4(c.rgb * (1 - r.a) + r.rgb, c.a);
@@ -384,19 +413,19 @@ float4 window_colour(float4 pos, out float3 world) {
     }
     return c;
 }
-float4 ps_window(float4 pos : SV_Position) : SV_Target { float3 world; return window_colour(pos, world); }
+float4 ps_window(float4 pos : SV_Position) : SV_Target { float3 world; return window_colour(pos, false, world); }
 // Ordinary 1:1 SDR frames need neither the resize kernel nor HDR conversion or the extra effect layers.
 float4 ps_same(float4 pos : SV_Position) : SV_Target {
     one_to_one = true;
     float3 world;
-    return window_colour(pos, world);
+    return window_colour(pos, false, world);
 }
 // With an HDR world: the picture, and the world's own light beside it.
 struct Both { float4 picture : SV_Target0; float4 world : SV_Target1; };
 Both ps_window_hdr(float4 pos : SV_Position) {
     Both o;
     float3 world;
-    o.picture = window_colour(pos, world);
+    o.picture = window_colour(pos, true, world);
     o.world = float4(world, 1);
     return o;
 }
@@ -717,7 +746,7 @@ bool LookPasses::lay_interface(D3D12_CPU_DESCRIPTOR_HANDLE target, UINT width, U
 
 void LookPasses::window(D3D12_CPU_DESCRIPTOR_HANDLE target, UINT width, UINT height, D3D12_CPU_DESCRIPTOR_HANDLE world,
                         UINT world_width, UINT world_height, const D3D12_CPU_DESCRIPTOR_HANDLE *names, bool sharp, const float *tint,
-                        float sharpen, const D3D12_CPU_DESCRIPTOR_HANDLE *layers, const MovedNames *moved, const Outline *outline,
+                        float sharpen, Grade grade, const D3D12_CPU_DESCRIPTOR_HANDLE *layers, const MovedNames *moved, const Outline *outline,
                         const D3D12_CPU_DESCRIPTOR_HANDLE *body, Picture *hdr, float pq, bool two_pass, const Ring *ring) {
     const bool move = names && moved && moved->count;
     float c[kConstants]{float(world_width), float(world_height), float(width), float(height), sharp ? 1.f : 0.f, names ? 1.f : 0.f,
@@ -730,6 +759,7 @@ void LookPasses::window(D3D12_CPU_DESCRIPTOR_HANDLE target, UINT width, UINT hei
                       outline ? outline->depth_map[0] : 0.f, outline ? outline->depth_map[1] : 0.f, outline ? outline->depth_map[2] : 0.f,
                       outline ? outline->cel_bands : 0.f};
     c[27] = body ? 1.f : 0.f;   // (frosted)
+    c[32] = grade.brightness; c[33] = grade.contrast; c[34] = grade.color; c[35] = grade.dark; c[36] = grade.warmth;
     if (ring) {
         c[28] = ring->pixels; c[29] = ring->samples; c[30] = ring->jitter[0]; c[31] = ring->jitter[1];
         c[14] = float(ring->width); c[15] = float(ring->height);   // (depth_size: the same world depth as Cel Shading's)
