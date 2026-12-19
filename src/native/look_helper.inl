@@ -1971,7 +1971,11 @@ void look_lamps_frame(bool own,bool surface) {
                 const LampFlame &f=flames[g.flame];
                 const GlowLight &glow=kGlows[g.kind];
                 const auto drawn=flame_drawn_.find(f.id);
-                if (drawn==flame_drawn_.end()) continue;
+                if (drawn==flame_drawn_.end()) {   // (several pictures make one glow, and the game may draw only another of them: that one's, from then)
+                    if ((r_.frame+k)%30==0) for (size_t i=0;i<flames.size();++i)
+                        if (flames[i].glow_kind==g.kind && d2(flames[i].at,f.at)<glow.apart*glow.apart && flame_drawn_.count(flames[i].id)) { g.flame=uint32_t(i); break; }
+                    continue;
+                }
                 const FlameDrawn &d=drawn->second;
                 if (const float most=(std::max)(d.colour[0],(std::max)(d.colour[1],d.colour[2])); d.frame+2>r_.frame && most>0) {
                     const bool had=g.colour[0]+g.colour[1]+g.colour[2]>0;   // (eased: some pulse from colour to colour)

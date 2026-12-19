@@ -17,6 +17,7 @@ inline constexpr GlowLight kGlows[]{
     {"magic", 7, 1.5f, 1.2f, 2, 3, false}, {"crystal", 8, 4, 0, 3, 2, false}, {"window", 5, 1.5f, 0, -1.5f, 2.5f, true},
     {"glowing plant", 4, 1.5f, 0.3f, 1, 2.5f, false}, {"lava", 14, 5, 2.5f, 2, 12, false},
     {"tall glowing plant", 10, 5, 0.3f, 1, 2.5f, false},   // (its flower some 5 units up: its light still reaches the ground)
+    {"portal", 16, 10, 0, 3, 4, false}, {"tall glowing flower", 8, 1.5f, 0.3f, 1, 2.5f, false}, {"soft flower", 4, 0.6f, 0.3f, 1, 2.5f, false},
 };
 // The game's own lights at lava, by eye (December 17, 2026): strengths of 10 and more looked too strong once real. All of
 // Ifrit's Cauldron's are lava's and go to 7 at most; one that fills a cavern there (a reach of 40 and more), and those by
