@@ -86,6 +86,15 @@ constexpr bool effect_body_glow(bool script, bool status, bool ended, uint32_t i
     return (!script && !ended) || (!status && model && model < 3000 && file == (model < 1500 ? 1300 + model : 51795 + model - 1500));
 }
 
+// Which light of its body a glow's piece (its generator's name) belongs to: 0, all of them, but the Odyssean Passage's
+// (model 2421): the blue swirl's 0, the pink glow's at its foot 1.
+constexpr uint32_t effect_body_part(uint32_t model, uint32_t piece) {
+    if (model != 2421) return 0;
+    for (const uint32_t swirl : { effect_tag("bg00"), effect_tag("gl00"), effect_tag("uz00"), effect_tag("uz01"), effect_tag("rng0"), effect_tag("rng1") })
+        if (piece == swirl) return 0;
+    return 1;
+}
+
 // Whose an effect is, from its caster's entity index: `player` yours (UINT32_MAX: not known), `players`..`players_end`
 // the client's players (0, 0: not known).
 enum EffectWho : uint32_t { WhoUnknown, WhoMine, WhoPlayers, WhoOthers, WhoPets };

@@ -58,6 +58,7 @@ int main() {
     CHECK(!body(true, false, false, 0x123, 1400, 290) && !body(true, true, false, 0x123, 1590, 290));
     CHECK(!body(false, false, true, 0x123, 1400, 436) && !body(false, false, false, 0x412, 1736, 436));
     CHECK(!body(false, false, false, UINT32_MAX, 1736, 436) && !effect_body_glow(false, false, false, 0x123, 0, 0, 1736, 436));
+    CHECK(effect_body_part(2421, effect_tag("uz00")) == 0 && effect_body_part(2421, effect_tag("gl02")) == 1 && effect_body_part(2417, effect_tag("gl02")) == 0);
 
     // Whose: you at 0x412, players 0x400 to 0x6ff.
     CHECK(effect_who(0x412, 0x412, 0x400, 0x700) == WhoMine);

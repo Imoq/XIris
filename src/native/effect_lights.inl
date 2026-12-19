@@ -389,14 +389,14 @@ EffectLightNow effect_light_enter(uintptr_t element) {
             else effect_leftovers_.erase(left);
         }
     }
-    // A glow its body always wears (effect_body_glow): one light a body, whoever's effects are on.
+    // A glow its body always wears (effect_body_glow): one light a body (or two: effect_body_part), whoever's effects are on.
     if(!group || group==EffectPets) {
         const uintptr_t body=s.script ? s.actors[0] : s.rides;
         const auto &r=GameTime::entity_ranges();
         const uint32_t model=body && !s.action ? effect_actor_model(body) : UINT32_MAX;
         if(model!=UINT32_MAX && !(look_used_.lamps_crystals && crystal_model(model)) &&
            effect_body_glow(s.script!=0,s.status,s.ended,effect_actor_index(body),r.players,r.players_end,s.file,model)) {
-            group=EffectBodies; who=WhoUnknown; effect_light_source_=body; effect_light_actors_[0]=body; effect_light_actors_[1]=0;
+            group=EffectBodies; who=WhoUnknown; effect_light_source_=body+effect_body_part(model,s.links>1 ? s.chain[1] : 0); effect_light_actors_[0]=body; effect_light_actors_[1]=0;
         }
     }
     if(!group || !(effect_group_dial(group)>0.f) || !effect_who_lights(who,look_used_.effect_mine,look_used_.effect_players,look_used_.effect_others)
