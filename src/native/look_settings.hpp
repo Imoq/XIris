@@ -889,6 +889,16 @@ LookOptions look_start();
 // DLSS 5's limits as the helper takes them: the most a spot's brightness may be multiplied (or divided) by, from the
 // setting's 0 (not at all: 1) to 1 (no limit).
 inline float look_dlss5_limit(float setting) { return setting >= 1.f ? 1e6f : 1.f + 3.f * setting * setting; }
+// Why DLSS 5 did not start, from NVIDIA's result code (nvsdk_ngx_defs.h). NGX takes only a file with NVIDIA's own valid
+// signature: a patched or unsigned one gives "feature not found", as no file does (tried on an RTX 5090, driver 621.47).
+inline const char *look_dlss5_refusal(unsigned code) {
+    switch (code) {
+    case 0xBAD00001u: return "DLSS 5 failed to initialize on this GPU; the NVIDIA library requires an RTX 50-series GPU";
+    case 0xBAD00004u: return "NVIDIA's driver did not accept nvngx_dlssnr.dll; use NVIDIA's original file, not a patched copy, update the NVIDIA driver, then restart the game";
+    case 0xBAD0000Cu: return "DLSS 5 requires a newer NVIDIA driver";
+    default: return "DLSS 5 failed to start; see xiris-helper.log for details";
+    }
+}
 // DLSS 5's presets. Three with our own mixing on: 1 faithful (our own light and colours kept: tone 0, our broad light
 // kept whole), 2 balanced (NVIDIA's own starts, half of our broad light kept), 3 strong (tone and detail 0.7, its own
 // light). Two with it off, its picture as NVIDIA made it: 4 NVIDIA's own (tone and detail where NVIDIA's own renderer
