@@ -57,6 +57,8 @@ Saved saved;
 bool applied = false, save_failed = false;
 ULONGLONG next_try = 0;
 std::string character, copy_from;   // (the character logged in, empty before)
+uint32_t here = 0, seen = 0;        // the character in the world now (in_world's id, 0: none), and the last one whose name was taken
+bool told_early = false;            // an add-on named the next character before they were in the world
 std::vector<std::string> others_list;
 ULONGLONG others_at = 0;
 double fps_since = -1;
@@ -366,7 +368,7 @@ void apply_pin() {
     save_home();
 }
 
-// The character logged in, from the add-ons. Every setting goes back to its start value before theirs are sent: what was
+// The character logged in, from the game (in_world) or the add-ons. Every setting goes back to its start value before theirs are sent: what was
 // changed before login, or by the character before, is not theirs.
 void set_character(const std::string &name) {
     if (name == character) return;
@@ -497,6 +499,7 @@ void run(const std::string &words) {
     } else if (words == "mouse-file") {
         mouse_file = mouse_file_name, mouse_written = -1;
     } else if (!words.compare(0, 10, "character ")) {
+        told_early = !here;
         set_character(words.substr(10));
     } else if (!words.compare(0, 7, "addons ")) {   // (our Ashita add-on's, whenever they change)
         addons = words.substr(7);
@@ -1787,6 +1790,17 @@ int command(const char *words) {
     std::lock_guard<std::mutex> lock(queue_mutex);
     queue.push_back(std::move(w));
     return 1;
+}
+
+void in_world(uint32_t id, const char *name) {
+    here = id;
+    if (!id) return;
+    if (id != seen && !told_early) {
+        if (!valid_name(name)) return;   // (not there yet: looked at again next frame)
+        set_character(name);
+        xi12::log("native: panel: the character's settings, by the name in the game");   // (never the name itself)
+    }
+    seen = id, told_early = false;
 }
 
 ImDrawData *frame(unsigned width, unsigned height) {
