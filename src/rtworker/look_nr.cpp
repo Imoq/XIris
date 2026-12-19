@@ -32,7 +32,8 @@ bool Nr::start(Ngx &ngx) {
         fflush(log);
     }
     if (!available)
-        return fail("NGX says DLSS 5 is not available (is nvngx_dlssnr.dll beside nvngx_dlss.dll, on an RTX 50 card?)", unsigned(init_result));
+        return fail("NGX says DLSS 5 is not available (NVIDIA's original nvngx_dlssnr.dll, an RTX 50 card and a recent driver are needed)",
+                    needs_driver ? unsigned(NVSDK_NGX_Result_FAIL_OutOfDate) : unsigned(init_result));
     unsigned r = 0;
     if (!ngx_params(params_, r))
         return fail("NGX gave no parameter block", r);

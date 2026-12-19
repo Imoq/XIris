@@ -3471,16 +3471,15 @@ const char *dlss5_blocked() const {
     return why;
 }
 // ... or NVIDIA's NGX would not make it this session (told by the helper's failure, kept for the session, so its pictures
-// are not made again and again): NVIDIA's own file runs on the RTX 50 series only.
-mutable bool dlss5_refused_=false;
+// are not made again and again), with the reason its code gives.
+mutable const char *dlss5_refused_="";
 const char *dlss5_why() const {
-    if (!dlss5_refused_) {
+    if (!*dlss5_refused_) {
         long state=look::PartOff; unsigned code=0;
         r_.look_link.nr_status(state,code);
-        dlss5_refused_=state==look::PartFailed;
+        if (state==look::PartFailed) dlss5_refused_=look_dlss5_refusal(code);
     }
-    return *dlss5_blocked() ? dlss5_blocked() : dlss5_refused_ ?
-        "DLSS 5 failed to initialize on this GPU; the NVIDIA library requires an RTX 50-series GPU" : "";
+    return *dlss5_blocked() ? dlss5_blocked() : dlss5_refused_;
 }
 // On: asked for, not in the headset (each eye would need a DLSS 5 of its own, with its own pictures: not built), and
 // nothing in its way. From the first picture, the title screen included, as DLSS itself is.
