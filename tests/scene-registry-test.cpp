@@ -443,11 +443,19 @@ int main(int argc,char **argv) {
             CHECK(jeuno.size()>50);
             for (const LampPlace &p:jeuno) if (!p.alone()) { const LampPlace *f=lamp_place_at(jeuno,p.x*.1f,p.y*.1f+.05f,p.z*.1f); CHECK(f && f->x==p.x && f->y==p.y && f->z==p.z); }
             CHECK(!lamp_place_at(jeuno,9000.f,0.f,0.f) && lamp_place_reach(6.f)==8.f);
+            const auto four=[](const char *t) { uint32_t v; memcpy(&v,t,4); return v; };
+            for (size_t i=1;i<std::size(kGlowKinds);++i) CHECK(strcmp(kGlowKinds[i-1].name,kGlowKinds[i].name)<0);   // (sorted: it is searched)
+            for (const GlowKindName &g:kGlowKinds) CHECK(g.kind<std::size(kGlows) && !placed_kind_in(kFlameKinds,four(g.name),g.sheet,four(g.name+4)));
+            CHECK(!glow_kind_of(four("tib1"),false,four("tib3")) && glow_kind_of(four("tib1"),true,four("tib3")) && glow_kind_of(four("warp"),false,four("z_wa"))->kind==0);
             CHECK(lamp_model_named("ramp02","ramp02          ") && lamp_model_named("ramp02","ramp02") && !lamp_model_named("ramp02","ramp022         "));
             bool spare=false; for (const LampPlace &p:lamp_places_in(143)) spare=spare || (p.model && !p.strength);
             CHECK(spare);
             size_t alone=0; for (const LampPlace &p:lamp_places_in(27)) alone+=p.model && p.strength;   // (Phomiuna: lamps no picture marks)
             CHECK(alone>500);
+            CHECK(lava_share(5.f,10.f,205)==1.f && fabsf(10.f*lava_share(10.f,10.f,205)-7.f)<1e-4f && fabsf(30.f*lava_share(30.f,15.f,205)-7.f)<1e-4f);   // (lava: 7 at most there,
+            CHECK(lava_share(100.f,60.f,205)==.7f && lava_share(40.f,26.f,63)==.7f && fabsf(8.f*lava_share(8.f,26.f,63)-7.f)<1e-4f);   // a cavern's fill less)
+            float out_x=0,out_z=0; window_out(257,-50.f,-6.15f,46.f,out_x,out_z); CHECK(fabsf(out_x+kWindowOut)<1e-3f && fabsf(out_z)<1e-3f);   // (a window's light stands out from its wall)
+            window_out(256,-50.f,-6.15f,46.f,out_x,out_z); CHECK(out_x==0 && out_z==0);
             const LampPlace *hearth=lamp_place_at(lamp_places_in(230),-192.05f,-8.8f,102.31f);   // (a fireplace: its light stays within its walls)
             CHECK(hearth && hearth->model==kInHearth && hearth->strength==60);
             // A lamp not drawn yet: lit by its schedule whether the game has run it or not; one the server switches only once run.

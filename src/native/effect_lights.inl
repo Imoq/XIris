@@ -538,7 +538,7 @@ int32_t effect_flame_enter(uintptr_t element) {
     if(look_used_.lamps_flames && look_used_.lamps_own && scenery_ && scenery_->registry.lamps) {
         const int32_t f=LampRegistry::flame_of(effect_generator(element));
         const auto &flames=scenery_->registry.lamps->flames();
-        if(f>=0 && size_t(f)<flames.size() && flames[size_t(f)].lamp) effect_flame_=f;
+        if(f>=0 && size_t(f)<flames.size() && (flames[size_t(f)].lamp || flames[size_t(f)].glow_kind>=0)) effect_flame_=f;   // (or a glow: glow_table.hpp)
     }
     return prior;
 }
@@ -549,6 +549,11 @@ void effect_flame_note() {
     const LampFlame &f=flames[size_t(effect_flame_)];
     float colour[3],amount,corner_alpha;
     if(!effect_draw_colour(colour,amount,corner_alpha)) return;
+    // (a glow's picture that takes light away, a teleporter's, leaves its opposite colour on the ground)
+    if(!f.lamp && rs_[D3DRS_BLENDOP]==D3DBLENDOP_REVSUBTRACT) {
+        const float most=(std::max)(colour[0],(std::max)(colour[1],colour[2]));
+        for(float &c:colour) c=most-c;
+    }
     FlameDrawn &d=flame_drawn_[f.id];
     if(d.frame!=r_.frame) { d.frame=r_.frame; d.now=0; d.colour[0]=d.colour[1]=d.colour[2]=0; }
     for(int i=0;i<3;++i) { d.colour[i]+=colour[i]*amount; d.now=(std::max)(d.now,colour[i]*amount); }
