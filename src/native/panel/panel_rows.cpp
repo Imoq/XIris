@@ -278,8 +278,12 @@ std::vector<Row> display(const C &c) {
         slider("picture_brightness", "Brightness", -100, 100, "%+.0f%%", 100, "Makes the world brighter or darker. Black and white stay as they are. Menus, chat and nameplates are unaffected."),
         slider("picture_contrast", "Contrast", -100, 100, "%+.0f%%", 100, "Raises or lowers the difference between light and dark. High values make dark places darker. "
             "Menus, chat and nameplates are unaffected."),
+        slider("picture_dark", "Dark Areas", -100, 100, "%+.0f%%", 100, "Brightens or darkens only the dark parts of the world, such as caves and shade, "
+            "and leaves the rest as it is. Menus, chat and nameplates are unaffected."),
         slider("picture_color", "Color", -100, 100, "%+.0f%%", 100, "Makes colors richer or paler. Dull colors gain more than colors that are already vivid; "
             "-100% is black and white. Menus, chat and nameplates are unaffected."),
+        slider("picture_warmth", "Warmth", -100, 100, "%+.0f%%", 100, "Makes colors warmer (more orange) or cooler (more blue). Black and white stay as they are. "
+            "Menus, chat and nameplates are unaffected."),
         slider("draw_distance", "Draw Distance", 0, 2000, "%.0f", 1, "Extends how far away scenery is drawn. Higher values "
             "reveal more of the zone but can reduce performance. Values from 0 to 100 retain the game's original "
             "draw distance; this setting cannot shorten it. Adjust distant fog and lighting on their respective "
@@ -834,7 +838,7 @@ const std::vector<Page> &layout() {
         { "image", "Image Quality", nullptr, {
             { "Resolution & Upscaling", nullptr, { "@dlss", "upscaler", "dlss", "world" } },
             { "Detail & Distance", nullptr, { "sharpen", "detail", "aniso", "draw_distance" } },
-            { "Picture Adjustment", nullptr, { "picture_brightness", "picture_contrast", "picture_color" } } } },
+            { "Picture Adjustment", nullptr, { "picture_brightness", "picture_contrast", "picture_dark", "picture_color", "picture_warmth" } } } },
         { "light", "Light & Shadow", "The World", {
             { "Sun & Moon", "sun_own", { "@sun", "sun_strength", "sun_tilt", "sun_soft", ">sun_size", "rock_soft" } },
             { "Shadows", nullptr, { "sun_darkness", "sun_characters_shade", "paint_shade" } },
@@ -1167,7 +1171,7 @@ std::string command(const std::string &key, const std::string &value) {
 // path tracing, DLSS last.
 const std::vector<std::string> &order() {
     static const std::vector<std::string> list = { "look", "preset", "world", "vsync", "hdr", "hdr_white", "hdr_peak", "hdr_sun", "hdr_sky", "fps_limit", "fps_background", "cutscene_speed",
-        "detail", "aniso", "sharpen", "picture_brightness", "picture_contrast", "picture_color", "cel", "cel_outline", "cel_width", "cel_detail", "cel_fade", "cel_shade", "cel_tones",
+        "detail", "aniso", "sharpen", "picture_brightness", "picture_contrast", "picture_dark", "picture_color", "picture_warmth", "cel", "cel_outline", "cel_width", "cel_detail", "cel_fade", "cel_shade", "cel_tones",
         "rock_soft", "sun_size", "sun_soft", "sun_maps", "sun_tilt", "night",
         "bounce_strength", "bounce_sky", "bounce_back", "bounce_colour", "bounce_lamp_strength",
         "cave_light", "min_light", "glow_light", "sun_bounce", "lamp_strength", "lamp_reach", "lamp_size", "lamps_far",

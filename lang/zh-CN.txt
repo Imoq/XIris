@@ -179,6 +179,10 @@ Color=色彩浓度
 Makes the world brighter or darker. Black and white stay as they are. Menus, chat and nameplates are unaffected.=让游戏世界更亮或更暗。纯黑与纯白保持不变。菜单、聊天和名称不受影响。
 Raises or lowers the difference between light and dark. High values make dark places darker. Menus, chat and nameplates are unaffected.=增强或减弱明暗差异。数值较高时，暗处会更暗。菜单、聊天和名称不受影响。
 Makes colors richer or paler. Dull colors gain more than colors that are already vivid; -100% is black and white. Menus, chat and nameplates are unaffected.=让色彩更浓或更淡。暗淡的颜色比本来就鲜艳的颜色增强得更多；-100% 为黑白。菜单、聊天和名称不受影响。
+Dark Areas=暗部
+Brightens or darkens only the dark parts of the world, such as caves and shade, and leaves the rest as it is. Menus, chat and nameplates are unaffected.=仅提亮或压暗游戏世界中的暗处，例如洞穴和阴影处，其余部分保持不变。菜单、聊天和名称不受影响。
+Warmth=色温
+Makes colors warmer (more orange) or cooler (more blue). Black and white stay as they are. Menus, chat and nameplates are unaffected.=让色彩偏暖（偏橙）或偏冷（偏蓝）。纯黑与纯白保持不变。菜单、聊天和名称不受影响。
 
 # ---- Tab: Upscaling (DLSS / FSR / FG) ----
 Upscaler=超分辨率引擎

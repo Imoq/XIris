@@ -179,6 +179,10 @@ Color=色の濃さ
 Makes the world brighter or darker. Black and white stay as they are. Menus, chat and nameplates are unaffected.=ゲーム世界を明るく、または暗くします。真っ黒と真っ白はそのまま保たれます。メニュー、チャット、名前表示には影響しません。
 Raises or lowers the difference between light and dark. High values make dark places darker. Menus, chat and nameplates are unaffected.=明暗の差を強く、または弱くします。値を高くすると暗い場所はより暗くなります。メニュー、チャット、名前表示には影響しません。
 Makes colors richer or paler. Dull colors gain more than colors that are already vivid; -100% is black and white. Menus, chat and nameplates are unaffected.=色を濃く、または淡くします。もともと鮮やかな色より、くすんだ色ほど濃くなります。-100% で白黒になります。メニュー、チャット、名前表示には影響しません。
+Dark Areas=暗い部分
+Brightens or darkens only the dark parts of the world, such as caves and shade, and leaves the rest as it is. Menus, chat and nameplates are unaffected.=洞窟や日陰など、ゲーム世界の暗い部分だけを明るく、または暗くします。それ以外はそのままです。メニュー、チャット、名前表示には影響しません。
+Warmth=色温度
+Makes colors warmer (more orange) or cooler (more blue). Black and white stay as they are. Menus, chat and nameplates are unaffected.=色合いを暖かく（オレンジ寄り）、または冷たく（青寄り）します。真っ黒と真っ白はそのまま保たれます。メニュー、チャット、名前表示には影響しません。
 
 # ---- Tab: Upscaling (DLSS / FSR / FG) ----
 Upscaler=アップスケーラー
