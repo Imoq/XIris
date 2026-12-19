@@ -825,6 +825,9 @@ int main() {
                   look_apply_command(n, "dlss5 amount 1"));
             // The limits as the helper takes them: none at 100 %, not at all at 0 %, 1.75 times at 50 %.
             CHECK(look_dlss5_limit(0.f) == 1.f && look_dlss5_limit(1.f) > 1e5f && look_dlss5_limit(0.5f) == 1.75f);
+            // Only NVIDIA's "not supported" blames the card; a refused file is named, and every other code still gives a reason.
+            CHECK(std::strstr(look_dlss5_refusal(0xBAD00001u), "RTX 50") && std::strstr(look_dlss5_refusal(0xBAD00004u), "patched"));
+            CHECK(std::strstr(look_dlss5_refusal(0xBAD0000Cu), "newer NVIDIA driver") && std::strstr(look_dlss5_refusal(0), "xiris-helper.log"));
             for (auto bad : {"dlss5 preset", "dlss5 preset custom", "dlss5 size", "dlss5 size ultra", "dlss5 keep 2", "dlss5 colors -1",
                              "dlss5 brighten", "dlss5 lights maybe", "dlss5 compare", "dlss5 sky 1.5"}) {
                 LookOptions before = n; CHECK(!look_apply_command(n, bad) && n == before);
