@@ -396,7 +396,7 @@ int main() {
                 return keys;
             };
             const auto lamp = names("Lamp intensity"), dark = names("dark"), bounces = names("  light   BOUNCES ");
-            CHECK(!lamp.empty() && lamp[0] == "lamp_strength" && std::count(dark.begin(), dark.end(), "min_light") == 1 && dark[0] == "sun_darkness");
+            CHECK(!lamp.empty() && lamp[0] == "lamp_strength" && std::count(dark.begin(), dark.end(), "min_light") == 1 && dark[0] == "picture_dark" && dark[1] == "sun_darkness");
             CHECK(!bounces.empty() && bounces[0] == "traced_bounces" && names("").empty() && names("   ").empty() && names("zzzz").empty());
             CHECK(search("water", all_rows(v))[0].page == page_of("surfaces"));
             // ... and by the name a setting had before.
