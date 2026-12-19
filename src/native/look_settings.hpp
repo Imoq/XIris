@@ -26,6 +26,9 @@ struct LookOptions {
     // Contrast-adaptive sharpening of the finished world (after DLSS), before the names and the interface go on: 0 off,
     // to 1. A pixel is pushed away from its neighbours by less where they are already near black or white.
     float sharpen = 0.f;
+    // The player's own Brightness, Contrast, Dark Areas, Color and Warmth of the finished world (graded, look_passes.cpp), under the names and
+    // the interface: each -1 to 1, 0 the picture as it is. With Lighting Off too.
+    float picture_brightness = 0.f, picture_contrast = 0.f, picture_dark = 0.f, picture_color = 0.f, picture_warmth = 0.f;
     // Cel Shading: a drawn look on the finished world, after DLSS and before the names and the interface. `cel` is the
     // switch for all of it; off, nothing is drawn whatever the values below, which are kept for when it is on again.
     // Outlines: inked lines where the depth breaks (a character against what is behind it, a roof against the sky), always
@@ -464,6 +467,11 @@ inline constexpr LookSetting kLookSettings[] = {
     look_switch("detail", "detail", "native.full_detail", &LookOptions::detail).whole(),
     look_switch("aniso", "aniso", "native.aniso", &LookOptions::aniso),
     look_number("sharpen", "sharpen", "native.sharpen", &LookOptions::sharpen, 0, 1),
+    look_number("picture_brightness", "picture brightness", "native.picture_brightness", &LookOptions::picture_brightness, -1, 1),
+    look_number("picture_contrast", "picture contrast", "native.picture_contrast", &LookOptions::picture_contrast, -1, 1),
+    look_number("picture_dark", "picture dark", "native.picture_dark", &LookOptions::picture_dark, -1, 1),
+    look_number("picture_color", "picture color", "native.picture_color", &LookOptions::picture_color, -1, 1),
+    look_number("picture_warmth", "picture warmth", "native.picture_warmth", &LookOptions::picture_warmth, -1, 1),
     look_switch("smooth_text", "aniso text", "native.smooth_text", &LookOptions::smooth_text).whole(),   // (no row: Diagnostics' Paste a Setting)
     look_number("sun_tilt", "sun tilt", "native.rt_sun_tilt", &LookOptions::sun_tilt, -45, 45),   // (the slider: 0 to 45)
     look_number("night", "night", "native.night", &LookOptions::night, 0, 1),
@@ -803,6 +811,8 @@ inline LookOptions look_effective(const LookOptions &o) {
         e.names_after = 1;
     }
     if (!e.cel || e.view || e.traced_view) e.cel_outline = e.cel_shade = 0.f;   // (a diagnostics view shows its own picture)
+    for (float *p : {&e.picture_brightness, &e.picture_contrast, &e.picture_dark, &e.picture_color, &e.picture_warmth})
+        if (!o.look || e.view || e.traced_view || std::fabs(*p) < 0.005f) *p = 0.f;   // (the same; and a slider's 0 is 0)
     return e;
 }
 // The lamps' strength as the helper is told it: 0 there means "no lamps of ours" (the game's lamp light comes back on

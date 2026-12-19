@@ -2,7 +2,8 @@
 // The settings panel, drawn by the renderer itself over the game: the same panel under Ashita, under Windower and with
 // neither. Its pages and rows are panel_rows.cpp's; it changes settings through the renderer's own commands
 // (xi12_look_command) and reads them back from its values (xi12_look_values), as the add-ons did. The add-ons only pass
-// "/xiris" on ("panel ..." commands) and say which character is logged in, so each keeps their own settings.
+// "/xiris" on ("panel ..." commands) and say which character is logged in, so each keeps their own settings; without
+// them the renderer finds the character in the game itself (in_world).
 //
 // Drawing: ImGui, through the device's own Direct3D 8 calls at the start of Present (device.cpp draw_panel), so it lands
 // where Ashita's and Windower's own overlays do, the headset's menu panel included. Input: the game window's mouse
@@ -29,6 +30,9 @@ ImDrawData *frame(unsigned width, unsigned height);
 //   "addons <name version>|<name version>|..."  the add-ons loaded in the game (for Copy Report Info)
 //   "import <folder>"  the settings an older add-on saved there (settings.txt, characters\*.txt), where none are here yet
 int command(const char *words);
+// Each frame before frame(), on its thread: your character in the game, by server id (0: not in the world) and name. A
+// character not seen before gets their saved settings here, with no add-on; a name an add-on gave for them goes first.
+void in_world(uint32_t id, const char *name);
 // A character has logged in and what they saved has been sent to the renderer: from then the look in use is a
 // player's (before the first login it is XIris's start look).
 bool character_applied();

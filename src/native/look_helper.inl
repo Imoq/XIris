@@ -3309,7 +3309,7 @@ void framegen_present(Image *bb, VrProducer *producer) {
             LookPasses::Ring ring{};
             const bool ringed=ring_inputs(ring,w,h);   // (the real frame's: ring_inputs)
             look_passes_.window(made.rtv_handle(this,0),w,h,r_.srv_cpu.at(between_srv[i]),helper_result_[0],helper_result_[1],
-                layer ? &names : nullptr,look_used_.resize!=0,nullptr,look_used_.sharpen,layers ? over : nullptr,moving ? &moved : nullptr,
+                layer ? &names : nullptr,look_used_.resize!=0,nullptr,look_used_.sharpen,picture_grade(),layers ? over : nullptr,moving ? &moved : nullptr,
                 outlined ? &outline : nullptr,body,hdr ? &worlds[i] : nullptr,look::between_pq(helper_traced_key_) ? look::between_pq_white/10000.f : 0.f,
                 false,ringed ? &ring : nullptr);
             if (hdr && worlds[i].res) {
