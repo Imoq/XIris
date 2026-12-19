@@ -757,7 +757,8 @@ void effect_lights_slot(look::Slot &slot) {
         if(!(most>0) || !(dial>0)) continue;
         // (3 at the census's median weight, 11; the square root, from a quarter to two and a half times that)
         // (a body's glow has no least: an eye's glint is no lamp)
-        const float power=3.f*dial*std::clamp(std::sqrt(l.weight/11.f),l.kind==EffectBodies ? 0.f : .25f,2.5f)/most;
+        // (its second light, half a unit over the ground, at four tenths: at all of it the ground went white)
+        const float power=3.f*dial*(l.source&1 ? 0.4f : 1.f)*std::clamp(std::sqrt(l.weight/11.f),l.kind==EffectBodies ? 0.f : .25f,2.5f)/most;
         glows+=l.source!=0;
         const uint32_t i=slot.lamp_count++;
         slot.lamp[i]={{l.at[0],l.at[1],l.at[2]},look_used_.spell_reach,{l.colour[0]*power,l.colour[1]*power,l.colour[2]*power},0.3f};
