@@ -3,9 +3,10 @@
 Use the panel: `/xiris` in Ashita or `//xiris` in Windower opens and closes it, `/xiris <page>` opens it on a page
 (`/xiris lamps`, `/xiris vr`), `/xiris find <words>` opens it on the settings those words find, `/xiris fps` shows the
 FPS counter. XIris draws the panel itself, so it is the same under Ashita and Windower; the small `xiris` add-on only
-passes the command on and says which character is logged in. What you change is remembered **for each character**, in
-`xiris\settings\characters\<name>.txt` beside `d3d8.dll`, and applied whenever that character logs in (before you log
-in, changes last until you do: not saved).
+passes the command on. What you change is remembered **for each character**, in
+`xiris\settings\characters\<name>.txt` beside `d3d8.dll`, and applied whenever that character logs in, with or without the
+add-on (before you log in, changes last until you do: not saved). XIris finds the character in the game itself; logging in
+during a cutscene, it may know them only once that ends. The add-on says the name too, and its word goes first.
 
 **Home** (`/xiris home`) starts empty. Hover over a section or a setting and click its pin. Click a filled pin
 to remove it. If you pin both a section and one of its settings, removing the section keeps that setting on Home.

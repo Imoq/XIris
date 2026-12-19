@@ -590,7 +590,7 @@ void asker_name(uintptr_t self, Kind kind, char (&name)[32]) {
         if (c && (c < 33 || c > 126))
             c = '_';
 #else
-    (void)self; (void)kind;   // (the player build never reads or logs a character's name: audit lines carry the address)
+    (void)self; (void)kind;   // (the player build never logs a character's name: audit lines carry the address)
 #endif
     if (!name[0])
         std::strcpy(name, "-");

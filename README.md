@@ -115,8 +115,9 @@ Updating from 1.0.8 or before: the helper and NVIDIA's and AMD's files used to s
 | Switch XIris's graphics off or on | `/xiris off`, `/xiris on` | `//xiris off`, `//xiris on` |
 | Load automatically | Add `/addon load xiris` to your startup script | Add `lua load xiris` to `scripts\init.txt` |
 
-XIris draws the settings panel itself, the same under Ashita and Windower; the add-on opens it and says which character is
-logged in, so each character keeps their own settings (in the `xiris\settings` folder beside `d3d8.dll`). Updating from
+XIris draws the settings panel itself, the same under Ashita and Windower; the add-on opens it. Each
+character keeps their own settings (in the `xiris\settings` folder beside `d3d8.dll`), and XIris applies them at login by
+itself: once you are happy with them you can leave the add-on unloaded, and load it again to change something. Updating from
 1.0.x: copy the new `xiris.lua` over the old one and keep the folder (under Windower, the settings the old panel saved
 are in its `data` folder); `xiris_rows.lua` is no longer used and can go. The old panel's settings come over by themselves
 the first time the new add-on loads.
