@@ -1150,16 +1150,14 @@ void look_lamps_frame(bool own,bool surface) {
                 }
             });
             // (A light that moves, a ship's, asks for this at most twice a second.)
-            // Which glowing things are lamps (lamps_plants, lamps_crystals; a lit window always): a flame painted
-            // as one whose switch is off is not a light source's, gives no light of ours and takes none of the game's.
-            const uint32_t glows=(look_used_.lamps_plants ? 1u : 0u)|(look_used_.lamps_crystals ? 2u : 0u);
-            const auto lights_up=[glows](const LampFlame &f) {
-                return f.glow==GlowPlant ? (glows&1)!=0 : f.glow==GlowCrystal ? (glows&2)!=0 : true;
-            };
-            static uint32_t glows_was=UINT32_MAX;
-            const bool glows_changed=glows_was!=glows;
+            // Which glowing things are lamps (lamps_crystals; a lit window always, a plant or mushroom never: the soft glows
+            // below are theirs): a flame painted as one that is not gives no light of ours and takes none of the game's.
+            const uint32_t crystals=look_used_.lamps_crystals;
+            const auto lights_up=[crystals](const LampFlame &f) { return f.glow!=GlowPlant && (f.glow!=GlowCrystal || crystals); };
+            static uint32_t crystals_was=UINT32_MAX;
+            const bool glows_changed=crystals_was!=crystals;
             if (glows_changed) lamp_kinds_.clear();   // (a kind once a light source's stays one: not across this switch)
-            glows_was=glows;
+            crystals_was=crystals;
             if (new_light || glows_changed || lamp_pairing_version_!=registry->flames_version() || flame_by_.size()!=flames.size() ||
                 (light_moved && r_.frame>=lamp_pairing_frame_+30)) {
                 lamp_pairing_version_=registry->flames_version(); lamp_pairing_frame_=r_.frame;
@@ -1233,7 +1231,7 @@ void look_lamps_frame(bool own,bool surface) {
                     return false;
                 };
                 crystal_lamps_.clear();
-                if (glows&2) for (size_t i=0;i<n;++i) {
+                if (crystals) for (size_t i=0;i<n;++i) {
                     if (flames[i].glow!=GlowCrystal || (flame_by_[i]&4) || no_own_light(flames[i])) continue;
                     bool taken=false;
                     for (const uint32_t c:crystal_lamps_) if (d2(flames[c].at,flames[i].at)<=kSame) { taken=true; break; }
@@ -1973,7 +1971,11 @@ void look_lamps_frame(bool own,bool surface) {
                 const LampFlame &f=flames[g.flame];
                 const GlowLight &glow=kGlows[g.kind];
                 const auto drawn=flame_drawn_.find(f.id);
-                if (drawn==flame_drawn_.end()) continue;
+                if (drawn==flame_drawn_.end()) {   // (several pictures make one glow, and the game may draw only another of them: that one's, from then)
+                    if ((r_.frame+k)%30==0) for (size_t i=0;i<flames.size();++i)
+                        if (flames[i].glow_kind==g.kind && d2(flames[i].at,f.at)<glow.apart*glow.apart && flame_drawn_.count(flames[i].id)) { g.flame=uint32_t(i); break; }
+                    continue;
+                }
                 const FlameDrawn &d=drawn->second;
                 if (const float most=(std::max)(d.colour[0],(std::max)(d.colour[1],d.colour[2])); d.frame+2>r_.frame && most>0) {
                     const bool had=g.colour[0]+g.colour[1]+g.colour[2]>0;   // (eased: some pulse from colour to colour)
@@ -2248,7 +2250,7 @@ template<class Tint> uint32_t sun_body_material_copies(const scene::Material &m,
         set[i].lamp_key=(lamp_lights>>i)&1;
     }
     const SunBodyLight zone=sun_body_zone();
-    const uint32_t copies=sun_body_copies(set,n,zone,sun_all_on_ ? SunCopyTest::Loose : SunCopyTest::Body);
+    const uint32_t copies=sun_body_copies(set,n,zone,sun_own_state_==SunOwnOn ? SunCopyTest::Loose : SunCopyTest::Body);
     if (!sun_zone_dim()) {   // (for the log: how near the copies' brightness is to the limits, and what a body without one had)
         const double zb=(std::max)(sun_body_brightness(zone.diffuse),1e-6);
         for (unsigned i=0;i<n;++i) if (copies>>i&1) {
@@ -2279,7 +2281,7 @@ uint32_t sun_body_device_copies() const {
         set[i].diffuse[0]=l.Diffuse.r; set[i].diffuse[1]=l.Diffuse.g; set[i].diffuse[2]=l.Diffuse.b;
         set[i].direction[0]=l.Direction.x; set[i].direction[1]=l.Direction.y; set[i].direction[2]=l.Direction.z;
     }
-    return sun_body_copies(set,n,sun_body_zone(),sun_all_on_ ? SunCopyTest::Loose : SunCopyTest::Body);
+    return sun_body_copies(set,n,sun_body_zone(),sun_own_state_==SunOwnOn ? SunCopyTest::Loose : SunCopyTest::Body);
 }
 // In prepare, before its targets are bound: this draw's sun copies when it is a lit fixed-function character draw into
 // the world picture (view 0) while the sun's two pictures are open this frame, at their size; else 0 (sun_draw_kind_
@@ -2321,7 +2323,8 @@ uint32_t sun_body_draw(const VertexDecl &decl,bool translated) {
     }
     uint32_t copies=sun_body_mask_>=0 ? uint32_t(sun_body_mask_) : sun_body_device_copies();
     if (!copies && sun_all_on_) copies=kSunBodyAdd;   // lit by another light (a covered area's): our sun or moon on top
-    else if (!copies && sun_own_state_==SunOwnOn && sun_zone_dim()) copies=kSunNoCopy;   // (the meters all the same)
+    // (a cave's fixed light is no sun to add: such a body takes the meters and our lamps all the same)
+    else if (!copies && sun_own_state_==SunOwnOn) copies=kSunNoCopy;
     sun_draw_kind_=copies ? SunDrawShare : SunDrawNone;
     return copies;
 }
