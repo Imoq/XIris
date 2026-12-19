@@ -115,7 +115,9 @@ int main() {
     l.in_front = true;
     l.setting = 0;
     l.in_world = false;
-    CHECK(l.per_second() == 60);  // out of the world: never faster than 60
+    CHECK(l.per_second() == 1000);  // out of the world: the player's limit, never unlimited
+    l.setting = 240;
+    CHECK(l.per_second() == 240);
     l.setting = 30;
     CHECK(l.per_second() == 30);
     {   // Frame generation 2x: the limit counts the frames shown, so the game is held at half; no limit set: the screen's.
