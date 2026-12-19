@@ -192,11 +192,11 @@ struct LookOptions {
     // How many times farther away the zone's lamps stay in sight (a lamp's flame, glow and crystal: the effects the zone's
     // data file places, and the scenery piece they hang in), 1 to 5; 1: the game's (25 to 55 units for most lamps).
     float lamps_far = 3.f;
-    // Which glowing things are lamps (with lamps as our own lights; lit windows always are): a kind of placed picture painted
-    // as a glowing plant or mushroom or a crystal (LampGlow, by its textures' names) takes the game's light near it
-    // and gives lamps of its kind a light only while its switch is on. Off, it looks as the game draws it and a light the
+    // Crystals as lamps (with lamps as our own lights; lit windows always are): a kind of placed picture painted as a
+    // crystal (LampGlow, by its textures' names) takes the game's light near it
+    // and gives lamps of its kind a light only while this is on. Off, it looks as the game draws it and a light the
     // game hung by it stays where the game has it.
-    uint32_t lamps_plants = 0, lamps_crystals = 1;
+    uint32_t lamps_crystals = 1;
     // Where the light meters see no open sky (a closed-in room, hall or cave in a zone lit by the sun or moon: the
     // Metalworks' lifts, the Eldieme Necropolis), with bounce light: the game's light kept as it gives it, its ambient and
     // the zone's light at cave_light, nothing traced, no meters' light, our lamps on top
@@ -483,7 +483,6 @@ inline constexpr LookSetting kLookSettings[] = {
     look_switch("lamps_balls", "lamps balls", "native.rt_lamps_balls", &LookOptions::lamps_balls),
     look_switch("lamps_heat", "lamps heat", "native.rt_lamps_heat", &LookOptions::lamps_heat),
     look_switch("lamps_all", "lamps all", "native.rt_lamps_all", &LookOptions::lamps_all),
-    look_switch("lamps_plants", "lamps plants", "native.rt_lamps_plants", &LookOptions::lamps_plants),
     look_switch("lamps_crystals", "lamps crystals", "native.rt_lamps_crystals", &LookOptions::lamps_crystals),
     look_switch("lamps_body", "lamps body", "native.rt_lamps_body", &LookOptions::lamps_body),
     look_switch("lamps_enclosed", "lamps enclosed", "native.rt_lamps_enclosed", &LookOptions::lamps_enclosed),

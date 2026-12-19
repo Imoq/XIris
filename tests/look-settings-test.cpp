@@ -128,7 +128,7 @@ int main() {
         CHECK(s.sun_bounce == 1 && s.bounce_strength == 0.75f && s.bounce_sky == 1.f && s.bounce_colour == 0.75f && s.bounce_floor == 0.35f &&
               s.bounce_lamp_strength == 1.5f && s.bounce_caves == 1 && s.bounce_ours == 1 && s.cave_light == 1.f && s.min_light == 0.75f && s.glow_light == 0.5f);
         CHECK(s.lamps_own == 1 && s.lamp_strength == 1.75f && s.lamp_reach == 3.f && s.lamp_size == 0.f &&
-              s.lamps_body == 1 && s.lamps_all == 0 && s.lamps_balls == 0 && s.lamps_plants == 0);
+              s.lamps_body == 1 && s.lamps_all == 0 && s.lamps_balls == 0);
         CHECK(s.ao == 1 && s.ao_strength == 1.f && s.ao_radius == 2.5f && s.shaft_strength == 0.f);
         // The quality presets: each sets only its own keys (never DLSS, path tracing's switch, the frame limit or a look
         // dial); a change to one of them is "custom" (0); Off switches the sun off and back on with the next; an unknown
@@ -725,10 +725,8 @@ int main() {
                 LookOptions before = lb; CHECK(!look_apply_command(lb, bad) && lb == before);
             }
         }
-        // Which glowing things are lamps: plants and mushrooms not at the start, crystals yes (and windows, with no switch); each a switch,
-        // said with lamps as our own lights where it differs from the start.
-        CHECK(LookOptions{}.lamps_plants == 0 && LookOptions{}.lamps_crystals == 1);
-        CHECK(look_values(LookOptions{}).find("\nlamps_plants=0\nlamps_crystals=1\n") != npos);
+        // Crystals are lamps at the start (and windows, with no switch): said with lamps as our own lights where it differs.
+        CHECK(LookOptions{}.lamps_crystals == 1 && look_values(LookOptions{}).find("\nlamps_crystals=1\n") != npos);
         // DLSS 5, a trial: off at first and from XIris's start, tone and detail at the model's whole change (where the
         // community's tools start them), skin detail at 0 (on the game's painted faces it roughens the skin), its own skin
         // mask on, its model NVIDIA's default, one pass; it brings the helper and the motion picture, and goes with the master.
@@ -895,11 +893,10 @@ int main() {
             LookOptions lg = s;
             CHECK(look_apply_command(lg, "sun on") && look_apply_command(lg, "sun own on") && look_apply_command(lg, "lamps on"));
             const auto d = look_describe(lg);
-            CHECK(d.find("plants and mushrooms") == npos && d.find("crystals not") == npos);
-            CHECK(look_apply_command(lg, "lamps plants on") && lg.lamps_plants == 1 && look_apply_command(lg, "lamps crystals off") &&
-                  lg.lamps_crystals == 0);
+            CHECK(d.find("crystals not") == npos);
+            CHECK(look_apply_command(lg, "lamps crystals off") && lg.lamps_crystals == 0);
             const auto e = look_describe(lg);
-            CHECK(e.find("glowing plants and mushrooms as lamps") != npos && e.find("crystals not as lamps") != npos);
+            CHECK(e.find("crystals not as lamps") != npos);
             CHECK(look_apply_command(lg, "lamps crystals toggle") && lg.lamps_crystals == 1);
             for (auto bad : {"lamps plants", "lamps crystals maybe"}) {
                 LookOptions before = lg; CHECK(!look_apply_command(lg, bad) && lg == before);

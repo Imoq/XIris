@@ -470,8 +470,6 @@ std::vector<Row> lamps(const C &c) {
         toggle("lamps_body", "Illuminated Lanterns", "Makes lantern glass glow evenly from within, including surfaces facing away from the light.").indent(1).off(off),
         toggle("lamps_crystals", "Crystal Lighting", "Allows glowing crystals, Home Points, Waypoints and similar objects to "
             "illuminate nearby surfaces in their own colors.").indent(1).off(off),
-        toggle("lamps_plants", "Glowing Plant Lighting", "Allows supported glowing plants and mushrooms to illuminate nearby "
-            "surfaces instead of only appearing to glow.").indent(1).off(off),
         toggle("lamps_all", "All Lamps in View", "Allows up to 512 lamps within range to illuminate the scene instead of the "
             "nearest 32. Useful in areas with many lights, but may reduce performance.").indent(1).off(off),
         slider("lamp_strength", "Lamp Intensity", 0, 300, PCT, 100, "Adjusts the brightness of environmental lights. 100% uses "
@@ -839,7 +837,7 @@ const std::vector<Page> &layout() {
             { "Distance", nullptr, { "draw_light" } } } },
         { "lamps", "Environmental Lighting", nullptr, {
             { "Lamps", "lamps_own", { "lamp_strength", "bounce_lamp_strength", "lamp_reach", "lamp_size", "lamps_all" } },
-            { "Light Sources", nullptr, { "lamps_crystals", "lamps_plants", "lamps_flames" } },
+            { "Light Sources", nullptr, { "lamps_crystals", "lamps_flames" } },
             { "Glows", nullptr, { "lamps_body", "halos" } },
             { "Characters", nullptr, { "traced_bodies", "glow_light" } },
             { "Distance", nullptr, { "lamps_far" } } } },
@@ -1109,7 +1107,7 @@ namespace {
 const std::unordered_map<std::string, const char *> OLD_NAMES = {
     { "hdr_white", "Brightness (Paper White)" }, { "sun_tilt", "Sun & Moon Path Tilt" }, { "sun_size", "Sun & Moon Size" },
     { "paint_shade", "Baked Shading" }, { "bounce_lamp_strength", "Lamp GI Intensity" }, { "lamp_size", "Lamp Size" },
-    { "lamps_crystals", "Crystals Give Light" }, { "lamps_plants", "Glowing Plant Lights" },
+    { "lamps_crystals", "Crystals Give Light" },
     { "lamps_flames", "Flame-First Lamps (Trial)" }, { "lamps_body", "Lanterns Glow From Within" }, { "spell_most", "Most Effect Lights" },
     { "material_maps", "Material Maps (Trial)" }, { "water", "Water (Trial)" },
     { "cel_fade", "Line Distance" }, { "dlss5_automask", "NVIDIA's Skin Mask" }, { "dlss5_mix", "XIris's Mixing" },
@@ -1165,7 +1163,7 @@ const std::vector<std::string> &order() {
         "rock_soft", "sun_size", "sun_soft", "sun_maps", "sun_tilt", "night",
         "bounce_strength", "bounce_sky", "bounce_back", "bounce_colour", "bounce_lamp_strength",
         "cave_light", "min_light", "glow_light", "sun_bounce", "lamp_strength", "lamp_reach", "lamp_size", "lamps_far",
-        "lamps_body", "lamps_plants", "lamps_crystals", "lamps_all", "lamps_flames", "water", "sky_living", "sky_colour", "sky_glow", "sky_sunlight", "sky_tint", "draw_distance", "draw_fog", "draw_light",
+        "lamps_body", "lamps_crystals", "lamps_all", "lamps_flames", "water", "sky_living", "sky_colour", "sky_glow", "sky_sunlight", "sky_tint", "draw_distance", "draw_fog", "draw_light",
         "lamps_own", "ao_strength", "ao_radius",
         "traced_bounces", "traced_bodies", "traced_lamps", "traced_preset", "traced_shine", "traced_rough",
         "traced", "effect_light", "spell_light", "ability_light", "skill_light", "monster_light", "pet_light", "item_light",

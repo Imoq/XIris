@@ -612,7 +612,6 @@ std::string look_describe(const LookOptions &o) {
         if (o.lamps_balls) s += ", lamp lights shown as balls (a check)";
         if (o.lamps_heat) s += ", our lights alone in false colour, labelled (a check)";
         if (o.lamps_body) s += ", lamps lighting their own lantern";
-        if (o.lamps_plants) s += ", glowing plants and mushrooms as lamps";   // (which glowing things count as lamps)
         if (!o.lamps_crystals) s += ", crystals not as lamps";
     }
     if (o.lamps_all && ((o.sun && o.sun_own && o.lamps_own) || (o.sun_bounce && o.bounce_lamp_strength > 0.f))) s += ", every lamp in view lit";
