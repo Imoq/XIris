@@ -294,7 +294,8 @@ struct ComposeSteps {
 static_assert(sizeof(ComposeSteps) == 352, "look_soft.hlsl's steps");
 constexpr UINT64 kComposeBlock = 512;
 constexpr unsigned kComposeSlots = 6;   // each eye's, its step before lamps that write the picture, and traced_air's
-enum : uint32_t { ComposeOnLit = 1, ComposeSun = 2, ComposeLamps = 4, ComposeAo = 8, ComposeShafts = 16 };
+enum : uint32_t { ComposeOnLit = 1, ComposeSun = 2, ComposeLamps = 4, ComposeAo = 8, ComposeShafts = 16,
+                ComposeBefore = 32 };   // (the picture before effects is this frame's)
 // The ray passes' three tables in the scene's heap (Opened::sun_views, look_sun.hlsl's table): the same but for the
 // `shade` and `tiles` each pass writes (the sun's, the lamps', contact shading's).
 constexpr uint32_t kSunTable = 0, kLampTable = 12, kAoTable = 24, kRayTables = 36;
@@ -547,7 +548,7 @@ struct Opened {   // one generation's textures, as this process sees them
     ComPtr<ID3D12Resource> sun_lit;  // the sun pass's picture at the render size (ours alone), home state shader resource
     // Soft shadow edges (ours alone, home state shader resource; all four or none): the hard shadow with its blocker's
     // distance and the half-softened one (the picture's size), the tiles' bits and the edge tiles (a 16th of it each
-    // way); the filter's own table (look_soft.hlsl's table: t0 to t12, u0 to u3; `compose` takes the picture's last
+    // way); the filter's own table (look_soft.hlsl's table: t0 to t13, u0 to u3; `compose` takes the picture's last
     // steps from it).
     ComPtr<ID3D12Resource> soft_shade, soft_crossed, soft_tiles, soft_edges;
     ComPtr<ID3D12DescriptorHeap> soft_heap;
@@ -1778,12 +1779,12 @@ void Helper::open_sun() {
             shaft_pso_.Reset();
     }
     if (SUCCEEDED(hr)) {
-        // Soft shadow edges, contact shading's filter and the picture's last steps: one table each (t0 to t12: colour,
+        // Soft shadow edges, contact shading's filter and the picture's last steps: one table each (t0 to t13: colour,
         // depth, the sun term, our depth, the hard shadow, the half-softened one, the tiles, the edge tiles, then
         // `compose`'s: the lamps' whole light, their half-softened shadow and edge tiles, contact shading's mean along the
-        // rows, shafts' walks; u0 to u3: the picture, the half-softened one, the tiles, the edge tiles), the job's
-        // constants, and `compose`'s steps (b1). A failure here leaves the hard shadow, no contact shading and no shafts.
-        const D3D12_DESCRIPTOR_RANGE table[2] = {{D3D12_DESCRIPTOR_RANGE_TYPE_SRV, 13, 0, 0, 0}, {D3D12_DESCRIPTOR_RANGE_TYPE_UAV, 4, 0, 0, 13}};
+        // rows, shafts' walks, the picture before effects; u0 to u3: the picture, the half-softened one, the tiles, the edge
+        // tiles), the job's constants, and `compose`'s steps (b1). A failure here leaves the hard shadow, no contact shading and no shafts.
+        const D3D12_DESCRIPTOR_RANGE table[2] = {{D3D12_DESCRIPTOR_RANGE_TYPE_SRV, 14, 0, 0, 0}, {D3D12_DESCRIPTOR_RANGE_TYPE_UAV, 4, 0, 0, 14}};
         D3D12_ROOT_PARAMETER params[3]{};
         params[0].ParameterType = D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS;
         params[0].Constants.Num32BitValues = sizeof(SoftJob) / 4;
@@ -2202,8 +2203,9 @@ bool Helper::sun_pass(ID3D12GraphicsCommandList2 *list, Opened &g, const Slot &s
     }
     // The picture's last steps, at once.
     const uint32_t last = (on_lit ? ComposeOnLit : ComposeSun) | (lamp_soft ? ComposeLamps : 0u) | (ao ? ComposeAo : 0u) |
+                          (ao && g.before && (slot.traced_flags & TracedBefore) ? ComposeBefore : 0u) |
                           (shafts ? ComposeShafts : 0u);
-    if (last != ComposeOnLit) {
+    if ((last & ~uint32_t(ComposeBefore)) != ComposeOnLit) {
         compose(last);
         ended(eye + EyeCompose);
     }
@@ -2506,8 +2508,8 @@ uint32_t Helper::fill_lamps(const Slot &slot) {
             b.colour[n][k] = l.colour[k] > 0 ? l.colour[k] : 0.f;
         }
         b.at[n][3] = l.reach;
-        b.colour[n][3] = l.size > 0 && l.size <= 4.f ? l.size : 0.f;
-        lamp_block_soft_ = lamp_block_soft_ || b.colour[n][3] > 0;
+        b.colour[n][3] = std::fabs(l.size) <= 4.f ? l.size : 0.f;
+        lamp_block_soft_ = lamp_block_soft_ || std::fabs(b.colour[n][3]) > 0.05f;
         b.kinds[n / 16] |= ((slot.lamp_kinds[i / 16] >> (2 * (i % 16))) & 3) << (2 * (n % 16));
         b.own[n / 4] |= (slot.lamp_own[i] < max_bodies ? bodies_.geometry_of(slot.lamp_own[i]) : 255u) << (8 * (n % 4));
         b.peak[n / 4] |= uint32_t(slot.lamp_peak[i]) << (8 * (n % 4));
@@ -3494,7 +3496,7 @@ HRESULT Helper::open_generation(const Generation &g, Opened &out, unsigned view)
         const auto picture = [&](DXGI_FORMAT format, UINT64 w, UINT h, ComPtr<ID3D12Resource> &made, UINT16 pictures = 1) {
             return SUCCEEDED(make_picture(dev_.Get(), format, w, h, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE, made, pictures));
         };
-        const auto table_heap = [&](ComPtr<ID3D12DescriptorHeap> &made) { return SUCCEEDED(make_table(dev_.Get(), 17, made)); };
+        const auto table_heap = [&](ComPtr<ID3D12DescriptorHeap> &made) { return SUCCEEDED(make_table(dev_.Get(), 18, made)); };
         const UINT tw = (g.render_width + 15) / 16, th = (g.render_height + 15) / 16;
         if (out.sun_lit && out.sun_views.first != UINT32_MAX && soft_pso_[4] &&
             !(picture(DXGI_FORMAT_R16G16_FLOAT, g.render_width, g.render_height, out.soft_shade) &&
@@ -3537,7 +3539,7 @@ HRESULT Helper::open_generation(const Generation &g, Opened &out, unsigned view)
             out.shaft_raw.Reset();
         if (out.shaft_raw && out.trace_colour && soft_pso_[5] && !table_heap(out.air_heap))
             out.air_heap.Reset();
-        // The three tables (look_soft.hlsl's t0 to t12 and u0 to u3): the same but for each filter's own hard shadow,
+        // The three tables (look_soft.hlsl's t0 to t13 and u0 to u3): the same but for each filter's own hard shadow,
         // tiles, half-softened shadow and edge tiles (t4 to t7, u1 to u3). And a fourth, path tracing's for the air before
         // Ray Reconstruction: the sun filter's, with the traced picture as the picture (u0).
         for (unsigned which = 0; which < 4; ++which) {
@@ -3550,15 +3552,15 @@ HRESULT Helper::open_generation(const Generation &g, Opened &out, unsigned view)
             ID3D12Resource *shade = table == 2 ? out.ao_shade.Get() : table ? out.lamp_shade.Get() : out.soft_shade.Get();
             ID3D12Resource *tiles = table == 1 ? out.lamp_tiles.Get() : out.soft_tiles.Get();
             D3D12_CPU_DESCRIPTOR_HANDLE at = into->GetCPUDescriptorHandleForHeapStart();
-            ID3D12Resource *read[13] = {out.colour.Get(), out.depth.Get(), out.sun_term.Get(), out.sun_depth.Get(), shade,
+            ID3D12Resource *read[14] = {out.colour.Get(), out.depth.Get(), out.sun_term.Get(), out.sun_depth.Get(), shade,
                                         crossed, tiles, edges, out.lamp_term.Get(), out.lamp_crossed.Get(),
-                                        out.lamp_edges.Get(), out.ao_crossed.Get(), out.shaft_raw.Get()};
-            const DXGI_FORMAT read_format[13] = {DXGI_FORMAT(g.colour_format), DXGI_FORMAT_R32_FLOAT, DXGI_FORMAT_R8G8B8A8_UNORM,
+                                        out.lamp_edges.Get(), out.ao_crossed.Get(), out.shaft_raw.Get(), out.before.Get()};
+            const DXGI_FORMAT read_format[14] = {DXGI_FORMAT(g.colour_format), DXGI_FORMAT_R32_FLOAT, DXGI_FORMAT_R8G8B8A8_UNORM,
                                                  DXGI_FORMAT_R32_FLOAT, DXGI_FORMAT_R16G16_FLOAT, DXGI_FORMAT_R16G16_FLOAT,
                                                  DXGI_FORMAT_R32_UINT, DXGI_FORMAT_R32_UINT, DXGI_FORMAT_R11G11B10_FLOAT,
                                                  DXGI_FORMAT_R16G16_FLOAT, DXGI_FORMAT_R32_UINT, DXGI_FORMAT_R16G16_FLOAT,
-                                                 DXGI_FORMAT_R16G16B16A16_FLOAT};
-            for (unsigned i = 0; i < 13; ++i, at.ptr += srv_size_) {   // (t2 and t3: this view's slice; t12: the walks and the halos)
+                                                 DXGI_FORMAT_R16G16B16A16_FLOAT, DXGI_FORMAT(g.colour_format)};
+            for (unsigned i = 0; i < 14; ++i, at.ptr += srv_size_) {   // (t2 and t3: this view's slice; t12: the walks and the halos)
                 D3D12_SHADER_RESOURCE_VIEW_DESC sv = i == 2 || i == 3 ? slice_view(read_format[i], view) : i == 12 ? slice_view(read_format[i], 0) : plain_view(read_format[i]);
                 if (i == 12) sv.Texture2DArray.ArraySize = 2;
                 dev_->CreateShaderResourceView(read[i], &sv, at);

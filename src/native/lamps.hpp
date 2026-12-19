@@ -2,6 +2,7 @@
 #include "game.hpp"
 #include "scenery_assets.hpp"
 #include "flame_table.hpp"
+#include "lamp_places.hpp"
 #include <cstdio>
 #include <memory_resource>
 #include <unordered_map>
@@ -68,7 +69,8 @@ public:
     // more than those; until then nothing is listed. A file whose light has read so is read whole, from its own list
     // of resources, once the game has run its lights; every one of those lights must be found in that list, or the
     // file's pictures are listed only as the game runs them.
-    bool flames_confirmed() const { return setup_checked_>=3 && setup_checked_>=setup_odd_; }
+    // Where the game has too few lights, a file met by one of its pictures that reads whole and holds it confirms it too.
+    bool flames_confirmed() const { return (setup_checked_>=3 || borne_out_) && setup_checked_>=setup_odd_; }
     const std::vector<LampFlame> &flames() const { static const std::vector<LampFlame> none; return flames_confirmed() ? flames_ : none; }
     uint32_t flames_version() const { return flames_version_; }   // steps whenever the list, or a flame's `ran`, changes
     unsigned flames_checked() const { return setup_checked_; }
@@ -147,6 +149,7 @@ private:
         uintptr_t root=0; uint32_t tag=0; uintptr_t link=0;
         uint64_t added=0,stale_since=0;   // in begin() calls; stale: its lights have not been run since the lamp objects started anew
         unsigned lights=0;
+        uintptr_t picture=0;   // the placed picture that showed it, where its lights did not (picture_file)
         bool walked=false,refused=false;
         bool zone=false;   // the zone's own file (the game's first scenery pool refers to its lights); else a town's part
         std::unordered_set<uintptr_t> generators;
@@ -161,6 +164,7 @@ private:
     uint32_t flames_version_=0,next_flame_=0;
     uint64_t restarts_=0;
     unsigned setup_checked_=0,setup_odd_=0;
+    bool borne_out_=false;
     // What earlier sessions learned of each zone's parts (lamp-places.txt in xiris\cache): a part's data file is loaded
     // only at the part's line, so in a first visit its lamps are known only from there on. By the zone's own data file
     // (its name and what was read of it: `zone_key_`, 0 until that file is read whole).
@@ -180,6 +184,8 @@ private:
     void walk(File &file);
     int32_t flame(uintptr_t root,const uint32_t tags[8],unsigned levels,uint32_t shown,bool sheet,const DirectX::XMFLOAT3 &at,uint8_t glow=GlowLamp);
     Met &met(uintptr_t generator);   // its entry (anew when its name or setup block changed)
+    static bool scenery_picture(const uint32_t tags[8],unsigned levels);
+    void picture_file(uintptr_t root,uint32_t tag,uintptr_t generator);
     static bool picture_tags(const uint32_t tags[8],unsigned levels);   // a placed picture's chain of names (not weather's)
     // The listed flame a generator is (its index in flames(); -1: none): looked up once, by its name and setup block,
     // and listed where it is a placed picture or picture sheet of a scenery data file. Marks nothing as run or seen.

@@ -433,6 +433,23 @@ int main(int argc,char **argv) {
             // (a light turned down by its power: off at none, whatever its schedule says; one first read by day is not full)
             CHECK(lamp_level_share(0.f,8.f,8.f)==0.f && lamp_level_share(0.f,0.f,0.f)==0.f && lamp_level_share(4.f,4.f,8.f)==1.f);
             CHECK(lamp_level_share(2.f,8.f,8.f)==0.25f && lamp_level_share(0.16f,0.16f,8.f)==0.02f);
+            // Every lamp's place: strengths from 3 to 10 (Promyvion's faded lamps less; 0 a spare, only a model's), each zone's rows in the
+            // list once, a lamp found by its place and only there, a model by its whole name.
+            for (const LampPlace &p:kLampPlaces) CHECK((!p.alone() || p.model<=std::size(kLampModels)) && p.strength<=100 && (p.strength>=30 || p.model));
+            for (const LampPlaceZone &z:kLampPlaceZones) CHECK(z.zone>0 && z.zone<300 && z.count && size_t(z.first)+z.count<=std::size(kLampPlaces));
+            for (const LampModel &m:kLampModels) CHECK(m.width>0.f && m.width<=3.2f && (std::max)(m.colour[0],(std::max)(m.colour[1],m.colour[2]))==1.f);
+            CHECK(lamp_places_in(-1).empty() && lamp_places_in(0).empty() && !lamp_place_at({},0,0,0));
+            const auto jeuno=lamp_places_in(245);
+            CHECK(jeuno.size()>50);
+            for (const LampPlace &p:jeuno) if (!p.alone()) { const LampPlace *f=lamp_place_at(jeuno,p.x*.1f,p.y*.1f+.05f,p.z*.1f); CHECK(f && f->x==p.x && f->y==p.y && f->z==p.z); }
+            CHECK(!lamp_place_at(jeuno,9000.f,0.f,0.f) && lamp_place_reach(6.f)==8.f);
+            CHECK(lamp_model_named("ramp02","ramp02          ") && lamp_model_named("ramp02","ramp02") && !lamp_model_named("ramp02","ramp022         "));
+            bool spare=false; for (const LampPlace &p:lamp_places_in(143)) spare=spare || (p.model && !p.strength);
+            CHECK(spare);
+            size_t alone=0; for (const LampPlace &p:lamp_places_in(27)) alone+=p.model && p.strength;   // (Phomiuna: lamps no picture marks)
+            CHECK(alone>500);
+            const LampPlace *hearth=lamp_place_at(lamp_places_in(230),-192.05f,-8.8f,102.31f);   // (a fireplace: its light stays within its walls)
+            CHECK(hearth && hearth->model==kInHearth && hearth->strength==60);
             // A lamp not drawn yet: lit by its schedule whether the game has run it or not; one the server switches only once run.
             CHECK(undrawn_lamp_lights(false,false,false,false,true) && undrawn_lamp_lights(false,true,true,false,true));
             CHECK(!undrawn_lamp_lights(false,false,true,true,true) && !undrawn_lamp_lights(true,true,false,true,true));

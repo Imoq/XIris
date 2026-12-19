@@ -45,6 +45,7 @@ Texture2D<float2> lamp_crossed : register(t9);
 Texture2D<uint> lamp_edges : register(t10);
 Texture2D<float2> ao_crossed : register(t11);
 Texture2DArray<float4> shaft_walks : register(t12);   // (0: the walks; 1: the lamps' halos)
+Texture2D<float4> before : register(t13);             // the game's picture before its effects (mask bit 5: this frame's)
 RWTexture2D<float4> lit : register(u0);
 RWTexture2D<float2> crossed_out : register(u1);
 RWTexture2D<uint> tiles_out : register(u2);
@@ -264,7 +265,9 @@ void compose(uint3 id : SV_DispatchThreadID) {
             if (ao_step.soft.x > 0.5)
                 p.rgb = q8(float3(1 - amount, 1 - amount, 1 - amount));
             else {
-                const float3 other = max(c.rgb - sun_term[uint3(id.xy, 0)].rgb, 0);
+                // (the surface's own light, not what an effect adds over it: a flame lost its red to it and burnt green)
+                const float3 own = (mask.x & 32) ? min(c.rgb, before[id.xy].rgb) : c.rgb;
+                const float3 other = max(own - sun_term[uint3(id.xy, 0)].rgb, 0);
                 p.rgb = stored(p.rgb - other * amount);
             }
         }
