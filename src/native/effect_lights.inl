@@ -104,7 +104,7 @@ struct EffectSeen {
     uint32_t chain[8]{}; uint32_t links=0, file=0, action=0;
     uintptr_t script=0; bool status=false, ended=false;
     uintptr_t actors[2]{};
-    uintptr_t rides=0;   // without a script: the actor its generator copy is fixed to (+0x3c; effect_body_glow), 0: none
+    uintptr_t rides=0;   // without a running script: the actor its generator copy is fixed to (+0x3c; effect_body_glow), 0: none
 };
 static bool effect_seen(uintptr_t element,EffectSeen &s) {
     if(!effect_light_tables.clone) return false;
@@ -112,8 +112,7 @@ static bool effect_seen(uintptr_t element,EffectSeen &s) {
         const auto handle=*reinterpret_cast<const uintptr_t *>(element+0xfc);
         uintptr_t p=handle ? *reinterpret_cast<const uintptr_t *>(handle) : 0;
         if(!p || *reinterpret_cast<const uintptr_t *>(p)!=effect_light_tables.clone) return false;
-        const auto owner=*reinterpret_cast<const uintptr_t *>(p+0x64);
-        if(!owner) s.rides=*reinterpret_cast<const uintptr_t *>(p+0x3c);
+        const auto owner=*reinterpret_cast<const uintptr_t *>(p+0x64),rides=*reinterpret_cast<const uintptr_t *>(p+0x3c);
         while(s.links<8) {
             s.chain[s.links++]=*reinterpret_cast<const uint32_t *>(p+0x20);
             const auto parent=*reinterpret_cast<const uintptr_t *>(p+0x28);
@@ -136,6 +135,7 @@ static bool effect_seen(uintptr_t element,EffectSeen &s) {
             }
             s.ended=owner_class==effect_light_tables.ended;
         }
+        if(!owner || s.ended) s.rides=rides;
         return true;
     } __except(EXCEPTION_EXECUTE_HANDLER) { return false; }
 }
@@ -666,7 +666,9 @@ void effect_light_note(UINT primitives) {
     float mid[3]{at.x,at.y,at.z};
     amount=(std::max)(amount,effect_light_cover(world*view*back,corner_alpha,mid));   // (whichever is more)
     at={mid[0],mid[1],mid[2]};   // (the draw counts where it draws, not at its origin)
-    if(!(colour[0]+colour[1]+colour[2]>0.02f) || !(amount>0)) return;
+    // (a body's glow by all it adds, however dark its picture's mean: a portal's is a small bright core on black)
+    if(!(colour[0]+colour[1]+colour[2]>(effect_light_kind_==EffectBodies ? 0.f : 0.02f)) || !(amount>0)) return;
+    if(effect_light_kind_==EffectBodies && rs_[D3DRS_BLENDOP]!=D3DBLENDOP_ADD) return;
     ++effect_light_draws_;
     const float where[3]{at.x,at.y,at.z};
     effect_light_add(effect_lights_,where,colour,amount,effect_light_kind_,effect_light_source_,effect_lights_eye_,effect_lights_most(),

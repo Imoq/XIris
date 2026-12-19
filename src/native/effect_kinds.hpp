@@ -76,14 +76,14 @@ constexpr EffectGroup effect_group(uint32_t action, const uint32_t *chain, size_
 }
 
 // Whether an effect is a glow that a creature or a thing always wears (EffectBodies: an elemental's fire, a portal's swirl),
-// by the actor it rides: no script runs it (`script`), nor did one that has ended (`ended`), or one without an action
-// runs it from the body's own data file (a cluster's fuses; so no cure's sparkles). Never a player's: `index` the
+// by the actor it rides: no script runs it (`script`, or one that has `ended`), or one without an action runs it from
+// the body's own data file (a cluster's fuses, an effigy's glow; so no cure's sparkles). Never a player's: `index` the
 // actor's entity index, `players`..`players_end` the client's players. `file` the effect's data file, `model` the body's
 // (a creature's or an NPC's: files 1300 up for models under 1500, 51795 up from there).
 constexpr bool effect_body_glow(bool script, bool status, bool ended, uint32_t index, uint32_t players, uint32_t players_end,
                                 uint32_t file, uint32_t model) {
-    if (ended || index == UINT32_MAX || !players_end || (index >= players && index < players_end)) return false;
-    return !script || (!status && model && model < 3000 && file == (model < 1500 ? 1300 + model : 51795 + model - 1500));
+    if (index == UINT32_MAX || !players_end || (index >= players && index < players_end)) return false;
+    return (!script && !ended) || (!status && model && model < 3000 && file == (model < 1500 ? 1300 + model : 51795 + model - 1500));
 }
 
 // Whose an effect is, from its caster's entity index: `player` yours (UINT32_MAX: not known), `players`..`players_end`
