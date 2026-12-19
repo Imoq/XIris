@@ -49,6 +49,16 @@ int main() {
     CHECK(effect_group(0, war, 3, false, false) == EffectEmotes && effect_group(0, bow, 3, false, false) == EffectNone);
     CHECK(effect_group(4, war, 3, false, false) == EffectSpells);   // (an action decides first)
 
+    // A glow a body always wears: an elemental's (file 1736, model 436), a snoll of the later files (model 2244), a
+    // cluster's fuse run by a script of its own file; not a cure's sparkles on it, an ended script's pieces, a player's.
+    const auto body = [](bool script, bool status, bool ended, uint32_t index, uint32_t file, uint32_t model) {
+        return effect_body_glow(script, status, ended, index, 0x400, 0x700, file, model); };
+    CHECK(body(false, false, false, 0x123, 1736, 436) && body(false, false, false, 0x70c, 1736, 436));
+    CHECK(body(true, false, false, 0x123, 1590, 290) && body(true, false, false, 0x123, 52539, 2244));
+    CHECK(!body(true, false, false, 0x123, 1400, 290) && !body(true, true, false, 0x123, 1590, 290));
+    CHECK(!body(false, false, true, 0x123, 1736, 436) && !body(false, false, false, 0x412, 1736, 436));
+    CHECK(!body(false, false, false, UINT32_MAX, 1736, 436) && !effect_body_glow(false, false, false, 0x123, 0, 0, 1736, 436));
+
     // Whose: you at 0x412, players 0x400 to 0x6ff.
     CHECK(effect_who(0x412, 0x412, 0x400, 0x700) == WhoMine);
     CHECK(effect_who(0x413, 0x412, 0x400, 0x700) == WhoPlayers);
