@@ -59,6 +59,7 @@ struct EffectScreenColour { float at[3]{}, rgb[3]{}, samples = 0; };
 // brightest channel is kept, so its strength (effect_lights_slot) stays as it was.
 inline void effect_light_screen_colour(std::vector<EffectLight> &lights, const std::vector<EffectScreenColour> &seen) {
     for (auto &l : lights) {
+        if (l.source & 1) continue;   // (a body's second light, effect_body_part: what is seen there is the first's too)
         const EffectScreenColour *best = nullptr;
         float near2 = 1.5f * 1.5f;
         for (const auto &t : seen) {

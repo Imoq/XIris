@@ -970,6 +970,14 @@ void look_glow_world() {
     for (unsigned i=0;i<12;++i) if (i%4!=3) m[i]=0.f;   // not drawn: no size
     ++glow_hidden_;
 }
+// The crystal NPCs that give light, by model (what the numbers are: look_lamps_frame).
+struct CrystalModel { uint16_t model; float middle,width,colour[3]; };
+static constexpr CrystalModel kCrystalModels[]{{51,1.2f,2.4f,{0.55f,0.75f,1.f}},{2492,1.8f,2.f,{1.f,0.9f,0.8f}},
+    {2420,0.7f,1.6f,{0.3f,0.45f,1.f}},{2402,2.f,4.5f,{1.f,0.58f,0.79f}},{2321,2.f,4.5f,{0.7f,0.5f,1.f}}};
+static const CrystalModel *crystal_model(uint32_t model) {
+    for(const CrystalModel &c:kCrystalModels) if(c.model==model) return &c;
+    return nullptr;
+}
 // Lamps and torches for the helper (the light meters', and the picture's when they are our own lights): the nearest to
 // the character (by distance less reach), each at its own strength. Chosen once a frame, before our scenery
 // draws, while lamps are our own lights or light the meters. `surface`: this frame's sun pictures (flat's, or VR's eyes')
@@ -2003,13 +2011,10 @@ void look_lamps_frame(bool own,bool surface) {
         // Ingress is a white swirl; a Waypoint is a small gold frame whose essence, a blue glow at its lower tip, floats
         // 0.7 up (by noon and by night 0 red, 0.42 green to 1 blue over what is around it; a little red added, as it
         // looks); a Conflux's pink core glows between its two halves, 2 up; the [S] zones' Confluxes glow violet.)
-        struct CrystalModel { uint16_t model; float middle,width,colour[3]; };
-        static constexpr CrystalModel kCrystalModels[]{{51,1.2f,2.4f,{0.55f,0.75f,1.f}},{2492,1.8f,2.f,{1.f,0.9f,0.8f}},
-            {2420,0.7f,1.6f,{0.3f,0.45f,1.f}},{2402,2.f,4.5f,{1.f,0.58f,0.79f}},{2321,2.f,4.5f,{0.7f,0.5f,1.f}}};
         if (look_used_.lamps_crystals) for (const auto &[key,o]:scenery_->registry.actor_objects) {
             if (!o || o->hidden || o->entity_id<0x1000000) continue;   // (an NPC's server id: never a player)
-            const auto m=std::find_if(std::begin(kCrystalModels),std::end(kCrystalModels),[&](const CrystalModel &c) { return c.model==o->model; });
-            if (m==std::end(kCrystalModels)) continue;
+            const CrystalModel *m=crystal_model(o->model);
+            if (!m) continue;
             constexpr float kReach=10.f,kPower=4.f;
             const auto found=crystal_npc_power_.find(key);
             float &power=found!=crystal_npc_power_.end() ? found->second : (crystal_npc_power_[key]=0.f);

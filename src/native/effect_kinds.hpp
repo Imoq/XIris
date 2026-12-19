@@ -15,7 +15,7 @@ constexpr uint32_t effect_tag(const char (&name)[5]) {
 // Effect Lighting's groups, each with its own strength (LookOptions: spell_light, ability_light, skill_light,
 // monster_light, pet_light, item_light, craft_light, weapon_light, emote_light).
 enum EffectGroup : uint32_t { EffectNone, EffectSpells, EffectAbilities, EffectSkills, EffectMonsters, EffectPets, EffectItems,
-                              EffectCrafting, EffectGlows, EffectEmotes, EffectGroups };
+                              EffectCrafting, EffectGlows, EffectEmotes, EffectBodies, EffectGroups };
 
 constexpr bool effect_chain_has(const uint32_t *chain, size_t links, uint32_t tag) {
     for (size_t i = 0; i < links; ++i) if (chain[i] == tag) return true;
@@ -73,6 +73,26 @@ constexpr EffectGroup effect_group(uint32_t action, const uint32_t *chain, size_
                                     effect_tag("fath"), effect_tag("geom") })
             if (effect_chain_has(chain, links, dir)) return EffectSpells;
     return pet ? EffectPets : EffectNone;
+}
+
+// Whether an effect is a glow that a creature or a thing always wears (EffectBodies: an elemental's fire, a portal's swirl),
+// by the actor it rides: no script runs it (`script`, or one that has `ended`), or one without an action runs it from
+// the body's own data file (a cluster's fuses, an effigy's glow; so no cure's sparkles). Never a player's: `index` the
+// actor's entity index, `players`..`players_end` the client's players. `file` the effect's data file, `model` the body's
+// (a creature's or an NPC's: files 1300 up for models under 1500, 51795 up from there).
+constexpr bool effect_body_glow(bool script, bool status, bool ended, uint32_t index, uint32_t players, uint32_t players_end,
+                                uint32_t file, uint32_t model) {
+    if (index == UINT32_MAX || !players_end || (index >= players && index < players_end)) return false;
+    return (!script && !ended) || (!status && model && model < 3000 && file == (model < 1500 ? 1300 + model : 51795 + model - 1500));
+}
+
+// Which light of its body a glow's piece (its generator's name) belongs to: 0, all of them, but the Odyssean Passage's
+// (model 2421): the blue swirl's 0, the pink glow's at its foot 1.
+constexpr uint32_t effect_body_part(uint32_t model, uint32_t piece) {
+    if (model != 2421) return 0;
+    for (const uint32_t swirl : { effect_tag("bg00"), effect_tag("gl00"), effect_tag("uz00"), effect_tag("uz01"), effect_tag("rng0"), effect_tag("rng1") })
+        if (piece == swirl) return 0;
+    return 1;
 }
 
 // Whose an effect is, from its caster's entity index: `player` yours (UINT32_MAX: not known), `players`..`players_end`
