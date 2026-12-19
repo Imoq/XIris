@@ -498,7 +498,7 @@ void eyes_cut_look() {
                 }
                 if (stereo_.out_target(i,target))
                     look_passes_.window(target,ow,oh,source,sw,sh,named && !names_apart ? &names : nullptr,sw!=ow || sh!=oh,tinted ? tint_rgb : nullptr,
-                        eye_view_frame_[i]==r_.frame ? 0.f : look_used_.sharpen);   // (sharpened as flat's, after DLSS; not a check view)
+                        eye_view_frame_[i]==r_.frame ? 0.f : look_used_.sharpen,picture_grade());   // (sharpened as flat's, after DLSS; not a check view)
             };
             if (eye_view_frame_[0]==r_.frame && eye_view_frame_[1]==r_.frame) {
                 // A check view of the motion pass in the picture's place (as flat's: no hand-off meanwhile).
