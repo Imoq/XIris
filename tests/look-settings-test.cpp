@@ -1341,6 +1341,15 @@ int main() {
         CHECK(v.find("\naniso=1\nsharpen=0.500\n") != std::string::npos && v.find("\nsun_tilt=-20.000\n") != std::string::npos);
         CHECK(look_describe(w).find("16x texture filtering") != std::string::npos && look_describe(w).find("sharpened 50 %") != std::string::npos);
         CHECK(look_describe(w).find("the sun's path turned 20 degrees toward the north") != std::string::npos);
+        // Brightness, Contrast and Color: none at start; kept with Lighting Off, not with the master off or under a view.
+        CHECK(start.picture_brightness == 0.f && start.picture_contrast == 0.f && start.picture_color == 0.f);
+        LookOptions pic = start; look_preset(pic, LookPresetOff);
+        CHECK(look_apply_command(pic, "picture brightness 0.2") && look_apply_command(pic, "picture contrast -0.3") && look_apply_command(pic, "picture color 0.004"));
+        CHECK(!pic.sun && look_effective(pic).picture_brightness == 0.2f && look_effective(pic).picture_contrast == -0.3f && look_effective(pic).picture_color == 0.f);
+        LookOptions viewed_pic = pic; viewed_pic.view = ViewMotion;
+        CHECK(look_effective(viewed_pic).picture_brightness == 0.f && look_effective(viewed_pic).picture_contrast == 0.f);
+        pic.look = 0;
+        CHECK(look_effective(pic).picture_brightness == 0.f && look_effective(pic).picture_contrast == 0.f);
         // Cel Shading: off at start with its values kept; its switch, its commands and their ranges, the values list;
         // neither the outlines nor the tones while the switch or the master is off, or under a diagnostics view.
         CHECK(start.cel == 0 && start.cel_outline == 0.8f && start.cel_width == 2.5f && start.cel_shade == 0.5f && start.cel_tones == 3.f);

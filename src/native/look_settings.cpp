@@ -487,6 +487,12 @@ std::string look_describe(const LookOptions &o) {
         snprintf(sharp, sizeof sharp, ", sharpened %.0f %%", 100 * o.sharpen);
         s += sharp;
     }
+    if (o.picture_brightness != 0.f || o.picture_contrast != 0.f || o.picture_color != 0.f) {
+        char line[96];
+        snprintf(line, sizeof line, ", picture brightness %+.0f %%, contrast %+.0f %%, color %+.0f %%",
+                 100 * o.picture_brightness, 100 * o.picture_contrast, 100 * o.picture_color);
+        s += line;
+    }
     if (o.cel && o.cel_shade > 0.f) {
         char line[64];
         snprintf(line, sizeof line, ", cel shading tones %.0f %% (%.0f)", 100 * o.cel_shade, o.cel_tones);

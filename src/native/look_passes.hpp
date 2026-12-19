@@ -49,12 +49,13 @@ public:
     bool make(Picture &p, UINT w, UINT h, DXGI_FORMAT format, bool writes);   // (kept when already that size)
     void drop(Picture &p);   // (once the GPU is past it)
     D3D12_CPU_DESCRIPTOR_HANDLE read(Picture &p);   // ready to read (PIXEL_SHADER_RESOURCE); none made: {}
+    struct Grade { float brightness = 0, contrast = 0, color = 0; };   // the player's own, -1 to 1 each (0: as it is)
     // hdr: the world's light also into this HDR world picture (floats: above white kept; made at the window's size).
     // pq: `world` is in HDR10's form with this white over 10000 nits (NVIDIA's made frames, look::between_pq); 0: as is.
     // two_pass: a sharp shrink in two passes (its in-between picture kept for one caller only: the flat window copy).
     void window(D3D12_CPU_DESCRIPTOR_HANDLE target, UINT width, UINT height, D3D12_CPU_DESCRIPTOR_HANDLE world,
                 UINT world_width, UINT world_height, const D3D12_CPU_DESCRIPTOR_HANDLE *names, bool sharp,
-                const float *tint = nullptr, float sharpen = 0.f,   // sharpen: after DLSS, 0 to 1 (1:1 only)
+                const float *tint = nullptr, float sharpen = 0.f, Grade grade = {},   // sharpen: after DLSS, 0 to 1 (1:1 only)
                 const D3D12_CPU_DESCRIPTOR_HANDLE *layers = nullptr, const MovedNames *moved = nullptr,
                 const Outline *outline = nullptr,
                 const D3D12_CPU_DESCRIPTOR_HANDLE *body = nullptr,   // an Invisible body's layer: laid over, what is under it frosted

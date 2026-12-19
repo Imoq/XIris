@@ -172,6 +172,13 @@ Anisotropic Filtering (16x)=各向异性过滤 (16x)
 Keeps textures such as roads, floors and walls sharp when viewed at an angle.=让道路、地面和墙壁等纹理在倾斜视角下保持清晰。
 Sharpening=锐化强度
 Adjusts how crisp edges and fine details appear after upscaling or at 100% render scale. Menus and nameplates are unaffected.=调整超分辨率后或渲染分辨率缩放为 100% 时边缘与细节的锐利程度。菜单和名称不受影响。
+Picture Adjustment=画面调整
+Brightness=亮度
+Contrast=对比度
+Color=色彩浓度
+Makes the world brighter or darker. Black and white stay as they are. Menus, chat and nameplates are unaffected.=让游戏世界更亮或更暗。纯黑与纯白保持不变。菜单、聊天和名称不受影响。
+Raises or lowers the difference between light and dark. High values make dark places darker. Menus, chat and nameplates are unaffected.=增强或减弱明暗差异。数值较高时，暗处会更暗。菜单、聊天和名称不受影响。
+Makes colors richer or paler. Dull colors gain more than colors that are already vivid; -100% is black and white. Menus, chat and nameplates are unaffected.=让色彩更浓或更淡。暗淡的颜色比本来就鲜艳的颜色增强得更多；-100% 为黑白。菜单、聊天和名称不受影响。
 
 # ---- Tab: Upscaling (DLSS / FSR / FG) ----
 Upscaler=超分辨率引擎
