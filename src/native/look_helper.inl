@@ -2358,8 +2358,9 @@ uint32_t sun_layer_draw(const VertexDecl &decl,bool translated,bool &kind) {
         return 0;
     // Painted entrance light only: its see-through comes from the model's painted corners times a fixed factor, never the
     // texture (the zone files' "ignore texture alpha" makers). Water, sand, smoke and the like take it from the texture.
+    // Their factor is half at most; a solid piece drawn the same way has it full (the airships' masts in Sealion's Den).
     kind=tss_[0][D3DTSS_ALPHAOP]==D3DTOP_MODULATE4X && tss_[0][D3DTSS_ALPHAARG1]==D3DTA_DIFFUSE &&
-        tss_[0][D3DTSS_ALPHAARG2]==D3DTA_TFACTOR;
+        tss_[0][D3DTSS_ALPHAARG2]==D3DTA_TFACTOR && (rs_[D3DRS_TEXTUREFACTOR]>>24)<=0x80;
     if (!look_used_.sun_own) return 0;   // (the kind found first: outside shadow maps they are not drawn at all, device.cpp)
     SunBodyLight set[32];
     const unsigned n=unsigned((std::min)(lights_.size(),size_t(32)));
