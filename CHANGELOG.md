@@ -1,5 +1,68 @@
 # Changes
 
+## 1.0.19
+
+### Faster
+
+- **Ray Tracing and Path Tracing cost less at the same settings.** On an RTX 5090 at 5120 x 2160 with everything at its
+  highest and DLSS Quality, a frame took 16 to 21 % less time under Ray Tracing in three of the four places we measured, and
+  5 to 10 % less under Path Tracing. Ray Tracing in open daylight gained nothing.
+- **Crowds gain most:** 32 % less time a frame under Ray Tracing and 20 % under Path Tracing in a busy Jeuno.
+- **Less stutter after a zone change.** The old zone is cleared away in the background, and so is the new one's water map
+  made. Enhanced Water Rendering starts a few frames after you arrive.
+- **Loading screens, the title screen and character select follow Max FPS**, up to 1000, instead of 60 (#326). Zone
+  changes are a little shorter for it.
+
+Two things are drawn differently for this. Ray Tracing's soft lamp shadows are worked out once for every 2 x 2 pixels (not in
+a headset). Path Tracing ends some light paths early and takes the rest from light it has stored, so Light Bounces now reads
+"Up to 2" and "Up to 3".
+
+### New
+
+- **Picture Adjustment** (Image Quality): Brightness, Contrast, Dark Areas, Color and Warmth (#323). They change the game
+  world only, not menus, chat or names, and work with Lighting Off and in HDR too. At 0 %, where they start, the picture is as
+  before.
+- **Your settings load at login without the add-on.** Each character still has their own. Once you are happy with them you
+  can leave the `xiris` add-on unloaded; it is needed only to open the panel and for the commands.
+
+### Fixes
+
+- **HeadsUp's nameplates are sharp and steady** with DLSS and FSR. They shook under FSR and were blurred by both.
+- **Characters in some caves and indoor zones no longer stand out brighter than the cave**, such as in Crawlers' Nest. Our
+  lamps now light them too.
+- **Flames no longer turn green** under Ray Tracing with contact shading on.
+- **DLSS 5's page gives the right reason when it cannot start.** It always blamed the graphics card. It now also says when
+  the driver is too old, or when it refused the file: that needs NVIDIA's original one, not a patched copy.
+
+### Water
+
+- **Reflections on water are sharper.** The blur is a quarter of what it was.
+
+With Enhanced Water Rendering (Trial) on:
+
+- Far hills mirrored in the water no longer have stair-stepped edges.
+- The whole lake in Lufaise Meadows reflects, without a straight line across it.
+- No pale wedge on the sea of Fort Karugo-Narugo [S]. The reflection fades out with the water.
+
+### Realistic Light Sources (Trial)
+
+It is off at first, under Environmental Lighting. With it on:
+
+- **A lamp's strength follows its height.** A tall street lamp reaches further than a low wall lamp, matching lamps close
+  together are equally strong, and dungeon lamps are a little weaker than a town's.
+- **Many dark lamps now give light:** about 800 in 19 zones, such as Davoi and most of the [S] fields, and about 980 more
+  elsewhere, most of them in the Phomiuna Aqueducts and the Sacrarium. So do the stone braziers of Windurst Waters [S], West
+  Sarutabaruta [S] and Fort Karugo-Narugo [S].
+- **Glowing things light what is around them**, in their own colors: the sea palaces' rings, teleporters and portals, glowing
+  plants and flowers, lava, and Adoulin's windows at night.
+- **So do glowing creatures and portals**, such as elementals, Carbuncle, telepoints and Eschan Portals.
+- Light no longer comes through the walls of town fireplaces.
+
+### Settings that are gone
+
+- **Glowing Plant Lighting.** Realistic Light Sources lights the plants, in their own colors. With that trial off they no
+  longer light what is around them.
+
 ## 1.0.18
 
 ### A new settings panel
