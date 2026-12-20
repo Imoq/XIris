@@ -157,7 +157,7 @@ int main(int argc, char **argv) {
         static char more[2048];
         uintptr_t top[] = {back};
         CONTEXT c{};
-        c.Eip = 0x274; c.Esp = DWORD(uintptr_t(top)); c.Eax = DWORD(back); c.Ebx = 0x274; c.Ecx = 0x73736170; c.Edx = 0x6261;
+        c.Eip = 0x274; c.Esp = DWORD(uintptr_t(top)); c.Eax = DWORD(back); c.Ebx = 0x274; c.Ecx = 0x7e7e7e7e; c.Edx = 0x6261;
         xi12::native::crash_record::describe_processor(c, more, sizeof more);
         std::printf("%s\n", more);
         CHECK(std::strstr(more, (std::string("; eax ") + expected + ", ebx 00000274, ecx text, edx text, esi 00000000,").c_str()));
