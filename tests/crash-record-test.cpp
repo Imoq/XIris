@@ -34,6 +34,7 @@ static void write_over(uint8_t *at, const void *bytes, size_t n) {
     FlushInstructionCache(GetCurrentProcess(), at, n);
 }
 static DWORD WINAPI crash_here(void *) { volatile int *nowhere = nullptr; return *nowhere; }
+static int(*volatile nowhere_to_go)(int) = reinterpret_cast<int(*)(int)>(uintptr_t(0x274));   // (as in issue 331)
 
 // A copy of this program run with --crash (on the thread that installed the record) or --crash-thread (on another).
 static std::string crash_copy(const char *how, int &code) {
@@ -87,6 +88,11 @@ int main(int argc, char **argv) {
         write_over(code_of(&hooked_here), "\xCC", 1);
         return hooked_here(argc);
     }
+    if (argc > 1 && !std::strcmp(argv[1], "--crash-jump")) {   // a call to where no code is
+        SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX);
+        xi12::native::crash_record::install();
+        return nowhere_to_go(argc) + 1;
+    }
     const uintptr_t back = return_here();   // a real return address in this program, right after a call
     const uintptr_t base = uintptr_t(GetModuleHandleW(nullptr));
     const uintptr_t code_start = base + 0x1000;   // the code section's first byte: the headers' zeros before it, no call
@@ -138,6 +144,31 @@ int main(int argc, char **argv) {
     CHECK(unsigned(code) == 0xC0000005u);
 
     CHECK(output.find("native: XIris's own code is as its file has it") != std::string::npos);
+
+#if defined(_M_IX86)
+    CHECK(output.find("native: at the crash: the code there: ") != std::string::npos);
+    // A jump to nowhere: the line names the call that made it.
+    output = crash_copy("--crash-jump", code);
+    CHECK(output.find(" running 00000274 in 00000274") != std::string::npos);
+    CHECK(output.find("native: at the crash: called just before crash-record-tests.exe+0x") != std::string::npos);
+    CHECK(unsigned(code) == 0xC0000005u);
+    // The registers: a place in a file by its name, a number as it is, and what could be typed text never shown.
+    {
+        static char more[2048];
+        uintptr_t top[] = {back};
+        CONTEXT c{};
+        c.Eip = 0x274; c.Esp = DWORD(uintptr_t(top)); c.Eax = DWORD(back); c.Ebx = 0x274; c.Ecx = 0x73736170; c.Edx = 0x6261;
+        xi12::native::crash_record::describe_processor(c, more, sizeof more);
+        std::printf("%s\n", more);
+        CHECK(std::strstr(more, (std::string("; eax ") + expected + ", ebx 00000274, ecx text, edx text, esi 00000000,").c_str()));
+        CHECK(std::strstr(more, (std::string("called just before ") + expected + ", by the end of:").c_str()));
+        c.Esp = 0x10;   // a stack that cannot be read
+        xi12::native::crash_record::describe_processor(c, more, sizeof more);
+        CHECK(std::strstr(more, "(could not be read); eax "));
+        xi12::native::crash_record::describe_processor(c, cut, sizeof cut);
+        CHECK(std::strlen(cut) < sizeof cut);
+    }
+#endif
 
     // This program's code against its file: the same wherever Windows loaded it, then a jump written over it, then put back.
     using xi12::native::crash_record::describe_code;
