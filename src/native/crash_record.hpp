@@ -12,6 +12,12 @@ void install();
 // The line's text: the fault, its place as file+offset, and the return addresses a scan finds from `stack` up to
 // `stack_end` (nearest first). Offline-testable; the crash handler passes the crashing thread's stack.
 void describe(const EXCEPTION_RECORD &record, uintptr_t stack, uintptr_t stack_end, char *out, size_t size);
+#if defined(_M_IX86)
+// The line after it: the code that faulted or, when the processor was sent where there is none, the call that sent it
+// there (its last bytes are the call, which says through which register), and the registers. The stack scan alone could
+// not tell whose call it was (issue 331: two jumps to nowhere out of drawing calls). Offline-testable.
+void describe_processor(const CONTEXT &context, char *out, size_t size);
+#endif
 // "as its file has it", or each place where this program's code in memory differs from its file: the bytes there now, the
 // file's, and where a jump put there goes. Offline-testable.
 void describe_code(char *out, size_t size);

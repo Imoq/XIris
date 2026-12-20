@@ -78,6 +78,7 @@ try {
         if ($code) {
             $failed += $t.Name
             Write-Host ('FAILED {0} (exit {1})' -f $t.Name, $code) -ForegroundColor Red
+            $out | Select-Object -SkipLast 15 | Where-Object { $_ -match '^FAILED' } | ForEach-Object { "    $_" }   # (each failed check, then the end)
             $out | Select-Object -Last 15 | ForEach-Object { "    $_" }
         } else { Write-Host ('passed {0}: {1}' -f $t.Name, ($out | Select-Object -Last 1)) }
     }

@@ -130,7 +130,15 @@ void compare_code(uintptr_t module, const uint8_t *image, char *out, size_t size
             if (live[at] == image[at]) continue;
             size_t last = at;
             // (a jump or call of ours sent elsewhere: only its distance changed, so it is shown from its first byte)
-            if (at > s->VirtualAddress && (live[at - 1] == 0xE9 || live[at - 1] == 0xE8)) --at;
+            // Its distance's first bytes can be the same as before: then up to four back, if it leads to code from there.
+            const size_t first = at;
+            for (size_t back = 1; back <= 4 && first >= s->VirtualAddress + back; ++back) {
+                const uint8_t *call = live + first - back;
+                if (*call != 0xE9 && *call != 0xE8) continue;
+                if (back > 1 && (first - back + 5 > end || !in_code(module + first - back + 5 + intptr_t(*reinterpret_cast<const int32_t UNALIGNED *>(call + 1))))) continue;
+                at = first - back;
+                break;
+            }
             for (size_t i = last + 1; i < end && i <= last + apart; ++i)
                 if (live[i] != image[i]) last = i;
             if (++places <= 8) {
@@ -207,6 +215,10 @@ LONG WINAPI filter(EXCEPTION_POINTERS *e) {
         log_unless_busy("native: CRASH on thread %lu (%s): %s", GetCurrentThreadId(), thread, line);
         // (each after the line before it is written: a second fault in here must not cost the first line)
         static char more[8192];
+#if defined(_M_IX86)
+        describe_processor(*e->ContextRecord, more, sizeof more);
+        log_unless_busy("native: at the crash: %s", more);
+#endif
         describe_code(more, sizeof more);
         log_unless_busy("native: XIris's own code is %s", more);
         log_loaded_files();
@@ -349,6 +361,39 @@ void describe(const EXCEPTION_RECORD &r, uintptr_t stack, uintptr_t stack_end, c
     append(out, size, used, " in %s; return addresses on its stack (a scan: some may be left over from earlier calls), nearest first:", where);
     scan(out, size, used, stack, stack_end);
 }
+
+#if defined(_M_IX86)
+void describe_processor(const CONTEXT &c, char *out, size_t size) {
+    if (!size) return;
+    size_t used = 0;
+    out[0] = 0;
+    char where[MAX_PATH + 32];
+    __try {
+        if (in_code(c.Eip)) {
+            append(out, size, used, "the code there:");
+            for (unsigned n = 0; n < 12; ++n) append(out, size, used, " %02x", reinterpret_cast<const uint8_t *>(uintptr_t(c.Eip))[n]);
+        } else {
+            const uintptr_t back = *reinterpret_cast<const uintptr_t *>(uintptr_t(c.Esp));
+            if (in_code(back) && after_call(back)) {
+                place(where, sizeof where, back);
+                append(out, size, used, "called just before %s, by the end of:", where);
+                for (unsigned n = 12; n; --n) append(out, size, used, " %02x", reinterpret_cast<const uint8_t *>(back)[-int(n)]);
+            } else append(out, size, used, "no call led there");
+        }
+    } __except (EXCEPTION_EXECUTE_HANDLER) { append(out, size, used, " (could not be read)"); }
+    const struct { const char *name; DWORD value; } registers[] = {{"eax", c.Eax}, {"ebx", c.Ebx}, {"ecx", c.Ecx}, {"edx", c.Edx},
+        {"esi", c.Esi}, {"edi", c.Edi}, {"ebp", c.Ebp}, {"esp", c.Esp}};
+    for (const auto &r : registers) {
+        // (two letters or more and nothing else: perhaps a piece of something typed, and reports are public)
+        unsigned letters = 0, others = 0;
+        for (unsigned n = 0; n < 4; ++n)
+            if (const unsigned b = r.value >> n * 8 & 255) ++(b >= 0x20 && b < 0x7f ? letters : others);
+        place(where, sizeof where, r.value);
+        if (letters > 1 && !others && !std::strchr(where, '+')) strcpy_s(where, "text");
+        append(out, size, used, "%s %s %s", &r == registers ? ";" : ",", r.name, where);
+    }
+}
+#endif
 
 void describe_code(char *out, size_t size) {
     if (!size) return;
