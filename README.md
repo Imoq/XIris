@@ -28,7 +28,7 @@ These improvements work without enabling enhanced lighting or installing the set
 - **Sharper image quality:** The world is rendered at your window's full resolution, with 16x anisotropic filtering and adjustable sharpening (10% by default). Ground, roads and walls stay clearer at a distance, and names and menus are drawn separately to keep them crisp.
 - **Improved visual effects:** Heat haze, water shimmer, spell distortion, magic circles and avatar glows are adapted for modern resolutions and widescreen displays, reducing blocky or incorrectly scaled effects.
 
-The game's original circular shadows beneath characters are disabled by default. With XIris's lighting enabled, characters can cast real shadows instead. Loading screens, the title screen and character selection follow your Max FPS too.
+With the original lighting, characters keep the game's own shadows. With XIris's lighting enabled, they can cast real shadows instead. Loading screens, the title screen and character selection follow your Max FPS too.
 
 ## Optional lighting and graphics
 
