@@ -760,10 +760,13 @@ int main() {
     frame();
     CHECK(sent == (std::vector<std::string>{ "defaults", "dlss5 tone 8.000", "dlss5 detail 8.000", "dlss5 skin 8.000" }));
     CHECK(from_code("XIris:format=3;dlss5_tone=8;dlss5_detail=8;dlss5_skin=8") == "format=3\ndlss5_tone=8\ndlss5_detail=8\ndlss5_skin=8\n");
+    // Every setting shown can be kept on Home.
+    for (const auto &page : all_rows(Values(start_values.begin(), start_values.end()))) for (const Row &r : page)
+        if (!r.key.empty()) CHECK(pinnable(r.group_id, r.head ? "*" : r.key));
     // Another character: the start values first, then theirs.
     sent.clear();
     write(characters / L"Yuki.txt", "aniso=4\n");
-    write(characters / L"Yuki.txt.home", "display.vsync 1 vsync\nlight.sun_darkness 0 *\n");
+    write(characters / L"Yuki.txt.home", "display.vsync 1 vsync\nlight.sun_darkness 0 *\nlamps.lamps_crystals 0 lamps_plants\nvr.vr_dlss 1 gone vr_edge\n");
     CHECK(command("character Yuki") == 1);
     frame();
     CHECK(sent.size() == 2 && sent[0] == "defaults" && sent[1] == command("aniso", "4"));
@@ -797,13 +800,16 @@ int main() {
         CHECK(centred);
         // Home opens on its own, outside the numbered settings pages.
         command("home"), frame(), frame();
-        ImGuiWindow *left = nullptr, *right = nullptr;
+        ImGuiWindow *left = nullptr, *right = nullptr, *empty = nullptr, *partly = nullptr;
         for (ImGuiWindow *w : ImGui::GetCurrentContext()->Windows) {
             if (!w->WasActive) continue;
             if (std::strstr(w->Name, "/light.sun_darkness")) left = w;
             if (std::strstr(w->Name, "/display.vsync")) right = w;
+            if (std::strstr(w->Name, "/lamps.lamps_crystals")) empty = w;
+            if (std::strstr(w->Name, "/vr.vr_dlss")) partly = w;
         }
         CHECK(left && right && left->Pos.x < right->Pos.x);
+        CHECK(!empty && partly);   // (a card whose only setting was removed is gone; one with a setting left stays)
         ImGui::SetWindowSize("###xiris_panel", ImVec2(560, 600));
         frame(), frame(), frame();
         CHECK(left && right && left->Pos.x == right->Pos.x && left->Pos.y > right->Pos.y);

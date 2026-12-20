@@ -885,6 +885,15 @@ const std::vector<Page> &layout() {
     };
     return list;
 }
+std::string group_id(const Page &p, const Section &s) { return std::string(p.word) + "." + (s.head ? s.head : s.keys.front()); }
+}
+
+bool pinnable(const std::string &group, const std::string &key) {
+    for (const Page &p : layout())
+        for (const Section &s : p.sections)
+            if (group_id(p, s) == group)
+                return key == "*" || std::any_of(s.keys.begin(), s.keys.end(), [&](const char *k) { return key == k + std::strspn(k, ">"); });
+    return false;
 }
 
 double num(const Values &v, const std::string &key) {
@@ -1063,7 +1072,7 @@ std::vector<std::vector<Row>> all_rows(const Values &v) {
                 for (; *k == '>'; ++k) ++n;
                 add(k, n, false);
             }
-            const std::string id = std::string(p.word) + "." + (s.head ? s.head : s.keys.front());
+            const std::string id = group_id(p, s);
             for (size_t i = first; i < page.size(); ++i) page[i].group_id = id;
             // The section's reset: every setting in it, its own switch too.
             for (size_t i = first; i < page.size(); ++i)

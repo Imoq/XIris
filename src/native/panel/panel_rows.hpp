@@ -55,6 +55,7 @@ struct Row {
 struct Tab { std::string word, title, name, group; };   // name: the title in English; group: on the first page of one
 const std::vector<Tab> &pages();          // the sidebar, in order
 int page_of(const std::string &word);     // -1: no page opens by that word
+bool pinnable(const std::string &group, const std::string &key);   // a section there is, and a setting in it ("*": all of it)
 // A page's rows under a heading or a section's own switch (`head`), everything on it: what cannot act now is `off`, with
 // what it needs. "top": the line over the pages (XIris Graphics, Lighting, Quality Preset).
 std::vector<Row> rows(const std::string &page, const Values &v);

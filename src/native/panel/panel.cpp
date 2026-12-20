@@ -345,7 +345,7 @@ void load_home() {
         std::istringstream in(line);
         Favourite card;
         if (!(in >> card.id >> card.column) || unsigned(card.column) > 1) continue;
-        for (std::string k; in >> k;) card.keys.push_back(k);
+        for (std::string k; in >> k;) if (pinnable(card.id, k)) card.keys.push_back(k);   // (not a setting since removed: its card would be empty)
         if (!card.keys.empty()) home.push_back(std::move(card));
     }
     fclose(f);
