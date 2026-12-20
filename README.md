@@ -28,7 +28,7 @@ These improvements work without enabling enhanced lighting or installing the set
 - **Sharper image quality:** The world is rendered at your window's full resolution, with 16x anisotropic filtering and adjustable sharpening (10% by default). Ground, roads and walls stay clearer at a distance, and names and menus are drawn separately to keep them crisp.
 - **Improved visual effects:** Heat haze, water shimmer, spell distortion, magic circles and avatar glows are adapted for modern resolutions and widescreen displays, reducing blocky or incorrectly scaled effects.
 
-The game's original circular shadows beneath characters are disabled by default. With XIris's lighting enabled, characters can cast real shadows instead. Title screens, character selection and zoning remain capped at 60 FPS.
+The game's original circular shadows beneath characters are disabled by default. With XIris's lighting enabled, characters can cast real shadows instead. Loading screens, the title screen and character selection follow your Max FPS too.
 
 ## Optional lighting and graphics
 
@@ -82,13 +82,15 @@ See [Settings](docs/SETTINGS.md) for more details.
 
 ## Requirements
 
-- Windows 10 or 11 and a Direct3D 12-compatible graphics card. Windows 10 should work but has not been tested.
+- Windows 10 or 11 and a Direct3D 12-compatible graphics card. Windows 10 should work, but we have not tested it ourselves.
 - Or Linux with Proton: see [XIris on Linux](docs/LINUX.md).
 - [Ashita v4](https://www.ashitaxi.com/) or [Windower 4](https://www.windower.net/). Windower support is newer and less extensively tested.
 - DirectX Raytracing Tier 1.1 support for the full enhanced lighting. Without it, sun and moon shadows come from shadow maps; GI, AO, ray-traced lamps and path tracing need ray tracing. Not required for playing with the original lighting.
 - A compatible NVIDIA graphics card for DLSS and NVIDIA Frame Generation. AMD FSR and FSR Frame Generation run on any Direct3D 12 graphics card, and path tracing runs with either.
 
-**Tested so far:** NVIDIA RTX 5090 with Ashita v4, including FSR, FSR Frame Generation and path tracing with FSR. Shadow maps were also tested on integrated AMD Radeon graphics, with ray tracing switched off as on a card without it. Other AMD and Intel graphics cards have not yet been tested.
+**Tested so far:** NVIDIA RTX 5090 with Ashita v4, including FSR, FSR Frame Generation and path tracing with FSR. Shadow maps were also tested on integrated AMD Radeon graphics, with ray tracing switched off as on a card without it. Players also run XIris on AMD Radeon cards, but we can't check most AMD fixes ourselves. Intel graphics cards have not been tested. [XIris on Linux](docs/LINUX.md) lists what was tested there.
+
+**Before you multibox, or if something doesn't work,** see [Known limits](https://github.com/KraturLabs/XIris/issues/62).
 
 ## Installation
 
@@ -156,6 +158,7 @@ To remove XIris, close the game and delete `d3d8.dll`, the `xiris` folder and th
 - [Building from source](docs/BUILDING.md)
 - [For plugin authors: outlines around characters, and clicks on the settings panel](docs/PLUGINS.md)
 - [Changelog](CHANGELOG.md)
+- [Known limits](https://github.com/KraturLabs/XIris/issues/62)
 - [Report an issue](https://github.com/KraturLabs/XIris/issues)
 
 ## License and credits
