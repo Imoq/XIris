@@ -433,9 +433,9 @@ int main(int argc,char **argv) {
             // (a light turned down by its power: off at none, whatever its schedule says; one first read by day is not full)
             CHECK(lamp_level_share(0.f,8.f,8.f)==0.f && lamp_level_share(0.f,0.f,0.f)==0.f && lamp_level_share(4.f,4.f,8.f)==1.f);
             CHECK(lamp_level_share(2.f,8.f,8.f)==0.25f && lamp_level_share(0.16f,0.16f,8.f)==0.02f);
-            // Every lamp's place: strengths from 3 to 10 (Promyvion's faded lamps less; 0 a spare, only a model's), each zone's rows in the
+            // Every lamp's place: strengths from 3 to 10 (Mamook's torches 18; Promyvion's faded lamps less; 0 a spare, only a model's), each zone's rows in the
             // list once, a lamp found by its place and only there, a model by its whole name.
-            for (const LampPlace &p:kLampPlaces) CHECK((!p.alone() || p.model<=std::size(kLampModels)) && p.strength<=100 && (p.strength>=30 || p.model));
+            for (const LampPlace &p:kLampPlaces) CHECK((!p.alone() || p.model<=std::size(kLampModels)) && (p.strength<=100 || p.strength==180) && (p.strength>=30 || p.model));
             for (const LampPlaceZone &z:kLampPlaceZones) CHECK(z.zone>0 && z.zone<300 && z.count && size_t(z.first)+z.count<=std::size(kLampPlaces));
             for (const LampModel &m:kLampModels) CHECK(m.width>0.f && m.width<=3.2f && (std::max)(m.colour[0],(std::max)(m.colour[1],m.colour[2]))==1.f);
             CHECK(lamp_places_in(-1).empty() && lamp_places_in(0).empty() && !lamp_place_at({},0,0,0));

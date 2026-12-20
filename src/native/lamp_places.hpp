@@ -1,6 +1,6 @@
 #pragma once
-// Every lamp of the game's zones, by its place: its light's full strength by how high it stands over the floor (look's
-// lamps_flames), and the lamps no data file places a picture of, a lantern's or a crystal's model alone, which the game
+// Every lamp of the game's zones, by its place: its light's full strength by how high it stands over the floor (Mamook's
+// torches: near the game's own, over three times that; look's lamps_flames), and the lamps no data file places a picture of, a lantern's or a crystal's model alone, which the game
 // leaves dark. Made by a tool from the zone files (lamp_places.inl); coordinates as the game has them (+y down).
 #include <cstddef>
 #include <cstdint>
