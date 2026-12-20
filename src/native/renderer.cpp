@@ -1,6 +1,7 @@
 // XIris native back end: the D3D12 side (device, queue, command lists, upload ring, descriptor rings, swapchain).
 
 #include "native.hpp"
+#include "crash_record.hpp"
 #include "driver_keys.hpp"
 #include "left_models.hpp"
 #include "panel/report.hpp"
@@ -439,6 +440,7 @@ namespace xi12::native
 			"close it with /shutdown and start it again");
 		for (const auto &line : left_models().loss_report(left_models_clock()))   // (issue 46)
 			log("%s", line.c_str());
+		crash_record::log_loaded_files();
 		drain_debug_messages();
 		dred_report();
 	}
@@ -1155,7 +1157,7 @@ namespace xi12::native
 		const HRESULT hr = swap && !lost_ ? swap->Present(sync_interval, (sync_interval == 0 && tearing) ? DXGI_PRESENT_ALLOW_TEARING : 0)
 		                                  : DXGI_ERROR_DEVICE_REMOVED;   // (no swap chain: swap_onto could not make one)
 		static int failures = 0;
-		if (FAILED(hr) && failures++ < 10)
+		if (FAILED(hr) && !lost_ && failures++ < 10)   // (a lost device is said once, in check_removed)
 			log("native: Present failed 0x%08X", hr);
 		check_removed(hr, "Present");
 		frame_end();

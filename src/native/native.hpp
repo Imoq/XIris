@@ -155,6 +155,7 @@ namespace xi12::native
 		void wait_idle();
 		void let_go_wait();   // teardown: every release thread done before the device goes
 		uint64_t completed();
+		bool lost() const { return lost_; }   // the graphics card stopped this game's drawing (check_removed)
 		uint64_t pending_value() const { return fence_value + 1; }   // value the current (open) list will signal
 		void ensure_open();
 		// The recorder on: a GPU mark after everything recorded so far, so the eye list's pending draws are submitted

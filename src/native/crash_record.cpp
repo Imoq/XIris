@@ -209,10 +209,7 @@ LONG WINAPI filter(EXCEPTION_POINTERS *e) {
         static char more[8192];
         describe_code(more, sizeof more);
         log_unless_busy("native: XIris's own code is %s", more);
-        loaded_files(false, more, sizeof more);
-        log_unless_busy("native: files loaded in the game from outside Windows' folder:%s", more);
-        loaded_files(true, more, sizeof more);
-        log_unless_busy("native: files loaded in the game from Windows' folder:%s", more);
+        log_loaded_files();
     }
     return previous ? previous(e) : EXCEPTION_CONTINUE_SEARCH;   // the game's own crash handling goes on as before
 }
@@ -329,6 +326,14 @@ DWORD WINAPI watcher(void *) {
             frozen_since = last, first = now, second = false;
     }
 }
+}
+
+void log_loaded_files() {
+    static char names[8192];   // (static: after a stack overflow little stack is left)
+    loaded_files(false, names, sizeof names);
+    log_unless_busy("native: files loaded in the game from outside Windows' folder:%s", names);
+    loaded_files(true, names, sizeof names);
+    log_unless_busy("native: files loaded in the game from Windows' folder:%s", names);
 }
 
 void describe(const EXCEPTION_RECORD &r, uintptr_t stack, uintptr_t stack_end, char *out, size_t size) {
