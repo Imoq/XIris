@@ -76,7 +76,7 @@ greyed with Lighting Off, and keeps its level under it.
 | Ambient Occlusion (AO) | off | on, characters too | on, characters too | on, characters too |
 | Volumetric lighting | off | off | on | on |
 | Maximum Level of Detail (LOD) | off | on | on | on |
-| Path tracing | 1 bounce | 1 bounce | 2 bounces | 3 bounces, 2 lights sampled per pixel |
+| Path tracing | 1 bounce | 1 bounce | up to 2 bounces | up to 3 bounces, 2 lights sampled per pixel |
 | VR lens edge optimization | 25 degrees | 35 degrees | 45 degrees | off (every pixel in full) |
 
 ## The pages

@@ -3,6 +3,7 @@
 #include "scenery_assets.hpp"
 #include "zone_environment.hpp"
 #include "scene_view_query.hpp"
+#include <future>
 #include "water_map.hpp"
 #include "actor_view_fade.hpp"
 #include <atomic>
@@ -296,6 +297,9 @@ struct SceneRegistry {
     // the snapshot is taken again for it at the next begin (its water faces are kept only as the map); no longer wanted,
     // the map goes. In a large zone it is tens of megabytes and tens of milliseconds to make.
     WaterMap water_map{}; uint64_t water_generation=0;
+    // Made on a thread of its own and taken when done, a few frames after the snapshot (100 ms in a zone with a sea, on
+    // the game's thread a long frame at each zone change); until then there is no map, as with no water read.
+    std::future<WaterMap> water_making; size_t water_faces=0; float water_first=0;
     bool water_wanted=false, water_read=false;   // (water_read: this snapshot's faces were made into the map)
     // ... and the sea the game draws past it (water_map.hpp's WaterSheets), from the sheets' draws as Device notes them;
     // its generation tells a new one. Each sheet once (its box rounded to a tenth). A sheet over water the zone's file

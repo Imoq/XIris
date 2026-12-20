@@ -10,6 +10,7 @@
 // that stops on a surface can read its corners; `parts()` says where each of its parts is in that buffer.
 // On a card without ray tracing (rays() false) no structure is built: the shapes and each frame's placements are kept
 // for the sun's shadow maps alone (look_maps.hpp), which a card with ray tracing can be asked to use too (want_maps).
+#include <future>
 #include "protocol.hpp"
 #include <d3d12.h>
 #include <string>
@@ -170,6 +171,7 @@ class LookScene {
     uint64_t pass_ = 0;
     std::vector<Built> built_;                     // the last few frames', oldest first
     std::vector<Retired> retired_;
+    std::vector<std::future<void>> letting_go_;   // large batches of them, each released on a thread of its own (update)
     ComPtr<ID3D12DescriptorHeap> heap_;
     ComPtr<ID3D12Resource> parts_;                 // parts(): an upload buffer, mapped for good
     uint32_t *part_values_ = nullptr;

@@ -1982,9 +1982,13 @@ bool Helper::sun_pass(ID3D12GraphicsCommandList2 *list, Opened &g, const Slot &s
         fflush(log_);
     }
     bool lamp_soft = false;   // soft lamp shadows: a lamp with a width, where this generation has the filter's pictures
-    if (lamps) {   // (this job's lamp block, fill_lamps; the picture's own two flags)
+    // ... at half rate in the flat view: a 2 x 2 block's first pixel traces for the others on its surface, as lens-edge
+    // lighting does beyond its angle in the headset (look_sun.hlsl's `lamps`); the filter follows. Never in a check view.
+    bool lamp_half = false;
+    if (lamps) {   // (this job's lamp block, fill_lamps; the picture's own flags)
         lamp_soft = lamp_block_soft_ && lamp_soft_job_ && g.lamp_soft_heap;
-        lamp_block_.set[2] = (slot.lamp_marked != 0 ? 1u : 0u) | (g.paint ? 2u : 0u);   // (bit 1: the layered own colour, t9)
+        lamp_half = lamp_soft && !lamp_block_.more[0] && g.desc.views != 2 && !(j.edge > 0.f);
+        lamp_block_.set[2] = (slot.lamp_marked != 0 ? 1u : 0u) | (g.paint ? 2u : 0u) | (lamp_half ? 4u : 0u);   // (bit 1: the layered own colour, t9)
         lamp_block_.set[3] = lamp_soft;
         std::memcpy(lamp_constant_values_ + r * kLampBlock, &lamp_block_, sizeof lamp_block_);
     } else if (j.halos > 0.f)   // (the walk reads the lamps' places and colours)
@@ -2078,7 +2082,8 @@ bool Helper::sun_pass(ID3D12GraphicsCommandList2 *list, Opened &g, const Slot &s
     const auto lamp_rays = [&] {
         sun_root(kLampTable);
         list->SetPipelineState(lamp_pso_.Get());
-        list->Dispatch(rays_x, rays_y, 1);
+        if (lamp_half) list->Dispatch(((width + 1) / 2 + 7) / 8, ((height + 1) / 2 + 7) / 8, 1);   // (a thread a block)
+        else list->Dispatch(rays_x, rays_y, 1);
     };
     // The tiles emptied (the sun's, the lamps'), then written with the hard shadows by the ray passes.
     if (soft) {

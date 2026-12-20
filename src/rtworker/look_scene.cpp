@@ -1,4 +1,5 @@
 // Our scenery as the sun's rays see it (look_scene.hpp).
+#include <future>
 #include "look_scene.hpp"
 #include "look_open.hpp"
 #include "mirror.hpp"
@@ -586,10 +587,21 @@ void LookScene::drop_scene() {
 void LookScene::update(uint64_t completed) {
     if (!c_ || !queue_)
         return;
+    // What the GPU is past is let go: a large batch on a thread of its own. A zone change retires every shape of the old
+    // zone at once (thousands of structures, buffers and textures), and releasing them in this pass held the new zone's
+    // first hand-offs 50 to 120 ms: a long frame at every zone change. (A millisecond's worth a pass did not do: single
+    // releases among them take tens of milliseconds.)
+    for (size_t i = 0; i < letting_go_.size();)
+        if (letting_go_[i].wait_for(std::chrono::seconds(0)) == std::future_status::ready)
+            letting_go_.erase(letting_go_.begin() + ptrdiff_t(i));
+        else
+            ++i;
     for (size_t i = 0; i < retired_.size();)
         if (retired_[i].value <= completed) {
             for (const Views &v : retired_[i].views)
                 free_views_[v.size_class].push_back(v.first);
+            if (retired_[i].objects.size() >= 32)
+                letting_go_.push_back(std::async(std::launch::async, [objects = std::move(retired_[i].objects)]() mutable { objects.clear(); }));
             retired_.erase(retired_.begin() + ptrdiff_t(i));
         } else
             ++i;
@@ -735,6 +747,7 @@ void LookScene::close() {
     shapes_.clear();
     built_.clear();
     pending_.clear();
+    letting_go_.clear();   // (each waits for its thread)
     retired_.clear();
     for (Top &t : ring_)
         t = Top{};

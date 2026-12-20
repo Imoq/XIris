@@ -131,6 +131,7 @@ struct Active {
     const Texels *earlier;   // the result the answering gives (when usable)
     bool usable, readback, copied, served, have_now;
     Texels now;
+    const float *rect = nullptr;   // the game's rectangle for this test (screen_visibility_test_rect)
 };
 
 Device *owner;
@@ -915,6 +916,7 @@ uint32_t __fastcall test(void *self, void *, const float *rect, uint32_t z, uint
         ++(phase ? ks.phase : ks.latest);
 
     Active ctx{key, &entry, usable ? &earlier->texels : given, usable || given};
+    ctx.rect = rect;
     active = &ctx;
     const uint32_t answer = game();
     active = nullptr;
@@ -1329,6 +1331,11 @@ void remove_screen_visibility(Device *device) {
 
 void screen_visibility_jump(uint64_t from_frame) {
     if (from_frame > jump_frame) jump_frame = from_frame;
+}
+bool screen_visibility_test_rect(const Device *device, float rect[4]) {
+    if (!active || owner != device || !active->rect) return false;
+    std::memcpy(rect, active->rect, 4 * sizeof(float));   // (read plainly, as thin_test and the game itself do)
+    return true;
 }
 void screen_visibility_log(const char *when) {
     if (owner) log_stats(when);

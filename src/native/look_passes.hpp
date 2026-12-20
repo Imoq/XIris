@@ -72,8 +72,9 @@ public:
     // `before` (both width x height) inside it, summed, and how many samples (ps_tint).
     bool tint(D3D12_CPU_DESCRIPTOR_HANDLE target, D3D12_CPU_DESCRIPTOR_HANDLE after, D3D12_CPU_DESCRIPTOR_HANDLE before,
               UINT width, UINT height, const MovedNames &circles);
+    // `part`: only this rectangle of the target is written (the rest keeps what it had).
     void depth(D3D12_CPU_DESCRIPTOR_HANDLE target, UINT width, UINT height, D3D12_CPU_DESCRIPTOR_HANDLE world_depth,
-               UINT world_width, UINT world_height);
+               UINT world_width, UINT world_height, const D3D12_RECT *part = nullptr);
     // Frame generation's interface into `target` (a made frame at the window's size): `finished`, the frame as it goes to
     // the screen, wherever it differs from `copied` (the window image the game copied under its interface) by more than
     // `step` (0 to 1, the largest channel); elsewhere `target` is kept.

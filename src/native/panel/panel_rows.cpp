@@ -523,8 +523,8 @@ std::vector<Row> traced(const C &c) {
     const bool rays = c.mode == 2, mirrors_off = rays ? !c.on("sun_bounce") : off;
     const Upscaler u = upscaler_of(c);
     return {
-        choice("traced_bounces", "Light Bounces", { { 1, "1 Bounce (Least Noise)" }, { 2, "2 Bounces" }, { 3, "3 Bounces" } },
-            "Sets how many light bounces are calculated directly by Path Tracing. Higher values improve indirect lighting detail "
+        choice("traced_bounces", "Light Bounces", { { 1, "1 Bounce (Least Noise)" }, { 2, "Up to 2 Bounces" }, { 3, "Up to 3 Bounces" } },
+            "Sets the most light bounces Path Tracing calculates directly. Higher values improve indirect lighting detail "
                 "but may reduce performance and increase visual noise.")
             .indent(1).off(off),
         slider("traced_bodies", "Character Brightness", 50, 300, PCT, 100, "Adjusts overall character brightness in Path "

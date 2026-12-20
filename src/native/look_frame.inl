@@ -24,7 +24,7 @@ bool proxy_stale_=true;
 // A probe: what made the copy stale before each refresh (0 a reset, 1 a game draw
 // with the world depth bound, 2 our bodies' and effects' own target, 3 a clear, 4 our scenery), and stale copies not made.
 uint32_t proxy_why_=0;
-uint64_t look_proxy_by_[5]{}, look_proxy_skipped_=0;
+uint64_t look_proxy_by_[5]{}, look_proxy_skipped_=0, look_proxy_boxed_=0;
 SceneryTarget names_target_{};
 bool final_copy_scope_=false, after_final_copy_=false, final_copy_seen_=false;
 bool names_scope_=false, names_drawn_=false, names_failed_=false, window_image_ready_=false, look_depth_warned_=false;
@@ -109,11 +109,22 @@ Image *look_proxy_depth(bool tests) {
     }
     if (proxy_stale_ && !tests) ++look_proxy_skipped_;
     if (proxy_stale_ && tests) {
-        r_.transition(world.res,world.state,D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
-        r_.transition(proxy_depth_.res,proxy_depth_.state,D3D12_RESOURCE_STATE_DEPTH_WRITE);
-        look_passes_.depth(proxy_depth_.dsv_handle(this),world.width,world.height,r_.srv_cpu.at(world.srv),world.real_width(),world.real_height());
-        invalidate_owned_state();
-        proxy_stale_=false; ++look_proxy_refreshes_; ++look_proxy_by_[proxy_why_];
+        // A visibility test reads the depth only inside its own rectangle, so only that part is made again and the copy
+        // stays stale for the next asker: a whole-window pass per tested character cost 1.7 ms in a crowd with upscaling.
+        float box[4]{};
+        const bool boxed=screen_visibility_test_rect(this,box);
+        const auto edge=[](float v,UINT most){ return LONG((std::min)((std::max)(v,0.f),float(most))); };
+        const D3D12_RECT part{edge((std::min)(box[0],box[2])-2,world.width),edge((std::min)(box[1],box[3])-2,world.height),
+            edge((std::max)(box[0],box[2])+2,world.width),edge((std::max)(box[1],box[3])+2,world.height)};
+        if (!boxed || (part.right>part.left && part.bottom>part.top)) {   // (a rectangle off the picture: the game draws nothing)
+            r_.transition(world.res,world.state,D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
+            r_.transition(proxy_depth_.res,proxy_depth_.state,D3D12_RESOURCE_STATE_DEPTH_WRITE);
+            look_passes_.depth(proxy_depth_.dsv_handle(this),world.width,world.height,r_.srv_cpu.at(world.srv),world.real_width(),world.real_height(),
+                boxed ? &part : nullptr);
+            invalidate_owned_state();
+        }
+        if (boxed) ++look_proxy_boxed_; else proxy_stale_=false;
+        ++look_proxy_refreshes_; ++look_proxy_by_[proxy_why_];
     }
     return &proxy_depth_;
 }
@@ -154,9 +165,9 @@ void remove_look_hooks() {
     look_copy_patch_={}; look_copy_original_=0; look_device_=nullptr; look_copy_ready_=false;
     log("native: look: final copies through W=%llu, menu copies through W=%llu, tinted final copies=%llu, name draws after=%llu,"
         " depth copies at the game's size=%llu (made stale by: a new frame %llu, the game's draws %llu, our bodies and effects %llu,"
-        " clears %llu, our scenery %llu; not made, the draw not testing depth: %llu)",look_final_copies_,look_menu_copies_,look_tinted_copies_,
+        " clears %llu, our scenery %llu; not made, the draw not testing depth: %llu; only a visibility test's rectangle: %llu)",look_final_copies_,look_menu_copies_,look_tinted_copies_,
         look_name_draws_,look_proxy_refreshes_,look_proxy_by_[0],look_proxy_by_[1],look_proxy_by_[2],look_proxy_by_[3],look_proxy_by_[4],
-        look_proxy_skipped_);
+        look_proxy_skipped_,look_proxy_boxed_);
 }
 // The game's full-window copy quad: pretransformed, one texture that is a picture of the game's, MODULATE2X, no depth, no blend.
 bool look_copy_quad(D3DPRIMITIVETYPE type,UINT prims,UINT stride) const {

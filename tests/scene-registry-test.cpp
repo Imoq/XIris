@@ -1279,9 +1279,11 @@ int main(int argc,char **argv) {
             ZoneLight zone{};zone.player=1;zone.renderer=uintptr_t(renderer);
             r.begin(&zone,1);CHECK(r.view_ready && r.view_grid.collisions.size()==1 && r.water_map.empty() && !r.water_read);
             auto made=r.water_generation;
-            r.water_wanted=true;r.begin(&zone,2);CHECK(r.view_ready && r.water_read && r.water_map.faces==1 && r.water_generation!=made);
-            made=r.water_generation;r.begin(&zone,3);CHECK(r.water_generation==made && r.water_map.faces==1);
-            r.water_wanted=false;r.begin(&zone,4);CHECK(r.view_ready && r.water_map.empty() && !r.water_read && r.water_generation!=made);
+            // (the map is made on a thread of its own and taken at a later begin: none in the frame that reads the zone)
+            r.water_wanted=true;r.begin(&zone,2);CHECK(r.view_ready && r.water_read && r.water_map.empty() && r.water_generation!=made);
+            made=r.water_generation;r.water_making.wait();r.begin(&zone,3);CHECK(r.water_map.faces==1 && r.water_generation!=made);
+            made=r.water_generation;r.begin(&zone,4);CHECK(r.water_generation==made && r.water_map.faces==1);
+            r.water_wanted=false;r.begin(&zone,5);CHECK(r.view_ready && r.water_map.empty() && !r.water_read && r.water_generation!=made);
         }
         l.own_flag=1;l.own_distance=4;l.placement_position=8;
         for(unsigned i=0;i<4;++i) {placement[i*32]=2;const XMFLOAT3 origin{0,0,0};put(placement.data(),i*32+8,origin);}
