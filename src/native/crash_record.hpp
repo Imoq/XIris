@@ -15,6 +15,9 @@ void describe(const EXCEPTION_RECORD &record, uintptr_t stack, uintptr_t stack_e
 // "as its file has it", or each place where this program's code in memory differs from its file: the bytes there now, the
 // file's, and where a jump put there goes. Offline-testable.
 void describe_code(char *out, size_t size);
+// Two lines in xiris.log with the names of the files loaded in the game (overlays, add-ons, drivers): at a crash, and
+// when the graphics card stops (issue 321).
+void log_loaded_files();
 
 // The freeze record (KraturLabs/XIris#237: a game that stops answering ends xiris.log without a word, as a crash did
 // before the crash record). After install(), a watcher thread looks once a second at when the game last showed a frame

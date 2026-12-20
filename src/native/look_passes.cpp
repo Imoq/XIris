@@ -811,6 +811,7 @@ D3D12_CPU_DESCRIPTOR_HANDLE LookPasses::read(Picture &p) {
 bool LookPasses::make(Picture &p, UINT w, UINT h, DXGI_FORMAT format, bool writes) {
     if (p.res && p.width == w && p.height == h) return true;
     drop(p);
+    if (r_->lost()) return false;   // (said once, when it was lost; this is asked again every frame)
     D3D12_HEAP_PROPERTIES heap{}; heap.Type = D3D12_HEAP_TYPE_DEFAULT;
     D3D12_RESOURCE_DESC d{};
     d.Dimension = D3D12_RESOURCE_DIMENSION_TEXTURE2D; d.Width = w; d.Height = h; d.DepthOrArraySize = 1; d.MipLevels = 1;
