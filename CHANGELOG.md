@@ -27,7 +27,9 @@ a headset). Path Tracing ends some light paths early and takes the rest from lig
 
 ### Fixes
 
-- **HeadsUp's nameplates are sharp and steady** with DLSS and FSR. They shook under FSR and were blurred by both.
+- **Nameplates drawn by plugins are sharp and steady** with DLSS and FSR. XIris upscaled them along with the world, which
+  blurred them and made them shake under FSR. They now go into the same layer as the game's own names, over the upscaled
+  picture, and walls still hide them. Plugins need no update.
 - **Characters in some caves and indoor zones no longer stand out brighter than the cave**, such as in Crawlers' Nest. Our
   lamps now light them too.
 - **Flames no longer turn green** under Ray Tracing with contact shading on.
