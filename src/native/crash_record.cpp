@@ -130,7 +130,15 @@ void compare_code(uintptr_t module, const uint8_t *image, char *out, size_t size
             if (live[at] == image[at]) continue;
             size_t last = at;
             // (a jump or call of ours sent elsewhere: only its distance changed, so it is shown from its first byte)
-            if (at > s->VirtualAddress && (live[at - 1] == 0xE9 || live[at - 1] == 0xE8)) --at;
+            // Its distance's first bytes can be the same as before: then up to four back, if it leads to code from there.
+            const size_t first = at;
+            for (size_t back = 1; back <= 4 && first >= s->VirtualAddress + back; ++back) {
+                const uint8_t *call = live + first - back;
+                if (*call != 0xE9 && *call != 0xE8) continue;
+                if (back > 1 && (first - back + 5 > end || !in_code(module + first - back + 5 + intptr_t(*reinterpret_cast<const int32_t UNALIGNED *>(call + 1))))) continue;
+                at = first - back;
+                break;
+            }
             for (size_t i = last + 1; i < end && i <= last + apart; ++i)
                 if (live[i] != image[i]) last = i;
             if (++places <= 8) {

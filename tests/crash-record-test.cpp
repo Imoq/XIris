@@ -202,6 +202,15 @@ int main(int argc, char **argv) {
     std::snprintf(change, sizeof change, "in 1 place: crash-record-tests.exe+0x%llx now e8 ", static_cast<unsigned long long>(uintptr_t(call) - base));
     CHECK(was[0] == 0xE8 && std::strstr(line, change) && std::strstr(line, ", in the file e8 "));
     CHECK(sizeof(void *) == 8 || std::strstr(line, "(goes to KERNEL32.DLL+0x"));
+    // ... and to a place whose distance ends in the same byte, so the first byte that differs is not the one after the E8.
+    int32_t same_end;
+    std::memcpy(&same_end, call + 1, 4);
+    same_end += 0x100;
+    write_over(call + 1, &same_end, 4);
+    describe_code(line, sizeof line);
+    write_over(call, was, 5);
+    std::printf("own code: %s\n", line);
+    CHECK(std::strstr(line, change) && std::strstr(line, ", in the file e8 ") && std::strstr(line, "(goes to crash-record-tests.exe+0x"));
     describe_code(cut, sizeof cut);   // a short buffer is cut, never overrun
     CHECK(std::strlen(cut) < sizeof cut);
     // A crash on a breakpoint someone wrote into the code: named as such, and the files loaded, by name only.
