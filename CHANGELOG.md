@@ -6,7 +6,7 @@
 
 - **Ray Tracing and Path Tracing cost less at the same settings.** On an RTX 5090 at 5120 x 2160 with everything at its
   highest and DLSS Quality, a frame took 16 to 21 % less time under Ray Tracing in three of the four places we measured, and
-  5 to 10 % less under Path Tracing. Ray Tracing in open daylight gained nothing.
+  5 to 10 % less under Path Tracing.
 - **Crowds gain most:** 32 % less time a frame under Ray Tracing and 20 % under Path Tracing in a busy Jeuno.
 - **Less stutter after a zone change.** The old zone is cleared away in the background, and so is the new one's water map
   made. Enhanced Water Rendering starts a few frames after you arrive.
