@@ -60,6 +60,13 @@ It is off at first, under Environmental Lighting. With it on:
 - **So do glowing creatures and portals**, such as elementals, Carbuncle, telepoints and Eschan Portals.
 - Light no longer comes through the walls of town fireplaces.
 
+### For bug reports
+
+- **When the graphics card stops a game's drawing**, `xiris.log` names the files loaded in the game, as it does after a
+  crash, and no longer fills up with the same error (#321).
+- **After a crash**, it also names the call that led to it and what the processor held (#331). Anything that could be typed
+  text is left out.
+
 ### Settings that are gone
 
 - **Glowing Plant Lighting.** Realistic Light Sources lights the plants, in their own colors. With that trial off they no
