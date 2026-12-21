@@ -655,7 +655,18 @@ void effect_light_note(UINT primitives) {
     }
     // Where the draw's own origin lands: through its world and view matrices into the camera's space, then by this
     // frame's main camera back into the world (the game places some effects in the camera's space with a plain view).
-    const XMMATRIX world=XMLoadFloat4x4(reinterpret_cast<const XMFLOAT4X4 *>(&xf_[10])),view=XMLoadFloat4x4(reinterpret_cast<const XMFLOAT4X4 *>(&xf_[0]));
+    XMMATRIX world=XMLoadFloat4x4(reinterpret_cast<const XMFLOAT4X4 *>(&xf_[10]));
+    const XMMATRIX view=XMLoadFloat4x4(reinterpret_cast<const XMFLOAT4X4 *>(&xf_[0]));
+    // A card the game pushed out to the camera's near depth (note_flame_card: one beside or just behind the camera, as a
+    // weapon's glow round a character the camera brushes past) counts at its own place: from where it was drawn, the
+    // light landed tens to hundreds of units off along the eye's line, a light that flew across the view as the camera
+    // turned (the retail video of December 20, 2026). A push not known gives no light.
+    if(flame_card_.kind) {
+        XMFLOAT4X4 drawn,put;
+        memcpy(&drawn,&xf_[10],64);
+        if(flame_card_.kind==2 || !card_draw_world(drawn,flame_card_.built,flame_card_.card,put)) return;
+        world=XMLoadFloat4x4(&put);
+    }
     const XMVECTOR seen=XMVector3TransformCoord(XMVectorZero(),world*view);
     if(!(XMVectorGetX(XMVector3LengthSq(seen))>0.25f)) return;   // (at the eye itself: a draw whose corners carry their own places)
     XMFLOAT3 at; XMStoreFloat3(&at,XMVector3TransformCoord(seen,back));
