@@ -2348,7 +2348,7 @@ namespace xi12::native
 			const auto flags=*reinterpret_cast<const uint32_t *>(element+effect_element.flags);
 			const auto *m=reinterpret_cast<const float *>(element+effect_element.matrix);
 			const bool billboard=(flags&1) && !(flags&0x1c0); if(billboard) self->look_glow_note(m);   // (the far glow cards, look_glow_world)
-			if(self->flame_copies_now_) self->note_flame_card(element,flags,m);   // (a lit lantern's flame card, for its copies)
+			if(self->flame_copies_now_ || self->effect_light_kind_) self->note_flame_card(element,flags,m);   // (a lit lantern's flame card, for its copies; an effect's that lights, for its light)
 			if(billboard) {
 				self->effect_billboard_.frame=self->r_.frame;
 				self->effect_billboard_.depth_offset=(flags&0x400000)?0:*reinterpret_cast<const float *>(element+0x128);
