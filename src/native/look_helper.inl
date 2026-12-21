@@ -932,13 +932,17 @@ void look_glow_world() {
     float at[3];
     for (unsigned i=0;i<3;++i) at[i]=d[0]*v[i*4]+d[1]*v[i*4+1]+d[2]*v[i*4+2];
     // Known to stand still: seen at this place (to 0.05 units) for 12 frames; once known, it stays so while it is seen
-    // within 1.5 units (so nothing flips back if a frame's camera and the card's disagree by a little while one turns).
+    // within 1.5 units (so nothing flips back if a frame's camera and the card's disagree by a little while one turns),
+    // whatever its size: the game sizes a far lamp's card by the camera's place (Eastern Adoulin's, 4 to 5 units as the
+    // camera swings round), and a known card taken for a new one showed for 12 frames after every turn. A card not yet
+    // known must keep its size too (one that pulses is never hidden).
     // VR: the game draws a card again for each eye; a draw of a known card already met this frame is that
     // card again, hidden the same way.
     GlowCard *card=nullptr, *again=nullptr;
     for (GlowCard &c:glow_cards_) {
         const float x=c.at[0]-at[0],y=c.at[1]-at[1],z=c.at[2]-at[2],apart=x*x+y*y+z*z;   // (`far` is a macro of windows.h)
-        const bool here=apart<(c.still>=12 ? 1.5f*1.5f : 0.05f*0.05f) && fabsf(c.wide-wide)<=0.02f*size && fabsf(c.tall-tall)<=0.02f*size;
+        const bool here=c.still>=12 ? apart<1.5f*1.5f
+            : apart<0.05f*0.05f && fabsf(c.wide-wide)<=0.02f*size && fabsf(c.tall-tall)<=0.02f*size;
         if (here && c.seen!=r_.frame) { card=&c; break; }
         if (here && stereo_.mode && c.still>=12 && !again) again=&c;
     }
