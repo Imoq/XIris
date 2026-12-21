@@ -183,6 +183,9 @@ Dark Areas=暗部
 Brightens or darkens only the dark parts of the world, such as caves and shade, and leaves the rest as it is. Menus, chat and nameplates are unaffected.=仅提亮或压暗游戏世界中的暗处，例如洞穴和阴影处，其余部分保持不变。菜单、聊天和名称不受影响。
 Warmth=色温
 Makes colors warmer (more orange) or cooler (more blue). Black and white stay as they are. Menus, chat and nameplates are unaffected.=让色彩偏暖（偏橙）或偏冷（偏蓝）。纯黑与纯白保持不变。菜单、聊天和名称不受影响。
+Gives everything at least a set amount of even light, day and night, indoors and out, so dark places stay visible. Use it in place of Windower's or Ashita's ambient light, which have no effect with XIris. Works with every lighting mode. /xiris ambient switches it on or off.=无论昼夜、室内外，为所有物体提供至少一定量的均匀光照，使暗处保持可见。可替代 Windower 或 Ashita 的环境光（在 XIris 下无效）。适用于所有光照模式。输入 /xiris ambient 可开关此功能。
+Ambient Intensity=环境光强度
+Sets the least light anything receives. Higher values brighten dark places more but make lighting flatter; 100% lights everything fully and evenly.=设置任何物体接收的最低光照。数值越高，暗处越亮，但光影越平淡；100% 时所有物体都被均匀地完全照亮。
 
 # ---- Tab: Upscaling (DLSS / FSR / FG) ----
 Upscaler=超分辨率引擎

@@ -284,6 +284,13 @@ std::vector<Row> display(const C &c) {
             "-100% is black and white. Menus, chat and nameplates are unaffected."),
         slider("picture_warmth", "Warmth", -100, 100, "%+.0f%%", 100, "Makes colors warmer (more orange) or cooler (more blue). Black and white stay as they are. "
             "Menus, chat and nameplates are unaffected."),
+        // (any lighting, Off and XIris Graphics off too: it gives back Windower's and Ashita's ambient light, which our drawing
+        // of the world leaves out)
+        toggle("ambient", "Ambient Light", "Gives everything at least a set amount of even light, day and night, indoors and out, "
+            "so dark places stay visible. Use it in place of Windower's or Ashita's ambient light, which have no effect with XIris. "
+            "Works with every lighting mode. /xiris ambient switches it on or off."),
+        slider("ambient_level", "Ambient Intensity", 0, 100, PCT, 100, "Sets the least light anything receives. Higher values brighten "
+            "dark places more but make lighting flatter; 100% lights everything fully and evenly.").off(!c.on("ambient")),
         slider("draw_distance", "Draw Distance", 0, 2000, "%.0f", 1, "Extends how far away scenery is drawn. Higher values "
             "reveal more of the zone but can reduce performance. Values from 0 to 100 retain the game's original "
             "draw distance; this setting cannot shorten it. Adjust distant fog and lighting on their respective "
@@ -840,6 +847,7 @@ const std::vector<Page> &layout() {
         { "light", "Light & Shadow", "The World", {
             { "Sun & Moon", "sun_own", { "@sun", "sun_strength", "sun_tilt", "sun_soft", ">sun_size", "rock_soft" } },
             { "Shadows", nullptr, { "sun_darkness", "sun_characters_shade", "paint_shade" } },
+            { "Ambient Light", "ambient", { "ambient_level" } },
             { "Night & Dark Places", nullptr, { "night", "min_light", "cave_light" } },
             { "Global Illumination", "sun_bounce", { "bounce_strength", "bounce_sky", "bounce_back", "bounce_colour" } },
             { "Ambient Occlusion", "ao", { "ao_strength", "ao_radius" } },
@@ -1178,7 +1186,7 @@ std::string command(const std::string &key, const std::string &value) {
 // path tracing, DLSS last.
 const std::vector<std::string> &order() {
     static const std::vector<std::string> list = { "look", "preset", "world", "vsync", "hdr", "hdr_white", "hdr_peak", "hdr_sun", "hdr_sky", "fps_limit", "fps_background", "cutscene_speed",
-        "detail", "aniso", "sharpen", "picture_brightness", "picture_contrast", "picture_dark", "picture_color", "picture_warmth", "cel", "cel_outline", "cel_width", "cel_detail", "cel_fade", "cel_shade", "cel_tones",
+        "detail", "aniso", "sharpen", "picture_brightness", "picture_contrast", "picture_dark", "picture_color", "picture_warmth", "ambient", "ambient_level", "cel", "cel_outline", "cel_width", "cel_detail", "cel_fade", "cel_shade", "cel_tones",
         "rock_soft", "sun_size", "sun_soft", "sun_maps", "sun_tilt", "night",
         "bounce_strength", "bounce_sky", "bounce_back", "bounce_colour", "bounce_lamp_strength",
         "cave_light", "min_light", "glow_light", "sun_bounce", "lamp_strength", "lamp_reach", "lamp_size", "lamps_far",

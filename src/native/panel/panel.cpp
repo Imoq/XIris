@@ -454,17 +454,23 @@ void import_from(const std::wstring &from) {
 }
 
 // A setting from the chat: "on" and "off" (or "graphics on|off") switch XIris Graphics, "cel on|off" Cel Shading, "hdr on|off" HDR, "pt
-// on|off" Path Tracing (on: the Lighting choice's; off: back to ray tracing), "preset off|low|medium|high|ultra" the Quality
-// Preset (off: the Lighting choice's Off). Set as its row in the panel sets it, so it is kept for the character. False for
+// on|off" Path Tracing (on: the Lighting choice's; off: back to ray tracing), "ambient on|off" Ambient Light ("ambient" alone
+// flips it, for a key bind), "preset off|low|medium|high|ultra" the Quality Preset (off: the Lighting choice's Off). Set as its row in the panel sets it, so it is kept for the character. False for
 // any other words.
 bool chat_setting(const std::string &words) {
     char a[16]{}, b[16]{}, extra[2]{};
     const int n = std::sscanf(words.c_str(), "%15s %15s %1s", a, b, extra);
     const std::string name = n == 2 ? a : n == 1 ? "graphics" : "", word = n == 2 ? b : a;
-    static const std::unordered_map<std::string, std::string> switches = { { "graphics", "look" }, { "cel", "cel" }, { "pt", "traced" }, { "hdr", "hdr" } };
+    static const std::unordered_map<std::string, std::string> switches = { { "graphics", "look" }, { "cel", "cel" }, { "pt", "traced" }, { "hdr", "hdr" },
+        { "ambient", "ambient" } };
     if (const auto s = switches.find(name); s != switches.end() && (word == "on" || word == "off")) {
         if (name == "pt" && word == "on") set("lighting", "3");
         else set(s->second, word == "on" ? "1" : "0");
+        return true;
+    }
+    if (n == 1 && word == "ambient") {   // (what the renderer has now, the panel open or not)
+        read_values();
+        set("ambient", value("ambient") == "1" ? "0" : "1");
         return true;
     }
     static const std::vector<std::string> presets = { "low", "medium", "high", "ultra", "off" };   // (the row's values from 1)

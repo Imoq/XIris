@@ -1136,6 +1136,29 @@ int main() {
         { float am[4] = {0.5f, 0.5f, 0.5f, 0.75f}, sun[4] = {1, 1, 1, 0.25f}; look_move_light(am, sun, 0.5f);
           CHECK(am[3] == 0.75f && sun[3] == 0.25f); }   // red, green and blue only
     }
+    {   // Ambient Light: its switch and level typed and in xiris.ini, kept with XIris Graphics off and Lighting Off, off in a
+        // diagnostics view; the floor raises a dark colour to the level, its tint kept, and leaves a bright one.
+        LookOptions a = look_start();
+        CHECK(a.ambient == 0 && look_ambient_level(look_effective(a)) == 0.f);
+        CHECK(look_apply_command(a, "ambient on") && look_apply_command(a, "ambient level 0.3") && a.ambient == 1 && std::fabs(a.ambient_level - 0.3f) < 1e-6f);
+        a.look = 0, a.sun = 0;
+        CHECK(std::fabs(look_ambient_level(look_effective(a)) - 0.3f) < 1e-6f);
+        a.look = 1, a.view = ViewSunOnly;
+        CHECK(look_ambient_level(look_effective(a)) == 0.f);
+        a.view = ViewPicture;
+        CHECK(look_apply_command(a, "ambient off") && look_ambient_level(look_effective(a)) == 0.f && std::fabs(a.ambient_level - 0.3f) < 1e-6f);
+        LookOptions before = a; CHECK(!look_apply_command(a, "ambient level 2") && a == before);
+        LookOptions ini;
+        look_read_ini(ini, [](const char *key) { return std::string(!std::strcmp(key, "native.ambient") ? "on" : !std::strcmp(key, "native.ambient_level") ? "0.6" : ""); },
+                      [](const std::string &) {});
+        CHECK(ini.ambient == 1 && std::fabs(ini.ambient_level - 0.6f) < 1e-6f);
+        CHECK(look_describe(ini).find("ambient light at least 60 %") != std::string::npos);
+        { float c[3] = {0.1f, 0.15f, 0.3f}; look_ambient_floor(c, 0.5f);
+          CHECK(std::fabs(c[0] - 0.3f) < 1e-6f && std::fabs(c[1] - 0.35f) < 1e-6f && std::fabs(c[2] - 0.5f) < 1e-6f); }   // (tint kept)
+        { float c[3] = {0, 0, 0}; look_ambient_floor(c, 0.4f); CHECK(c[0] == 0.4f && c[1] == 0.4f && c[2] == 0.4f); }   // black: grey
+        { float c[3] = {0.7f, 0.2f, 0.1f}; look_ambient_floor(c, 0.5f); CHECK(c[0] == 0.7f && c[1] == 0.2f && c[2] == 0.1f); }   // bright enough
+        { float c[3] = {0.2f, 0.2f, 0.2f}; look_ambient_floor(c, 0.f); CHECK(c[0] == 0.2f); }   // off
+    }
     {   // Player settings outside the picture: vsync and the game's character shadows, live, kept with the master off.
         LookOptions p;
         CHECK(look_apply_command(p, "vsync on") && p.vsync == 1 && look_apply_command(p, "vsync toggle") && p.vsync == 0);
