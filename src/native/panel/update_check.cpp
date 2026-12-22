@@ -42,12 +42,18 @@ std::string this_version() {
     return mine;
 }
 
+// Work on a thread of its own. The 32-bit game can have no room left for one: it is then not done.
+template<class F> static void on_thread(F &&work) {
+    try { std::thread(std::forward<F>(work)).detach(); }
+    catch (const std::exception &) { xi12::log("native: panel: no thread to be had"); }
+}
+
 void check_for_update() {
     static std::once_flag once;
     std::call_once(once, [] {
         // XIris VR's download (its program beside d3d8.dll) carries XIris's number, not its own: no note there.
         if (GetFileAttributesW((xi12::dll_dir() + L"\\xiris-vr-host.exe").c_str()) != INVALID_FILE_ATTRIBUTES) return;
-        std::thread([] {
+        on_thread([] {
             const std::string tag = latest_tag(), mine = this_version();
             const bool is_newer = newer(tag, mine);
             xi12::log("native: panel: update check: %s (this is %s)", tag.empty() ? "no answer from GitHub" : (tag + (is_newer ? " is out" : " is the newest")).c_str(), mine.c_str());
@@ -55,7 +61,7 @@ void check_for_update() {
                 std::lock_guard<std::mutex> hold(mutex);
                 newer_one = tag.substr(1);
             }
-        }).detach();
+        });
     });
 }
 
@@ -67,13 +73,13 @@ std::string newer_release() {
 // On a thread of its own: while Windows opens a page it hands out the calling thread's waiting messages. On the game's, in the
 // middle of the panel, that drew the panel inside itself and crashed the game.
 static void open_page(const wchar_t *url) {
-    std::thread([url] {
+    on_thread([url] {
         const HRESULT com = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
         SHELLEXECUTEINFOW s{ sizeof s };
         s.fMask = SEE_MASK_NOASYNC, s.lpVerb = L"open", s.lpFile = url, s.nShow = SW_SHOWNORMAL;
         if (!ShellExecuteExW(&s)) xi12::log("native: panel: %ls could not be opened (error %lu)", url, GetLastError());
         if (SUCCEEDED(com)) CoUninitialize();
-    }).detach();
+    });
 }
 void open_download() { open_page(L"https://github.com/KraturLabs/XIris/releases/latest"); }
 }

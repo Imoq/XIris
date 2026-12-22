@@ -82,6 +82,7 @@ bool OwnedActorGpuSkin::upload_mesh(OwnedActorAssets &assets) {
         if(!buffer(*r_,UINT(data.size()),D3D12_HEAP_TYPE_DEFAULT,D3D12_RESOURCE_STATE_COMMON,D3D12_RESOURCE_FLAG_NONE,mesh->bind))return false;
         auto state=D3D12_RESOURCE_STATE_COMMON;r_->transition(mesh->bind.Get(),state,D3D12_RESOURCE_STATE_COPY_DEST);
         const auto upload=r_->upload(data.size(),16);if(!upload.cpu)return false;
+        r_->ensure_open();   // (a full upload ring ends the list)
         memcpy(upload.cpu,data.data(),data.size());r_->list->CopyBufferRegion(mesh->bind.Get(),0,upload.res,upload.offset,data.size());
         r_->transition(mesh->bind.Get(),state,D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
     }
@@ -100,6 +101,7 @@ bool OwnedActorGpuSkin::deform(Device &device,OwnedActorAssets &assets,const Own
     if(mesh.cloth_bytes) {
         r_->transition(output.buffer.Get(),output.state,D3D12_RESOURCE_STATE_COPY_DEST);
         const auto upload=r_->upload(mesh.cloth_bytes,16);if(!upload.cpu)return false;
+        r_->ensure_open();   // (as in upload_mesh)
         UINT offset=0;
         for(size_t p=0;p<assets.parts.size();++p)if(assets.parts[p].cloth)for(unsigned m=0;m<assets.parts[p].mirrors;++m) {
             const auto &range=mesh.ranges[p][m];const auto &part=deformation.parts[p];

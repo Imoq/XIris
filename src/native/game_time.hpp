@@ -15,8 +15,8 @@ size_t tick_calls_move(ClientText text, const uintptr_t (&ticks)[2], uintptr_t a
 
 // The game's clock, ours. The game counts each frame as at least a whole 60th of a second (its tick), so it runs fast above
 // 60 frames a second and slow between 30 and 60. XIris answers the game's two tick functions itself (GameStep; smooth motion
-// in game_smooth.cpp), sets the game's own frame limit off and holds the rate (FrameLimit). Found and patched once for the
-// process at the first device, left in until the game ends. Left out (the game's own timing stays) when anything does not
+// in game_smooth.cpp), sets the game's own frame limit off and holds the rate (FrameLimit). Found and patched once for
+// each copy of the game at its first device, left in until the game ends. Left out (the game's own timing stays) when anything does not
 // match, or when another frame-rate tool (TrueFPS, FrameFix) is loaded first; one loaded after keeps its own limit and
 // XIris's steps aside.
 class GameTime {

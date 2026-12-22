@@ -47,13 +47,22 @@ bool FramePresenter::start(Renderer &r) {
     spacing_ = 0;
     last_real_.QuadPart = last_show_.QuadPart = 0;
     shown_ = made_shown_ = skipped_ = withheld_ = failed_ = 0;
-    thread_ = std::thread([this] { run(); });
+    try {
+        thread_ = std::thread([this] { run(); });
+    } catch (const std::exception &) {   // (no room for its stack in the 32-bit game)
+        r.swap_onto(r.queue);
+        renderer_ = nullptr;
+        release();
+        why_ = "its thread could not be started";
+        return false;
+    }
     why_ = "on";
     return true;
 }
 
 void FramePresenter::stop() {
     if (!renderer_) return;
+    renderer_->wait_idle();   // (first, as drain(): the thread may be waiting for a stalled helper that only these waits rescue)
     {
         std::lock_guard<std::mutex> lock(mutex_);
         stop_ = true;

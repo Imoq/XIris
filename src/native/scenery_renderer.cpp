@@ -1060,6 +1060,7 @@ bool SceneryRenderer::render(const SceneRegistry &scene,const SceneryTarget &tar
     ID3D12PipelineState *bound_pso=nullptr;
     SIZE_T bound_textures[4]{SIZE_MAX,SIZE_MAX,SIZE_MAX,SIZE_MAX}; int bound_sampler=-1;
     D3D12_GPU_DESCRIPTOR_HANDLE sampler_tables[2]{}; bool sampler_ready[2]{};
+    const auto list=r_->epoch;
     for(const auto &draw:opaque) {
         const auto &o=*draw.object; const auto &s=draw.asset->surfaces[draw.surface]; const auto &b=*draw.buffer;
         const auto world=XMLoadFloat4x4(&o.world); XMVECTOR determinant; const auto inverse=XMMatrixInverse(&determinant,world);
@@ -1292,6 +1293,7 @@ bool SceneryRenderer::render(const SceneRegistry &scene,const SceneryTarget &tar
             c.water_size.w=bounce_on_ && bounce_.relief ? 1.f : 0.f;   // (relief_marked)
         }
         const auto constants=r_->upload(sizeof c,256); if(!constants.cpu) {complete=false;continue;} memcpy(constants.cpu,&c,sizeof c);
+        r_->ensure_open(); if(r_->epoch!=list) return false;   // (a full upload ring ended the list this pass was bound to)
         const int clamp=o.alpha_mode==2?1:0;
         if(!sampler_ready[clamp]) {
             D3D12_SAMPLER_DESC samplers[2]{samplers_[0],samplers_[1]};

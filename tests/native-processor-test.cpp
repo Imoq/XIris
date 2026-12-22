@@ -5,6 +5,7 @@
 #include "game_smooth.hpp"
 #include "game_time.hpp"
 #include "game_waits.hpp"
+#include "game-copy.hpp"
 #include <Windows.h>
 #include <DirectXMath.h>
 #include <fstream>
@@ -287,6 +288,27 @@ int main(int argc,char **argv) {
   auto &method=*reinterpret_cast<uintptr_t *>(tables[variant]+0x80);const auto saved=method;
   method=contract.point;CHECK(!discover_eye_processor(text,tables[variant],missing) && !missing.point);method=saved;
   printf("%s native point +%x, flare +%x and bounds +%x executed: aligned matrices, padded input, balanced pool and stack ABI OK\n",variant?"SSE":"x87",unsigned(uintptr_t(point)-uintptr_t(mem)),unsigned(uintptr_t(project)-uintptr_t(mem)),unsigned(contract.bounds-uintptr_t(mem)));
+ }
+ // The game started again from the PlayOnline viewer: its DLL loaded anew in the same process, first at another address, then at
+ // the same one. Each copy gets the timing of its own, and nothing of the copy before is read (it is not there any more).
+ {
+  smooth_forget();
+  const GameCopy game(raw);
+  void *taken=nullptr;unsigned routines=0;
+  for(int run=0;run<4;++run) {
+   const HMODULE m=game.load();CHECK(m);
+   const auto copy=ClientText::loaded(uintptr_t(m));GameClockSites at{};CHECK(!discover_game_clock(copy,at));
+   for(int device=0;device<2;++device) {   // (a second device in the same game changes nothing)
+    GameTime time;time.init();CHECK(!time.why());
+    CHECK(*reinterpret_cast<const uint8_t *>(at.move)==0xB8 && *reinterpret_cast<const uint8_t *>(at.tick[0]+33)==0xE9 && tick_calls(copy,at.tick).empty());
+    CHECK(GameTime::routines_present()>40 && (!routines || routines==GameTime::routines_present()));routines=GameTime::routines_present();
+    FrameLimit limit{};for(int frame=0;frame<3;++frame){time.frame(limit,nullptr,-1,0,1);CHECK(!GameTime::in_event());}
+    CHECK(GameTime::routines_on()>40);
+   }
+   FreeLibrary(m);CHECK(!GetModuleHandleW(L"FFXiMain.dll"));
+   if(!run)CHECK((taken=VirtualAlloc(m,0x10000,MEM_RESERVE,PAGE_NOACCESS))!=nullptr);   // (its place taken: the next goes elsewhere)
+  }
+  VirtualFree(taken,0,MEM_RELEASE);
  }
  printf("PASS %u checks (isolated native arithmetic; NOT a game test)\n",checks);
 }
