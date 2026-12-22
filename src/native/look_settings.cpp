@@ -493,6 +493,11 @@ std::string look_describe(const LookOptions &o) {
                  100 * o.picture_brightness, 100 * o.picture_contrast, 100 * o.picture_dark, 100 * o.picture_color, 100 * o.picture_warmth);
         s += line;
     }
+    if (const float level = look_ambient_level(look_effective(o)); level > 0.f) {
+        char line[48];
+        snprintf(line, sizeof line, ", ambient light at least %.0f %%", 100 * level);
+        s += line;
+    }
     if (o.cel && o.cel_shade > 0.f) {
         char line[64];
         snprintf(line, sizeof line, ", cel shading tones %.0f %% (%.0f)", 100 * o.cel_shade, o.cel_tones);

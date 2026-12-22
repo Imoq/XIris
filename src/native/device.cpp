@@ -2690,6 +2690,7 @@ namespace xi12::native
                 }
             }
             s.color.aniso(look_used_.aniso!=0);
+            s.color.ambient_floor(look_ambient_level(look_used_));
             if(s.snapshot_frame==r_.frame) return;
             HitchScope hitch_snapshot(g_hitch.snapshot);
             scene_wind_.hold(look_used_.view==ViewTruth);   // (the true picture adds its frames up: the wind stands still)
@@ -5520,6 +5521,8 @@ namespace xi12::native
 				const uint32_t shade_sources = body_shade != 0 ? (k.ff_vs >> FFVS_SRC_DIFFUSE_SHIFT) & 0xF : 0u;
 				// A character in a cave or indoor zone that keeps the game's fixed light: that light at its share.
 				const float body_fixed = body_fixed_light();
+				// Ambient Light: the least flat light a lit draw of the game's gets (look_settings.hpp's ambient), in every lighting.
+				const float ambient_floor = look_ambient_level(look_used_);
 				// The check "FFXI's own light off": such a layer keeps only its copies of the zone's light, as our scenery does.
 				const bool layer_light_off = layer && sun_game_light_off_;
 				// Lamps and torches as our own lights: this draw's game lamps that the helper lights by are left out.
@@ -5531,7 +5534,7 @@ namespace xi12::native
 					(look_used_.sun_own ? 1u : 0u) | ((sun_draw_lamps_ && lamps_lit_) || sun_swing_recent() ? 2u : 0u);
 				if (dirty_ & DIRTY_FFVS || !ffvs_addr_ || !ff_bound_ || ff_sun_bound_ != sun_draw_mask_ || ff_lamps_bound_ != own_lamps || ff_body_rule_bound_ != body_rule ||
 					ff_shade_bound_ != body_shade || ff_shade_sources_ != shade_sources || ff_fixed_bound_ != body_fixed ||
-					ff_layer_off_bound_ != layer_light_off || (sun_draw_mask_ && ff_shape_bound_ != sun_shape_serial_))
+					ff_layer_off_bound_ != layer_light_off || ff_ambient_bound_ != ambient_floor || (sun_draw_mask_ && ff_shape_bound_ != sun_shape_serial_))
 				{
 					FFVSConstants c;
 					build_ffvs(c, sun_draw_mask_, body_shade, shade_sources, own_lamps != 0, body_rule);
@@ -5558,6 +5561,10 @@ namespace xi12::native
 								for (int ch = 0; ch < 3; ++ch) { o.diffuse[ch] *= body_fixed; o.specular[ch] *= body_fixed; }
 						}
 					}
+					// (after Cave Brightness; a layer whose light is ours has none of the game's flat light: bounce light's least light
+					// carries it. Under bounce light the shader takes this flat light out for the meters' light, whose least is the same.)
+					if (ambient_floor > 0.f && !layer_light_off) look_ambient_floor(c.global_ambient, ambient_floor);
+					ff_ambient_bound_ = ambient_floor;
 					ff_fixed_bound_ = body_fixed;
 					ff_layer_off_bound_ = layer_light_off;
 					ff_sun_bound_ = sun_draw_mask_;

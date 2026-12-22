@@ -53,6 +53,7 @@ extern "C" int __cdecl xi12_look_command(const char *line) {
     for (size_t i = 0; i < preset_names.size(); ++i)
         if (s == "preset " + preset_names[i]) renderer["sun"] = "1", renderer["lamps_far"] = preset_far[i];
     if (s == "sun on" || s == "sun off" || s == "preset off") renderer["sun"] = s == "sun on" ? "1" : "0";
+    if (s == "ambient on" || s == "ambient off") renderer["ambient"] = s == "ambient on" ? "1" : "0";
     return 1;
 }
 extern "C" unsigned __cdecl xi12_look_values(char *out, unsigned size) {
@@ -379,7 +380,14 @@ int main() {
             CHECK(!lamps.empty() && lamps[0].kind == Kind::Heading && lamps[0].label == "Distance" && !find(lamps, "lamps_far").key.empty());
             Values off = v;
             off["sun"] = "0";
-            CHECK(light(off).empty() && usable(rows("sky", off)).empty() && usable(rows("vr", v)).empty() && !usable(rows("preferences", off)).empty());
+            // (Lighting Off leaves only Ambient Light on its page: it works with every lighting, the game's own too)
+            CHECK(light(off).size() == 1 && light(off)[0].key == "ambient");
+            CHECK(usable(rows("sky", off)).empty() && usable(rows("vr", v)).empty() && !usable(rows("preferences", off)).empty());
+            off["ambient"] = "1";
+            CHECK(!find(light(off), "ambient_level").key.empty());
+            off["look"] = "0";   // (and with XIris Graphics off)
+            CHECK(!find(light(off), "ambient_level").key.empty() && !find(every(off), "ambient").off);
+            off = v, off["sun"] = "0";
             CHECK(find(every(off), "sun_tilt").needs == "Requires XIris lighting. Select a lighting mode in the top bar.");
             off = v, off["look"] = "0";
             CHECK(find(every(off), "sun_tilt").needs == "Requires XIris Graphics" && !usable(rows("display", off)).empty());
@@ -867,6 +875,15 @@ int main() {
     CHECK(frame() != nullptr && sent.empty());
     command("cel maybe");
     CHECK(frame() == nullptr && sent.empty());
+    // Ambient Light from the chat: "ambient" alone flips what the renderer has now (one key bind switches it), "ambient on"
+    // and "off" set it; kept for the character, the panel left shut.
+    sent.clear();
+    for (const char *w : { "ambient", "ambient", "ambient on", "ambient off", "ambient" }) CHECK(command(w) == 1);
+    CHECK(frame() == nullptr);
+    CHECK(sent == (std::vector<std::string>{ "ambient on", "ambient off", "ambient on", "ambient off", "ambient on" }));
+    CHECK(read(characters / L"Yuki.txt").find("ambient=1\n") != std::string::npos);
+    command("ambient off"), frame();
+    sent.clear();
     // An add-on's folder: each file not here yet comes over; one here already stays as it is.
     write(root / L"old" / L"settings.txt", "dlss=3\nframegen=1\nsharpen=0.25\n");
     write(root / L"old" / L"characters" / L"Xan.txt", "dlss=1\n");

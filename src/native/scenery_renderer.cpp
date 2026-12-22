@@ -1247,6 +1247,9 @@ bool SceneryRenderer::render(const SceneRegistry &scene,const SceneryTarget &tar
                 }
             }
         }
+        // Ambient Light: the least flat light, after darker nights, Cave Brightness and shadow darkness. Not where the
+        // game's light is made ours (its ambient is off above; bounce light's least light carries it).
+        if(ambient_floor_>0.f && !(game_light_off_ && !(sun_areas_ && o.area))) look_ambient_floor(&c.ambient.x,ambient_floor_);
 #ifdef XI12_SCENE_DEBUG
         if(trace_) {
             fprintf(trace_,"owned placement %u asset %u surface %u kind %u bump %u blend %u bias %u fog %u normalize %u area %u tex %p normal %p lights %u\n",

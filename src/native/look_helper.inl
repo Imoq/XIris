@@ -749,6 +749,8 @@ void look_bounce_frame(const SceneRegistry &scene,const ZoneLight &light,bool ow
     // Minimum brightness: that share of the zone's own ambient colour, in caves too (before the balance and the dial).
     for (unsigned i=0;i<3;++i) bounce_sun_[i]*=night_moon_*sun_tint_[i], bounce_sky_[i]*=night_ambient_*sky_tint_[i];   // darker nights, the sky's tint (the floor too)
     for (unsigned i=0;i<3;++i) bounce_least_[i]=bounce_sky_[i]*look_used_.min_light;
+    // Ambient Light: the least light anywhere at least its level (scenery, characters and path tracing take it from here).
+    if (const float floor=look_ambient_level(look_used_); floor>0.f) look_ambient_floor(bounce_least_,floor);
     if (look_used_.sun_darkness) look_move_light(bounce_sky_,bounce_sun_,look_used_.sun_darkness);
     for (float &c:bounce_sky_) c*=look_used_.bounce_sky;
     // A cave's fixed light is no sun for the meters (sun_fade_ took it out) and there is no sky over it: the game's light
@@ -2175,6 +2177,7 @@ float sun_body_shade_=0.f, ff_shade_bound_=0.f;
 // A character's draw in a zone whose fixed light the game keeps, in a frame of our own light: the share of the game's
 // ambient and directional light it keeps (Cave Brightness); 1 for any other draw. And as bound.
 float ff_fixed_bound_=1.f;
+float ff_ambient_bound_=0.f;   // Ambient Light's level the fixed-function constants were made with
 float body_fixed_light() const {
     const bool eye=independent_view_target_ && (independent_view_target_->view_id==1 || independent_view_target_->view_id==2);
     if (!sun_fixed_kept_ || sun_light_frame_!=r_.frame || (!body_scope_actor_ && !(eye && sun_body_view_))) return 1.f;

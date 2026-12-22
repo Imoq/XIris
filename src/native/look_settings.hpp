@@ -29,6 +29,13 @@ struct LookOptions {
     // The player's own Brightness, Contrast, Dark Areas, Color and Warmth of the finished world (graded, look_passes.cpp), under the names and
     // the interface: each -1 to 1, 0 the picture as it is. With Lighting Off too.
     float picture_brightness = 0.f, picture_contrast = 0.f, picture_dark = 0.f, picture_color = 0.f, picture_warmth = 0.f;
+    // Ambient Light, in place of Windower's game_forceambientlight and Ashita's /ambient (they set the game's ambient on its
+    // way to the device, and our own drawing of the world reads the zone's ambient from the game: theirs never reached it):
+    // nothing lit by the game's light or ours gets less flat light than `ambient_level` (0 to 1; 1 lit full and flat), its
+    // tint kept (look_ambient_floor). With every lighting, Off too, and with XIris Graphics off. `ambient` is its switch,
+    // apart from the level so "/xiris ambient" flips it and the level stays.
+    uint32_t ambient = 0;
+    float ambient_level = 0.5f;
     // Cel Shading: a drawn look on the finished world, after DLSS and before the names and the interface. `cel` is the
     // switch for all of it; off, nothing is drawn whatever the values below, which are kept for when it is on again.
     // Outlines: inked lines where the depth breaks (a character against what is behind it, a roof against the sky), always
@@ -472,6 +479,8 @@ inline constexpr LookSetting kLookSettings[] = {
     look_number("picture_dark", "picture dark", "native.picture_dark", &LookOptions::picture_dark, -1, 1),
     look_number("picture_color", "picture color", "native.picture_color", &LookOptions::picture_color, -1, 1),
     look_number("picture_warmth", "picture warmth", "native.picture_warmth", &LookOptions::picture_warmth, -1, 1),
+    look_switch("ambient", "ambient", "native.ambient", &LookOptions::ambient),
+    look_number("ambient_level", "ambient level", "native.ambient_level", &LookOptions::ambient_level, 0, 1),
     look_switch("smooth_text", "aniso text", "native.smooth_text", &LookOptions::smooth_text).whole(),   // (no row: Diagnostics' Paste a Setting)
     look_number("sun_tilt", "sun tilt", "native.rt_sun_tilt", &LookOptions::sun_tilt, -45, 45),   // (the slider: 0 to 45)
     look_number("night", "night", "native.night", &LookOptions::night, 0, 1),
@@ -813,7 +822,22 @@ inline LookOptions look_effective(const LookOptions &o) {
     if (!e.cel || e.view || e.traced_view) e.cel_outline = e.cel_shade = 0.f;   // (a diagnostics view shows its own picture)
     for (float *p : {&e.picture_brightness, &e.picture_contrast, &e.picture_dark, &e.picture_color, &e.picture_warmth})
         if (!o.look || e.view || e.traced_view || std::fabs(*p) < 0.005f) *p = 0.f;   // (the same; and a slider's 0 is 0)
+    // Ambient Light: kept with XIris Graphics off and Lighting Off (it gives back what our drawing of the world took away);
+    // off in a diagnostics view, which shows its own picture.
+    if (!e.ambient || e.view || e.traced_view || e.ambient_level < 0.005f) e.ambient = 0, e.ambient_level = 0.f;
     return e;
+}
+// Ambient Light's level as the light is made with it (after look_effective): 0 none.
+inline float look_ambient_level(const LookOptions &e) { return e.ambient ? e.ambient_level : 0.f; }
+// Ambient Light on one colour (red, green, blue): each raised by the same amount until the brightest reaches `level`, so a
+// dark ambient comes up to it with its tint kept (a near-black one becomes grey, never a strong tint scaled up); one already
+// as bright is left as it is. 0: nothing.
+inline void look_ambient_floor(float *rgb, float level) {
+    float top = rgb[0] > rgb[1] ? rgb[0] : rgb[1];
+    top = top > rgb[2] ? top : rgb[2];
+    if (top < 0.f) top = 0.f;
+    if (!(level > top)) return;
+    for (int i = 0; i < 3; ++i) rgb[i] = (rgb[i] > 0.f ? rgb[i] : 0.f) + (level - top);
 }
 // The lamps' strength as the helper is told it: 0 there means "no lamps of ours" (the game's lamp light comes back on
 // characters), so Lamp Intensity at 0 % goes as a hair above it: our lamps stay, dark.

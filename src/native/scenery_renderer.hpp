@@ -97,6 +97,9 @@ public:
     // 16x anisotropic filtering of the pieces' textures in the colour passes (look_settings.hpp's aniso; set with
     // material_state each frame).
     void aniso(bool on) { aniso_=on; }
+    // Ambient Light (look_settings.hpp's ambient): the least flat light a piece gets, 0 none (set with aniso each frame).
+    // Not where the game's light is made ours: bounce light's least light carries it there (look_helper.inl).
+    void ambient_floor(float level) { ambient_floor_=level; }
     // `fixed`: the zone's light is not the sun or moon and is kept as the game draws it (sun_fixed_kept_): no piece takes it
     // as our sun (none receives it: nothing to trace), while the pieces still write the lamp surface.
     // `areas`: the zone's light is a fixed one under the game's own sky (Al'Taieu): every piece's own directional light is
@@ -222,6 +225,7 @@ private:
     Image material_grids_;
     bool aniso_=false;                                      // 16x filtering in the colour passes (aniso)
     float night_ambient_=1,night_moon_=1;                   // darker nights (night)
+    float ambient_floor_=0;                                 // Ambient Light's level (ambient_floor)
     float sun_tint_[3]{1,1,1};                              // the living sky's colour on the sun or moon (night)
     float sky_tint_[3]{1,1,1};                              // ... and on the ambient, the sky's own light (night)
     float fog_end_=0.f; bool fog_seen_ok_=false;             // where the last piece's fog ends (fog_range)
