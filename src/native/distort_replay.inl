@@ -278,7 +278,7 @@ bool replay_prepare(Image *picture) {
     bt.BlendOp=bt.BlendOpAlpha=D3D12_BLEND_OP_ADD;
     p.DepthStencilState.DepthEnable=TRUE; p.DepthStencilState.DepthWriteMask=D3D12_DEPTH_WRITE_MASK_ZERO;
     p.DepthStencilState.DepthFunc=D3D12_COMPARISON_FUNC_LESS_EQUAL;
-    replay_fan_pso_.Reset(); replay_copy_pso_.Reset();
+    r_.release_later(replay_fan_pso_.Detach()); r_.release_later(replay_copy_pso_.Detach());   // (the last frame may still be drawing with them)
     if (FAILED(r_.dev->CreateGraphicsPipelineState(&p,IID_PPV_ARGS(&replay_fan_pso_)))) return false;
     // the copy into the picture: straight
     bt.BlendEnable=FALSE; p.DepthStencilState=D3D12_DEPTH_STENCIL_DESC{}; p.DSVFormat=DXGI_FORMAT_UNKNOWN;

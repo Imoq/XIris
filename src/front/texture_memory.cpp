@@ -2,6 +2,7 @@
 
 #include "texture_memory.hpp"
 #include "game.hpp"
+#include "../native/guarded_read.hpp"
 
 namespace xi12
 {
@@ -12,7 +13,7 @@ namespace xi12
 namespace xi12::texture_memory
 {
 	constexpr uint32_t MB = 1u << 20;
-	static uint32_t word(uintptr_t at) { return *reinterpret_cast<const uint32_t *>(at); }
+	using native::word;
 	static uintptr_t branch(uintptr_t call) { return call + 5 + word(call + 1); }
 
 	// From the PC's memory just asked for (GlobalMemoryStatus) to the block handed to the routine that lays it out. Its
@@ -61,7 +62,8 @@ namespace xi12::texture_memory
 	}
 
 	static const char *g_state = "unavailable";
-	static uintptr_t g_bounds = 0;
+	static uintptr_t g_bounds = 0, g_limit = 0;   // in the copy of the game last looked at (0: none yet) ...
+	static uint32_t g_left = 0;                   // ... and the limit it was left with
 
 	unsigned megabytes()
 	{
@@ -76,7 +78,13 @@ namespace xi12::texture_memory
 		const HMODULE module = GetModuleHandleW(L"FFXiMain.dll");
 		uintptr_t text = 0;
 		size_t size = 0;
-		if (g_bounds || !module || !game::text_section(module, text, size))   // (once; a loader's own call before the game is loaded: not yet)
+		// Once for each copy of the game: one started again from the PlayOnline viewer is loaded anew in the same process.
+		uint32_t limit = 0;
+		if (g_bounds && native::read_guarded(g_limit, &limit, sizeof limit) && limit == g_left)
+			return;
+		g_bounds = 0;
+		g_state = "unavailable";
+		if (!module || !game::text_section(module, text, size))   // (a loader's own call before the game is loaded: not yet)
 			return;
 		const auto image = reinterpret_cast<uintptr_t>(module);
 		const auto nt = reinterpret_cast<const IMAGE_NT_HEADERS32 *>(image + reinterpret_cast<const IMAGE_DOS_HEADER *>(image)->e_lfanew);
@@ -87,6 +95,8 @@ namespace xi12::texture_memory
 			return;
 		}
 		g_bounds = r.bounds;
+		g_limit = r.limit[0];
+		g_left = word(g_limit);
 		MEMORYSTATUSEX m{ sizeof m };
 		if (!GlobalMemoryStatusEx(&m) || m.ullTotalVirtual < (3ull << 30))
 		{
@@ -120,5 +130,6 @@ namespace xi12::texture_memory
 			g_state = "other";
 			log("texture memory: the game's numbers are not its own (a limit of %u): another tool's size stays", own);
 		}
+		g_left = word(g_limit);
 	}
 }

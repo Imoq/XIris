@@ -1445,7 +1445,7 @@ unsigned smooth_find(ClientText text, const uintptr_t (&ticks)[2], unsigned &pre
 
 unsigned smooth_install(ClientText text, uintptr_t app_slot, const uintptr_t (&ticks)[2], unsigned &present, std::string &report) {
     present = 0;
-    if (g_thread) return g_installed;   // once for the process
+    if (g_thread) return g_installed;   // once for each copy of the game (smooth_forget)
     g_thread = GetCurrentThreadId();
     g_app_slot = app_slot;
     HMODULE self = nullptr;
@@ -1497,6 +1497,16 @@ unsigned smooth_install(ClientText text, uintptr_t app_slot, const uintptr_t (&t
         report += std::string(report.empty() ? "" : "; ") + gs.name + ": " + f.why[g];
     }
     return g_installed;
+}
+
+void smooth_forget() {
+    g_installed = 0;   // (first: nothing of the copy that is gone is read)
+    smooth_frame(1, 1, 0, 1, false, -1);
+    for (auto &x : g_found) x = false;
+    g_found_all = {};
+    g_entries.clear();
+    g_shadow_d8c = {}; g_shadow_d88 = {};
+    g_thread = 0;
 }
 
 void smooth_frame(double s, double whole, double carry_before, double real, bool on, long player) {

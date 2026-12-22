@@ -2,6 +2,7 @@
 // numbers changed so that a block of 320 MB is asked for first and the game's own 192 MB second. Offline, on a made-up
 // piece of code, and on the game's own (FFXiMain.dll as unpacked images) where any are given.
 #include "../src/front/texture_memory.cpp"
+#include "game-copy.hpp"
 #include <cstdio>
 #include <cstring>
 #include <fstream>
@@ -96,6 +97,23 @@ int main(int argc, char **argv) {
         CHECK(own.found() && word(own.limit[0]) == 256 && enlarge(own));
         CHECK(word(own.limit[0]) == 384 && word(own.limit[1]) == 384 && word(own.retry_block) == 192 * MB && word(own.retry_total) == 0x0DA02000);
         VirtualFree(game, 0, MEM_RELEASE);
+        // The game started again from the PlayOnline viewer: its DLL loaded anew in the same process, at another address and
+        // then at the same one. What is remembered is always in the copy that is loaded now.
+        const GameCopy copy(raw);
+        void *taken = nullptr;
+        for (int run = 0; run < 3; ++run) {
+            const HMODULE m = copy.load();
+            CHECK(m);
+            xi12::texture_memory::start();
+            const uintptr_t base = uintptr_t(m), had = g_bounds;
+            CHECK(g_bounds > base && g_bounds < base + nt->OptionalHeader.SizeOfImage && g_limit > base && g_left == word(g_limit) && !megabytes());
+            xi12::texture_memory::start();
+            CHECK(g_bounds == had);
+            FreeLibrary(m);
+            CHECK(!GetModuleHandleW(L"FFXiMain.dll"));
+            if (!run) CHECK((taken = VirtualAlloc(m, 0x10000, MEM_RESERVE, PAGE_NOACCESS)) != nullptr);   // (its place taken: the next goes elsewhere)
+        }
+        VirtualFree(taken, 0, MEM_RELEASE);
     }
     printf("texture memory: %u checks passed (%d of the game's builds)\n", checks, argc - 1);
     return 0;

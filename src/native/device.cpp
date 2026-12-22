@@ -1189,8 +1189,10 @@ namespace xi12::native
             if(actor) s.registry.actor_draw_probe(actor);
             // This frame's head-look inputs and the place the game's draw puts the body, before our main-view draw
             // below and before the game's pose.
-            if(actor && !ActorHandoff::scene_shared_draw_pose(s.registry,uint32_t(actor),body,look,position,direction))
-                ActorHandoff::scene_look_step(s.registry,uint32_t(actor),position,direction);
+            if(actor) s.registry.within_game([&]{
+                if(!ActorHandoff::scene_shared_draw_pose(s.registry,uint32_t(actor),body,look,position,direction))
+                    ActorHandoff::scene_look_step(s.registry,uint32_t(actor),position,direction);
+            });
 
             const bool here=actor && s.enabled && s.rendered_frame==r_.frame && rt_==s.reference.Get() && ds_;
             bool main_displayed=here;
@@ -2965,6 +2967,13 @@ namespace xi12::native
 			ClientToScreen(r_.hwnd, &at);
 			return paste_pixels(pixels, w, h, w, h, RECT{ 0, 0, LONG(w), LONG(h) }, dst, at) ? D3D_OK : D3DERR_INVALIDCALL; }
 
+		// A screenshot's memory, where the 32-bit game may have none left in one piece: false then, and there is no screenshot.
+		// (Let out, the exception would go through the game's code and end the game.)
+		template<class T> static bool room_for(std::vector<T> &v, size_t count)
+		{
+			try { v.resize(count); return true; }
+			catch (const std::bad_alloc &) { log("native: no memory left for a screenshot (%zu bytes)", count * sizeof(T)); return false; }
+		}
 		// A picture as it is on the graphics card, for a reader that wants it in system memory: its pixels at its real size,
 		// four bytes each (B G R A), rows top down. (A render target keeps no CPU copy to copy from.)
 		bool read_pixels(Image &source, std::vector<uint8_t> &pixels, UINT &w, UINT &h)
@@ -2973,7 +2982,8 @@ namespace xi12::native
 				return false;
 			Image copy; copy.res = source.res; copy.state = source.state; copy.format = source.format;
 			copy.width = w = source.real_width(); copy.height = h = source.real_height();
-			copy.shadow.resize(1); copy.shadow[0].resize(size_t(w) * h * 4);
+			if (!room_for(copy.shadow, 1) || !room_for(copy.shadow[0], size_t(w) * h * 4))
+				return false;
 			r_.ensure_open(); copy.readback(this, 0); source.state = copy.state; r_.release_later(copy.rb);
 			pixels = std::move(copy.shadow[0]);
 			static bool logged = false;
@@ -3150,6 +3160,45 @@ namespace xi12::native
 			return D3D_OK;
 		}
 
+		// The window's picture is kept with an alpha (B8G8R8A8) whatever format it reports, and a plugin's own picture in that
+		// reported format has none (B8G8R8X8). Direct3D 12 answers a copy between the two by removing the device (AioHud's
+		// skillchain effect copies the screen that way). The bytes are the same: they go through a buffer, each side in its format.
+		bool copy_recast(const D3D12_TEXTURE_COPY_LOCATION &d, UINT dx, UINT dy, const D3D12_TEXTURE_COPY_LOCATION &s, const D3D12_BOX &box, DXGI_FORMAT from, DXGI_FORMAT to)
+		{
+			const auto eight = [](DXGI_FORMAT f) { return f == DXGI_FORMAT_B8G8R8A8_UNORM || f == DXGI_FORMAT_B8G8R8X8_UNORM; };
+			const UINT w = box.right - box.left, h = box.bottom - box.top, pitch = (w * 4 + 255) & ~255u;
+			D3D12_RESOURCE_DESC desc = {};
+			desc.Dimension = D3D12_RESOURCE_DIMENSION_BUFFER;
+			desc.Width = UINT64(pitch) * h;
+			desc.Height = desc.DepthOrArraySize = desc.MipLevels = 1;
+			desc.SampleDesc.Count = 1;
+			desc.Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
+			bool can = eight(from) && eight(to);
+			if (can && (!recast_ || recast_->GetDesc().Width < desc.Width))
+			{
+				r_.release_later(recast_.Detach());
+				D3D12_HEAP_PROPERTIES heap = {};
+				heap.Type = D3D12_HEAP_TYPE_DEFAULT;
+				can = SUCCEEDED(r_.dev->CreateCommittedResource(&heap, D3D12_HEAP_FLAG_NONE, &desc, D3D12_RESOURCE_STATE_COMMON, nullptr, IID_PPV_ARGS(&recast_)));
+			}
+			static bool told = false;
+			if (!told) { told = true; log("native: a copy between pictures of formats %u and %u (%ux%u): %s", unsigned(from), unsigned(to), w, h, can ? "through a buffer" : "skipped"); }
+			if (!can)
+				return false;
+			D3D12_TEXTURE_COPY_LOCATION b = {};
+			b.pResource = recast_.Get();
+			b.Type = D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT;
+			b.PlacedFootprint.Footprint = { from, w, h, 1, pitch };
+			r_.list->CopyTextureRegion(&b, 0, 0, 0, &s, &box);
+			auto state = D3D12_RESOURCE_STATE_COPY_DEST;   // (what the copy made of it; back to it after, for the next one)
+			r_.transition(recast_.Get(), state, D3D12_RESOURCE_STATE_COPY_SOURCE);
+			b.PlacedFootprint.Footprint.Format = to;
+			r_.list->CopyTextureRegion(&d, dx, dy, 0, &b, nullptr);
+			r_.transition(recast_.Get(), state, D3D12_RESOURCE_STATE_COPY_DEST);
+			return true;
+		}
+		Microsoft::WRL::ComPtr<ID3D12Resource> recast_;
+
 		void copy_rect(Surface8 *src, const RECT &sr, Surface8 *dst, const POINT &dp)
 		{
 			Image *si = src->img, *di = dst->img;
@@ -3203,7 +3252,11 @@ namespace xi12::native
 					box.bottom = (std::min)(box.bottom, (std::min)(si->real_height(), box.top + di->real_height() - dy));
 					if (box.right <= box.left || box.bottom <= box.top) return;
 				}
-				r_.list->CopyTextureRegion(&d, dx, dy, 0, &s, &box);
+				const DXGI_FORMAT from = si->res->GetDesc().Format, to = di->res->GetDesc().Format;
+				if (from == to)
+					r_.list->CopyTextureRegion(&d, dx, dy, 0, &s, &box);
+				else if (!copy_recast(d, dx, dy, s, box, from, to))
+					return;
 #ifdef XI12_SCENE_DEBUG
                 if (di->m4_track_texture) ++di->m4_texture_revision;
 #endif
@@ -4792,6 +4845,9 @@ namespace xi12::native
 			UploadAlloc a = r_.upload(UINT64(prims) * 3 * 4, 16);
 			if (!a.cpu)
 				return false;
+			r_.ensure_open();
+			if (r_.epoch != epoch_)
+				return false;   // (a full ring ended the list prepare() bound: this fan is left out, the next draw binds again)
 			uint32_t *o = reinterpret_cast<uint32_t *>(a.cpu);
 			auto at = [&](UINT i) -> uint32_t {
 				if (!src) return i;
@@ -5754,7 +5810,8 @@ namespace xi12::native
 			cur_stencil_ = k.stencil != 0;
 			// Uploading a texture or buffer this draw uses can submit pending eye draws that read the old contents,
 			// which reopens the lists part-way through the bindings above. Bind once more on the fresh list; nothing
-			// is pending then, so it cannot happen twice.
+			// is pending then, so it cannot happen twice. (So can a full upload ring, which leaves the list closed.)
+			r_.ensure_open();
 			if (r_.epoch != epoch_)
 				return prepare(type, primitive_count
 					, actor_streams
@@ -6867,7 +6924,9 @@ namespace xi12::native
 			return false;
 		const UINT sw = surface->width(), sh = surface->height();
 		if (w == sw && h == sh) { pixels = std::move(real); return true; }
-		pixels.resize(size_t(sw) * sh * 4);   // (the world picture at another real size: the nearest pixel)
+		if (!Device::room_for(pixels, size_t(sw) * sh * 4))
+			return false;
+		// (the world picture at another real size: the nearest pixel)
 		for (UINT y = 0; y < sh; ++y)
 			for (UINT x = 0; x < sw; ++x)
 				memcpy(&pixels[(size_t(y) * sw + x) * 4], &real[(size_t(UINT64(y) * h / sh) * w + size_t(UINT64(x) * w / sw)) * 4], 4);

@@ -171,6 +171,7 @@ HRESULT LookScene::unmirror(Pending &asset) {
     retire(std::move(asset.mirror));
     if (FAILED(hr))
         return failed(hr, "shape %u's copy from its texture could not be made", asset.slot.serial);
+    retire(own);   // (held until the copy is done, whatever becomes of the shape)
     asset.source = std::move(own);
     return S_OK;
 }

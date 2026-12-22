@@ -13,6 +13,8 @@
 #include <cstdio>
 #include <cstring>
 #include <stdexcept>
+#include <system_error>
+#include <utility>
 #include <intrin.h>
 #include <map>
 
@@ -72,10 +74,12 @@ float game_float(uintptr_t p) { const float v = rd<float>(p); return std::isfini
 }
 const char *scene_cause(const char *text) {
     // Exception text is stable per throw site; keep one copy for records and dumps.
-    static std::unordered_map<std::string, std::unique_ptr<std::string>> pool;
-    auto &entry = pool[text];
-    if (!entry) entry = std::make_unique<std::string>(text);
-    return entry->c_str();
+    try {
+        static std::unordered_map<std::string, std::unique_ptr<std::string>> pool;   // (in here: making it asks for memory too)
+        auto &entry = pool[text];
+        if (!entry) entry = std::make_unique<std::string>(text);
+        return entry->c_str();
+    } catch (const std::bad_alloc &) { return kNoMemory; }   // (asked from the catches: nothing more may be thrown there)
 }
 uint64_t scene_hash(const void *data, size_t bytes) {
     // FNV-1a 64. Its prime is 2^40 + 0x1B3, so the product is a shift plus one 32 x 32 bit multiply; the plain
@@ -431,10 +435,14 @@ SceneObject &SceneRegistry::touch(SceneFamily family, uintptr_t producer, uint32
     const auto k = key(family, producer);
     auto &o = objects[k];
     if (!o.generation || (family == SceneFamily::Actor && o.entity_id != id)) {
+        std::unique_ptr<ActorViewFadeState> fade; std::unique_ptr<OwnedActorMaterials> materials;
+        if (family == SceneFamily::Actor) {   // (first: with no memory left for them the record stays as it was, never without them)
+            fade = std::make_unique<ActorViewFadeState>(); materials = std::make_unique<OwnedActorMaterials>();
+        }
         o = {}; o.key = k; o.generation = ++next_generation; o.family = family; o.producer = producer; o.entity_id = id; o.world = identity();
         if (family == SceneFamily::Actor) {
+            o.view_fade = std::move(fade); o.owned_materials = std::move(materials);
             actor_objects[k] = &o;
-            o.view_fade = std::make_unique<ActorViewFadeState>(); o.owned_materials = std::make_unique<OwnedActorMaterials>();
         }
     }
     o.family = family; o.seen = snapshot;
@@ -818,7 +826,7 @@ static const char *scene_read(SceneRegistry &registry, const ZoneLight *light, u
 }
 bool SceneRegistry::begin_guarded(const ZoneLight *light, uint64_t current_frame) {
     if (current_frame < read_retry) return false;
-    const char *fault = scene_read(*this, light, current_frame);
+    const char *fault = std::exchange(memory_short, false) ? "had no memory left for a character" : scene_read(*this, light, current_frame);
     if (!fault) { read_run = 0; return true; }
     ++read_faults;
     // One fault is read anew the next frame. Faults in a row wait longer each time (2, 4 ... 32 frames): the piece the
@@ -892,8 +900,11 @@ void SceneRegistry::begin(const ZoneLight *light, uint64_t current_frame) {
         const char *refresh_reason=nullptr, *view_failure="unknown";
         if(!water_wanted && water_read) { water_making={}; water_map={}; water_read=false; ++water_generation; }
         if(water_making.valid() && water_making.wait_for(std::chrono::seconds(0))==std::future_status::ready) {   // the map, made meanwhile
-            water_map=water_making.get(); ++water_generation;
-            if(water_map.empty()) log("native: water: %zu water faces in this zone, no map (they span too far)",water_faces);
+            bool made=true;
+            try { water_map=water_making.get(); } catch(const std::bad_alloc &) { made=false; water_map={}; }   // (none this zone: the scene stays)
+            ++water_generation;
+            if(!made) log("native: water: no memory left for the zone's water map (%zu water faces)",water_faces);
+            else if(water_map.empty()) log("native: water: %zu water faces in this zone, no map (they span too far)",water_faces);
             else log("native: water: the zone's water map: %u water faces at %u levels (the first at %.2f) over %d x %d units from %.0f %.0f; "
                      "%u squares without a level of their own took the level of the water beside them; %u squares hold a higher water over the lower",
                      water_map.faces,water_map.levels,water_first,water_map.width,water_map.height,water_map.origin_x,
@@ -917,7 +928,9 @@ void SceneRegistry::begin(const ZoneLight *light, uint64_t current_frame) {
             water_read=view_ready && water_wanted;
             water_making={}; water_map={}; ++water_generation;
             water_faces=view_grid.water.size(); water_first=water_faces ? view_grid.water.front().level : 0.f;
-            if(water_read && water_faces) water_making=std::async(std::launch::async,[faces=std::move(view_grid.water)]{ return water_map_build(faces); });
+            if(water_read && water_faces) try {
+                water_making=std::async(std::launch::async,[faces=std::move(view_grid.water)]{ return water_map_build(faces); });
+            } catch(const std::system_error &) { log("native: water: no thread to make the zone's water map on: none this zone"); }
             if(view_ready && !view_distance_only) {
                 if(!view_grid.water_known) log("native: water: the zone's water is not read (the collision objects are not laid out as the zone file's); the game's own stays");
                 else if(!water_read && water_faces) log("native: water: %zu water faces in this zone; their map is made with Water (Trial) on",water_faces);
@@ -1934,6 +1947,7 @@ void SceneRegistry::actor_scene_end() {
             o.pose_producer = "owned visual clock at native game-loop boundary; authoritative transform retained";
             deform_actor_snapshot(o);
         } catch (const std::runtime_error &) { o.owned_pose_tick = UINT64_MAX; }
+        catch (const std::bad_alloc &) { actor_no_memory(o); }
     }
 #ifdef XI12_SCENE_DEBUG
     if (actor_parity_probe) mount_probe();
@@ -2272,6 +2286,7 @@ void SceneRegistry::actor_tick(uintptr_t actor, uint32_t model, uint32_t manager
                     ++o.actorless_ticks; deform_actor_snapshot(o);
                 }
         } catch (const std::runtime_error &) {}
+        catch (const std::bad_alloc &) { actor_no_memory(o); }
     }
 }
 // The game's per-actor draw step sets this body's look target (actor +0x848) and steps its weight (model +0xBC)
@@ -2333,7 +2348,14 @@ void SceneRegistry::actor_look_step(uintptr_t actor, uint32_t model, uint32_t ma
         deform_actor_snapshot(*o); // cloth already stepped for this pose tick; not stepped again
     } catch (const std::runtime_error &error) {
         o->owned_pose.reset(); o->owned_deformation.reset(); o->pose_cause = scene_cause(error.what());
-    }
+    } catch (const std::bad_alloc &) { actor_no_memory(*o); }
+}
+void SceneRegistry::actor_no_memory(SceneObject &o) {
+    o.owned_animation.reset(); o.shared_pose.reset(); o.owned_pose.reset(); o.owned_deformation.reset();
+    o.owned_cloth.clear(); o.owned_cloth_sources.clear(); o.owned_cloth_tick = UINT64_MAX;
+    o.owned_pose_model = 0; o.actorless_continuity = false; o.pose_cause = kNoMemory;
+    static bool told = false;
+    if (!told) { told = true; log("native: no memory left for a character's copy (id %u): the game draws it until there is", o.entity_id); }
 }
 void SceneRegistry::actor_pose_snapshot(uintptr_t actor, uint32_t model, uint32_t manager, uint32_t motion_start, uint64_t tick) {
     auto *o = actor_record(actor);
@@ -2400,7 +2422,7 @@ void SceneRegistry::actor_pose_snapshot(uintptr_t actor, uint32_t model, uint32_
     } catch (const std::runtime_error &error) {
         // Unsupported pose input retains its previous snapshot and stock path.
         o->pose_cause = scene_cause(error.what());
-    }
+    } catch (const std::bad_alloc &) { actor_no_memory(*o); }
 }
 bool SceneRegistry::actor_assets_needed(uintptr_t actor, uintptr_t model, uint64_t owner, uint64_t revision) {
     const auto *o = actor_record(actor);

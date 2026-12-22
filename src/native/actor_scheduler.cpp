@@ -73,7 +73,7 @@ uint32_t __fastcall ActorScheduler::scene(uintptr_t state, void *) {
     const bool admitted = self && self->registry_ && state == *reinterpret_cast<const uintptr_t *>(self->clock_.state);
     if (admitted) self->registry_->actor_scene_begin(reinterpret_cast<float(__cdecl *)()>(self->clock_.delta)(), smooth_pair_step());
     const auto result = reinterpret_cast<uint32_t(__thiscall *)(uintptr_t)>(scene_original_)(state);
-    if (admitted) self->registry_->actor_scene_end();
+    if (admitted) self->registry_->within_game([&] { self->registry_->actor_scene_end(); });
     return result;
 }
 void __fastcall ActorScheduler::retire(uintptr_t actor, void *) {
@@ -83,14 +83,14 @@ void __fastcall ActorScheduler::retire(uintptr_t actor, void *) {
 uint32_t __fastcall ActorScheduler::ready(uintptr_t actor, void *) {
     const auto result = reinterpret_cast<uint32_t(__thiscall *)(uintptr_t)>(ready_original_)(actor);
     if (active_ && active_->registry_)
-        active_->registry_->actor_readiness(actor, (result & 255) != 0);
+        active_->registry_->within_game([&] { active_->registry_->actor_readiness(actor, (result & 255) != 0); });
     return result;
 }
 uint32_t __fastcall ActorScheduler::update(uintptr_t actor, void *) {
     const auto result = reinterpret_cast<uint32_t(__thiscall *)(uintptr_t)>(update_original_)(actor);
     actor_view_fade_after_update(actor);
     if (active_ && active_->registry_ && active_->registry_->schedule_actor_pose)
-        ActorHandoff::scene_pose_tick(*active_->registry_, uint32_t(actor));
+        active_->registry_->within_game([&] { ActorHandoff::scene_pose_tick(*active_->registry_, uint32_t(actor)); });
     return result;
 }
 void __fastcall ActorScheduler::reset(uintptr_t entity, void *, uint32_t kind) {

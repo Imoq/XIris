@@ -50,8 +50,9 @@ using Plus=int(__cdecl *)(int);
 Plus plus_original=nullptr;
 int __cdecl plus_hook(int x) { return plus_original(x)+100; }
 // Every `new` of this program is counted: what runs for each character each frame must take nothing from the heap.
-unsigned allocations=0;
-void *operator new(size_t size) { ++allocations; if (void *p=malloc(size?size:1)) return p; throw std::bad_alloc(); }
+// `fail_at`: that many from now, one is refused, as in a 32-bit game with no memory left.
+unsigned allocations=0,fail_at=0;
+void *operator new(size_t size) { ++allocations; if (fail_at && !--fail_at) throw std::bad_alloc(); if (void *p=malloc(size?size:1)) return p; throw std::bad_alloc(); }
 void operator delete(void *p) noexcept { free(p); }
 void operator delete(void *p,size_t) noexcept { free(p); }
 bool __fastcall test_tint(uintptr_t,void *,D3DLIGHT8 *) { return true; }
@@ -1144,6 +1145,33 @@ int main(int argc,char **argv) {
         { OwnedActorAnimation native; CHECK(native.capture(addr(actor),addr(model),addr(manager),0x123456));
           CHECK(native.evaluate(addr(model))->matrices==scheduled.owned_pose->matrices); }
         CHECK(std::all_of(palette.begin(),palette.end(),[](uint8_t b){return b==0;}));
+        // No memory left, at each allocation in turn that a character's first tick asks for: nothing is thrown out into the game's
+        // call, no record is left without its parts, and with memory again our copy is whole.
+        unsigned refused=0;
+        for(unsigned n=1;;++n) {
+            const auto own=std::make_unique<SceneRegistry>(); auto &low=*own;   // (not on main's stack, which is near its end)
+            low.presence=ticks.presence; low.entity_layout=ticks.entity_layout; low.frame=20;
+            low.roster_ready=low.schedule_actor_pose=true;
+            const auto tick=[&] {
+                low.in_world=true;
+                low.within_game([&]{ low.actor_readiness(addr(actor),true); });
+                low.actor_scene_begin(.5f);
+                low.within_game([&]{ low.actor_tick(addr(actor),addr(model),addr(manager),0x123456);
+                    low.actor_assets_snapshot(addr(actor),addr(model),2,1,assets); });
+                low.within_game([&]{ low.actor_scene_end(); });
+            };
+            fail_at=n; tick(); const bool all=fail_at!=0; fail_at=0;
+            for(const auto &[k,o]:low.actor_objects) CHECK(o->view_fade && o->owned_materials);
+            if(low.memory_short) { CHECK(!low.begin_guarded(nullptr,21) && !low.memory_short && low.objects.empty()); }
+            tick(); tick();
+            const auto &again=low.objects.begin()->second;
+            CHECK(low.objects.size()==1 && again.owned_pose && again.owned_pose_tick==again.actor_ticks && again.owned_deformation && again.owned_deformation->pose_tick==again.actor_ticks);
+            CHECK(again.owned_pose->matrices==scheduled.owned_pose->matrices);
+            if(all) { CHECK(!low.memory_short); break; }
+            ++refused;
+        }
+        CHECK(refused>20); printf("a character's first tick refused memory at each of its %u allocations: nothing thrown out, whole again after\n",refused);
+        fail_at=1; CHECK(!strcmp(scene_cause("a cause not seen before"),kNoMemory)); CHECK(!strcmp(scene_cause("a cause not seen before"),"a cause not seen before"));
         ticks.clear(); CHECK(ticks.actor_update_ticks==10 && ticks.actor_pose_evaluations==7); // two ticks in the wait, one captured
         OwnedActorAnimation before,after;
         CHECK(before.capture(addr(actor),addr(model),addr(manager),0x123456));

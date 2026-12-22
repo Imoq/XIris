@@ -9,6 +9,7 @@
 #include <wrl/client.h>
 
 namespace xi12::native {
+struct RtShape;   // (rt_pack.hpp)
 // the sun: our scenery's shapes and this frame's casters for the look helper, over the look link's scene ring.
 class RtAssets {
   public:
@@ -46,6 +47,8 @@ class RtAssets {
         std::vector<Microsoft::WRL::ComPtr<ID3D12Resource>> textures;
         std::vector<HANDLE> texture_handles;
     };
+    // The model's bytes and textures for send(), before anything is made for the graphics card; false: it cannot go.
+    bool pack(const SceneryAsset &asset, uint32_t pose_count, bool alpha, RtShape &shape, std::vector<Image *> &images);
     // The model as one shape (pack_rt_shape) with its first pose_count poses, uploaded and handed to
     // `slot`. False: not sent (the slot is the caller's to free).
     bool send(const std::shared_ptr<SceneryAsset> &asset, uint32_t pose_count, bool alpha,

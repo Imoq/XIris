@@ -54,11 +54,9 @@ uint64_t RtAssets::texture_version(const SceneryAsset &asset,bool alpha) {
     }
     return h;
 }
-bool RtAssets::send(const std::shared_ptr<SceneryAsset> &asset, uint32_t pose_count, bool alpha,
-                    uint64_t epoch, const Key &key, rt::AssetSlot &slot) {
-    send_refused_ = true;
+bool RtAssets::pack(const SceneryAsset &asset, uint32_t pose_count, bool alpha, RtShape &shape, std::vector<Image *> &images) {
     // Each surface's texture; an alpha shape's go too, so they must be plain copyable textures.
-    const auto &surfaces = asset->surfaces;
+    const auto &surfaces = asset.surfaces;
     std::vector<RtTexture> textures(surfaces.size());
     std::vector<Image *> surface_images(surfaces.size());
     for (size_t i = 0; i < surfaces.size(); ++i) {
@@ -91,13 +89,27 @@ bool RtAssets::send(const std::shared_ptr<SceneryAsset> &asset, uint32_t pose_co
         const DXGI_FORMAT view = desc.Format == format.dxgi ? format.srv : desc.Format;
         textures[i] = {&image, uint32_t(desc.Width), desc.Height, uint32_t(view), format.mapping, textures[i].colour};
     }
-    RtShape shape;
     if (pack_rt_shape(surfaces, textures.data(), 0, pose_count, alpha, shape))
         return false;
-    send_refused_ = false;   // (the model itself can go: a failure from here on is for want of room)
-    std::vector<Image *> images;   // per shape texture
     for (const uint32_t surface : shape.texture_surface)
         images.push_back(surface_images[surface]);
+    return true;
+}
+bool RtAssets::send(const std::shared_ptr<SceneryAsset> &asset, uint32_t pose_count, bool alpha,
+                    uint64_t epoch, const Key &key, rt::AssetSlot &slot) {
+    RtShape shape;
+    std::vector<Image *> images;   // per shape texture
+    send_refused_ = true;
+    try {
+        if (!pack(*asset, pose_count, alpha, shape, images))
+            return false;
+    } catch (const std::bad_alloc &) {   // (the whole model in one piece: the 32-bit game may have none that large just now)
+        static bool told = false;
+        if (!told) { told = true; log("native: no memory left to send a model to the helper: tried again later"); }
+        send_refused_ = false;
+        return false;
+    }
+    send_refused_ = false;   // (the model itself can go: a failure from here on is for want of room)
     D3D12_HEAP_PROPERTIES heap{};
     heap.Type = D3D12_HEAP_TYPE_DEFAULT;
     D3D12_RESOURCE_DESC desc{};

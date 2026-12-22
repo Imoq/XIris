@@ -91,9 +91,24 @@ void GameTime::init() {
     QueryPerformanceCounter(&last_);
     if (!timer_) timer_ = CreateWaitableTimerExW(nullptr, nullptr, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, TIMER_ALL_ACCESS);
     started_ = true;
-    static bool tried = false;   // once for the process
-    if (tried) return;
+    // Once for each copy of the game. The PlayOnline viewer stays open when a game ends, and the next one started from it loads
+    // the game's code anew in the same process: at another address, or at the same one with none of our patches in it.
+    static bool tried = false;
+    static HMODULE module = nullptr;
+    const HMODULE now = GetModuleHandleW(L"FFXiMain.dll");
+    uint8_t move_now = 0, pad_now = 0;   // (0xA1: the game's own `mov`; 0xE9: our jump after its tick function)
+    const bool anew = now != module || (installed_ && read_guarded(sites_.move, &move_now, 1) &&
+        read_guarded(sites_.tick[0] + kTickLength, &pad_now, 1) && move_now == 0xA1 && pad_now != 0xE9);
+    if (tried && !anew) return;
+    if (tried) {
+        log("native: frame rate: the game was started again in the same process: its timing is found and patched anew");
+        smooth_forget();
+        installed_ = other_tool_ = false;
+        sites_ = {}; cutscene_ = {}; wait_sites_ = {}; ranges_ = {};
+        routines_ = 0;
+    }
     tried = true;
+    module = now;
     if (const char *tool = other_frame_tool()) {
         why_ = tool[0] == 'T' ? "TrueFPS is loaded (XIris provides its own game timing)" : "FrameFix is loaded (XIris provides its own game timing)";
         log("native: frame rate: %s is loaded, so the game's timing stays as it has it (XIris's own is off)", tool); return;

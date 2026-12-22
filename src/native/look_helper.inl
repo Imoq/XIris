@@ -2678,8 +2678,8 @@ void helper_slot_fill(look::Slot &slot,UINT w,UINT h,const float (&jitter)[2],bo
     slot.sun_turned=look_used_.sun ? 2.f : 0.f;
     slot.sun_soft=slot.sun_own && look_used_.sun_soft ? look_used_.sun_size : 0.f;   // soft shadow edges, with our own light
     // Distant Lighting off: the sun's shadows and far cut-outs as far as bounce light's three nearest grids reach.
-    slot.sun_reach=scenery_->registry.sun_reach=look_used_.draw_light ? 0.f :
-        look::bounce_grid_reach(look::bounce_grids_least-1,bounce_spacing_now_>0.f ? bounce_spacing_now_ : 2.f);
+    slot.sun_reach=look_used_.draw_light ? 0.f : look::bounce_grid_reach(look::bounce_grids_least-1,bounce_spacing_now_>0.f ? bounce_spacing_now_ : 2.f);
+    if (scenery_) scenery_->registry.sun_reach=slot.sun_reach;
     // Contact shading (ambient occlusion), with our own light; one line at each change (cost runs split by it).
     slot.ao_strength=slot.sun_own && look_used_.ao ? look_used_.ao_strength : 0.f;
     slot.ao_radius=look_used_.ao_radius; slot.ao_view=look_used_.ao_view ? 1u : 0u;   // (bit 1, characters left out, never set: the check view shows them as AO on shades them)

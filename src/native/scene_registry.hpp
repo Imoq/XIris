@@ -9,6 +9,7 @@
 #include <atomic>
 #include <cmath>
 #include <memory>
+#include <new>
 #include <string>
 #include <unordered_set>
 #include <unordered_map>
@@ -540,6 +541,12 @@ struct SceneRegistry {
     void begin(const ZoneLight *light, uint64_t current_frame);
     // begin() with a fault in reading the game's memory caught: false, and the scene dropped (read anew next frame).
     bool begin_guarded(const ZoneLight *light, uint64_t current_frame);
+    // Our own work inside one of the game's calls: with no memory left for it, it ends there and the scene is dropped at the
+    // next begin_guarded. An exception let out would go through the game's code, which ends the game.
+    template<class F> void within_game(F &&work) {
+        try { work(); } catch (const std::bad_alloc &) { memory_short = true; }
+    }
+    bool memory_short = false;
     unsigned read_faults = 0;
     unsigned read_run = 0;        // faults in a row (begin_guarded waits longer after each)
     uint64_t read_retry = 0;      // the frame the scene is next read at
@@ -562,6 +569,8 @@ struct SceneRegistry {
     void actor_readiness(uintptr_t actor, bool ready);
     bool actor_inputs_ready(uintptr_t actor, uintptr_t model);
     void actor_tick(uintptr_t actor, uint32_t model, uint32_t manager, uint32_t motion_start);
+    // No memory left for our copy of this body: it goes whole (part-made it could be wrong), and the game draws the body.
+    void actor_no_memory(SceneObject &object);
     void actor_pose_snapshot(uintptr_t actor, uint32_t model, uint32_t manager, uint32_t motion_start, uint64_t tick = UINT64_MAX);
     // At the game's per-actor draw step, before its pose and before our main-view draw of the body.
     void actor_look_step(uintptr_t actor, uint32_t model, uint32_t manager, uint32_t motion_start,
@@ -646,6 +655,7 @@ private:
 };
 extern SceneRegistry *scene_registry; // null when actor ownership and inspection are both off
 uint64_t scene_hash(const void *data, size_t bytes);
+inline constexpr char kNoMemory[] = "no memory left";
 const char *scene_cause(const char *text); // stable copy of an exception/reason text
 void scene_add_triangles(SceneGeometry &mesh, const void *positions, unsigned stride, unsigned vertices,
     const void *indices, bool index32, unsigned first, unsigned count, bool strip);

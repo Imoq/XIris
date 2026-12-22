@@ -410,7 +410,7 @@ bool ActorHandoff::scene_shared_draw_pose(SceneRegistry &scene, uint32_t actor, 
     } catch (const std::runtime_error &error) {
         o->owned_pose.reset(); o->owned_deformation.reset(); o->pose_cause = scene_cause(error.what());
         return false;
-    }
+    } catch (const std::bad_alloc &) { scene.actor_no_memory(*o); return false; }
 }
 
 #ifdef XI12_SCENE_DEBUG
@@ -530,7 +530,7 @@ void ActorHandoff::scene_pose_tick(SceneRegistry &scene, uint32_t actor) {
     } catch (const std::runtime_error &error) {
         // Incomplete or unsupported assets retain the ordinary body path.
         scene.actor_assets_refused(actor, scene_cause(error.what()));
-    }
+    } catch (const std::bad_alloc &) { scene.actor_assets_refused(actor, kNoMemory, model, 0, parts); }   // (asked for again in 30 ticks)
 }
 
 void ActorHandoff::scene_material_tick(SceneRegistry &scene) {

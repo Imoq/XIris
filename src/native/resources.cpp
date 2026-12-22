@@ -572,7 +572,7 @@ namespace xi12::native
 	{
 		if (!out)
 			return D3DERR_INVALIDCALL;
-		flush_ui_image(device, img);
+		if (img->res) flush_ui_image(device, img);   // (one the card never sees can be locked from another thread: Windower's video recorder)
 		const UINT s = subresource();
 #ifdef XI12_SCENE_DEBUG
 		dump_lock(device, img, s, rc, flags);
