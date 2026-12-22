@@ -357,8 +357,14 @@ uint32_t ZoneEnvironment::local_name(char (&name)[29]) {
     return local_id_;
 }
 
-void ZoneEnvironment::end_frame() {
-    if (active_ == this && !fresh_)
+// A deliberately omitted scene has no projection sample. Use the same entity as the
+// movement clock, and keep a missing zone distinct from an undiscovered zone marker.
+bool ZoneEnvironment::in_world(uintptr_t local) const {
+    return player_.entries ? local && (!sets_.zone || zone_kind().known) : fresh_ && light_.player;
+}
+
+void ZoneEnvironment::end_frame(bool expect_light) {
+    if (active_ == this && expect_light && !fresh_)
         ++frames_without_light_;
     fresh_ = false;
     // This frame's arc calls (already handed to the frame recorder): into the session's totals and the recent window

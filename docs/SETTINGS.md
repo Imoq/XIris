@@ -163,6 +163,8 @@ XIris needs no settings file. For problem solving, a text file `xiris.ini` besid
 | `native.render_fps` | `off` (default) or 5 to 1000 | Foreground render limit. |
 | `native.render_background` | `off` (default) or 1 to 1000 | Background render limit. |
 | `native.render_skip_ui` | 1 (default) or 0 | On skipped pictures, suppress draws and clears to a confirmed intermediate UI composition surface. Set to 0 to disable. |
+| `native.render_skip_scene` | 1 (default) or 0 | On skipped pictures, ask the game to omit 3D scene drawing once XIris has identified the world picture. Set to 0 to disable. |
+| `native.render_skip_models` | 1 (default) or 0 | On skipped pictures, omit the game's skeletal mesh drawing and vertex skinning. Set to 0 to disable. |
 | `native.nvidia_dir` | a folder | Where `nvngx_dlss.dll` (and `nvngx_dlssd.dll`, `nvngx_dlssg.dll`) is, when it is not beside `xiris-helper.exe`. |
 | `native.upscaler` | `auto` (default), `dlss`, `fsr` | Which upscaler runs the upscaling modes. AMD's files are always beside `xiris-helper.exe`. |
 | `native.framegen_by` | `auto` (default), `dlss`, `fsr` | Who makes frame generation's frames: NVIDIA's, or AMD's FSR (2x, on any card). |

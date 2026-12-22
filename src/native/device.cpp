@@ -34,6 +34,7 @@
 #include "sm1.hpp"
 #include "effect_coordinates.hpp"
 #include "screen_visibility.hpp"
+#include "render_skip_hooks.hpp"
 #include "ui_surface.hpp"
 #include "scene_registry.hpp"
 #include "actor_scheduler.hpp"
@@ -296,6 +297,7 @@ namespace xi12::native
 		{
 			if (torn_down_) return;
 			torn_down_ = true;
+			remove_render_skip(this);
 			shutdown_diagnostics::checkpoint("release-entry");
 			scene_wind_.stop();
 			shutdown_diagnostics::checkpoint("wind-stopped");
@@ -702,6 +704,7 @@ namespace xi12::native
 			stereo_.reset();
 			look_reset();
 			game_time_.force_draw();
+			render_skip_tick(this, true, false);
 			if(scenery_) { scenery_->reference.Reset(); scenery_->rendered_frame=UINT64_MAX; scenery_->snapshot_frame=UINT64_MAX; }
 #ifdef XI12_SCENE_DEBUG
 			if(scenery_) { scenery_->comparison.destroy(this); scenery_->comparison_depth.destroy(this); scenery_->pair_frame=UINT64_MAX; }
@@ -843,17 +846,17 @@ namespace xi12::native
 			}
 			frame_limit.vsync = r_.sync_interval != 0 || (presenter_.running() && presenter_.vsync());   // (frame generation on vblanks)
 			frame_limit.vr = stereo_.mode || stereo_.producer.configured();
-			frame_limit.in_world = environment_installed_ && environment_.light() && environment_.light()->player;
 			long frame_player = -1;   // the local player's entity index (smooth motion's cutscene stall help) and entity (cutscenes)
 			uintptr_t frame_entity = 0;
 			uint32_t player_index = 0;
 			if (environment_installed_ && (frame_entity = environment_.local_entity(&player_index)))
 				frame_player = long(player_index);
+			frame_limit.in_world = environment_installed_ && environment_.in_world(frame_entity);
 			invisible_step(frame_entity);
 			look_frame_end();
 			hitch_frame_end(r_.frame - 1, r_.frame_times.get());   // (present counted the frame on)
 			if (environment_installed_)
-				environment_.end_frame();
+				environment_.end_frame(!scene_was_skipped(this));
 			stereo_eye_start_ = stereo_.eye_commands;
             vr_ui_backbuffer_ready_=false;
             ui_windows_.hide(vr_hud_hidden());
@@ -1019,6 +1022,7 @@ namespace xi12::native
 			}
 			if (reflex_on_) nvidia_frame_start(r_.dev);   // (Reflex's wait, once a frame, before the next frame starts)
 			game_time_.frame(frame_limit, r_.hwnd, frame_player, frame_entity, look_.cutscene_speed);   // the limit's wait, then the next frame's tick
+			render_skip_tick(this, game_time_.draw_frame(), world_picture_ != nullptr);
 			if (scenery_) scenery_->registry.defer_actor_assets = !game_time_.draw_frame();
 #ifdef XI12_SCENE_DEBUG
 			{   // timing-trace.flag beside the DLL: the next 240 frames' change of the camera's view, one log line each (smooth motion's check)
@@ -7010,6 +7014,12 @@ namespace xi12::native
 		}
         d->finish_scene_actors();
         if (!cfg_int("native.render_skip_ui", 1)) log("native: render skip ui disabled (native.render_skip_ui = 0)");
+        const bool skip_scene = cfg_int("native.render_skip_scene", 1) != 0;
+        const bool skip_models = cfg_int("native.render_skip_models", 1) != 0;
+        if (skip_scene || skip_models) {
+            const auto base = uintptr_t(GetModuleHandleW(L"FFXiMain.dll"));
+            install_render_skip(d, ClientText::loaded(base), skip_scene, skip_models);
+        }
 		log("native: device ready");
 		return D3D_OK;
 	}

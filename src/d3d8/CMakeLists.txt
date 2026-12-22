@@ -74,6 +74,7 @@ set(D3D8TO9_SOURCE
   ../native/device.cpp
   ../native/client_discovery.cpp
   ../native/screen_visibility.cpp
+  ../native/render_skip_hooks.cpp
   ../native/actor_handoff.cpp
   ../native/vr/character_eye_visibility.cpp
   ../native/actor_view_fade.cpp
@@ -167,7 +168,7 @@ if(XI12_SCENE_DEBUG)
     ../native/actor_view_fade.cpp ../native/owned_actor_animation.cpp ../native/owned_actor_assets.cpp ../native/owned_actor_deformation.cpp ../native/cpu_deform.cpp ../scene/recipes.cpp ../scene/animation.cpp ../scene/cloth.cpp)
   target_include_directories(m1-scene-registry-tests PRIVATE source ../front ../native ../native/vr)
   target_compile_definitions(m1-scene-registry-tests PRIVATE _CRT_SECURE_NO_WARNINGS XI12_SCENE_DEBUG XI12_TEST_ACTOR_ANIMATION)
-  add_executable(native-processor-tests ../../tests/native-processor-test.cpp ../native/client_discovery.cpp ../native/game_smooth.cpp ../native/game_time.cpp ../native/game_waits.cpp ../front/game.cpp)
+  add_executable(native-processor-tests ../../tests/native-processor-test.cpp ../native/render_skip_hooks.cpp ../native/client_discovery.cpp ../native/game_smooth.cpp ../native/game_time.cpp ../native/game_waits.cpp ../front/game.cpp)
   target_include_directories(native-processor-tests PRIVATE ../front ../native source)
   target_compile_definitions(native-processor-tests PRIVATE _CRT_SECURE_NO_WARNINGS)
   add_executable(body-fade-tests ../../tests/body-fade-test.cpp)

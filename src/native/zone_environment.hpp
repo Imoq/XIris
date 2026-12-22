@@ -30,7 +30,7 @@ public:
     using PublishLight = void (*)(IDirect3DDevice8 &, const ZoneLight &);
     bool init(IDirect3DDevice8 &device, PublishLight publish, WorldCasterLayout &casters, TransportCasterLayout *transport);
     void shutdown();
-    void end_frame();
+    void end_frame(bool expect_light = true);
     void log_stats() const;
 
     // Smooth sun and moon, switched at Present once per change: the first wish patches the game's arc call (only
@@ -76,6 +76,7 @@ public:
     // Your character's entity (0: none) and its index (local_player): the light's centre, Invisible, smooth motion's
     // cutscene help and the spell lights all go by it. `local_index`: the last found, UINT32_MAX before any.
     uintptr_t local_entity(uint32_t *index = nullptr);
+    bool in_world(uintptr_t local) const;
     uint32_t local_index() const { return local_id_ ? local_index_ : UINT32_MAX; }
     // Your character's server id (0: not in the world) and name, for the panel's saved settings; never logged.
     uint32_t local_name(char (&name)[29]);

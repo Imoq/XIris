@@ -29,6 +29,7 @@ $tests = @(
     @{ Name = 'texture memory'; Run = "$bin\texture-memory-tests.exe"; With = $ClientImages },
     @{ Name = 'driver keys'; Run = "$bin\driver-keys-tests.exe" },
     @{ Name = 'sun and moon clock'; Run = "$bin\celestial-time-tests.exe" },
+    @{ Name = 'render skip hooks'; Run = "$bin\native-processor-tests.exe"; With = , '--render-skip' }
     @{ Name = 'game clock'; Run = "$bin\game-time-tests.exe" },
     @{ Name = 'your character'; Run = "$bin\local-player-tests.exe" },
     @{ Name = 'effect lights'; Run = "$bin\effect-lights-tests.exe" },

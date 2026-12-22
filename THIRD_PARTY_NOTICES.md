@@ -117,6 +117,7 @@ settings panel and say which character is logged in. None of their code is in XI
 | [VanaCore](https://github.com/CatsAndBoats/VanaCore) | Vekien | Its findings that frame generation's frames shown from the game's own queue reach the screen late and in pairs, and that the game must stay at 60 frames a second outside the world; the darker nights' ratios; the floors' shine rules; the screen streaks | GPL-3.0-or-later |
 | [XI on Anything](https://github.com/rubymatrix/xi-on-anything) | Joshua Tyree | The screen streaks, and the lamp halos worked out without rays | MIT |
 | [RTX Remix](https://github.com/NVIDIAGameWorks/dxvk-remix) | NVIDIA | Its shadow terminator softening and its values, on the sun-lit scenery | MIT and zlib |
+| [FrameTamer](https://github.com/AlgarDude/FrameTamer) | AlgarDude | Its findings for skipping 3D scene traversal (`draw = 0`) and skeletal model drawing (zeroing vertex/index output counts) on non-drawn frames | GPL-3.0 |
 
 ### Published methods
 
