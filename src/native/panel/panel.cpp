@@ -12,6 +12,7 @@
 #include "report.hpp"
 #include "update_check.hpp"
 #include "../look_settings.hpp"
+#include "../background_roster.hpp"
 #include "../lamp_labels.hpp"
 #include "../frame_cost.hpp"
 #include "xi.hpp"
@@ -57,6 +58,11 @@ Saved saved;
 bool applied = false, save_failed = false;
 ULONGLONG next_try = 0;
 std::string character, copy_from;   // (the character logged in, empty before)
+// The private pilot is independent of the look, shared settings codes and xiris.ini.
+bool trial_offered = false, trial_checked = false, trial_revoked = false, trial_save_failed = false;
+// A revoked offer is still shown for the roster, but it can no longer authorize the renderer.
+bool trial_listed() { return (trial_offered || trial_revoked) && xi12::background_allowed(character.c_str()); }
+bool trial_visible() { return trial_listed() && character_applied(); }
 uint32_t here = 0, seen = 0;        // the character in the world now (in_world's id, 0: none), and the last one whose name was taken
 bool told_early = false;            // an add-on named the next character before they were in the world
 std::vector<std::string> others_list;
@@ -148,6 +154,33 @@ bool device_name(std::string name) {
 }
 std::wstring character_file(const std::string &name) {
     return folder + L"characters\\" + wide(name) + (device_name(name) ? L"_" : L"") + L".txt";
+}
+// Like the Home layout, this lives beside the profile. Read only when the
+// character or the offer changes. A missing or malformed file never opts in.
+std::wstring trial_path() { return character_file(character) + L".30-1"; }
+void load_trial() {
+    trial_checked = trial_save_failed = false;
+    if (!trial_listed()) return;
+    HANDLE f = CreateFileW(trial_path().c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_DELETE,
+                           nullptr, OPEN_EXISTING, FILE_FLAG_OPEN_REPARSE_POINT, nullptr);
+    if (f == INVALID_HANDLE_VALUE) return;
+    char b[2]{};
+    DWORD n = 0;
+    trial_checked = ReadFile(f, b, sizeof b, &n, nullptr) && n == 1 && b[0] == '1';
+    CloseHandle(f);
+}
+// Only the checkbox writes. Use a private temporary file so multiple clients
+// never share a writer or expose partial settings. A failed save stays local.
+bool save_trial() {
+    const auto path = trial_path();
+    const auto tmp = path + L"." + std::to_wstring(GetCurrentProcessId()) + L".tmp";
+    HANDLE f = CreateFileW(tmp.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (f == INVALID_HANDLE_VALUE) return false;
+    DWORD n = 0;
+    const bool wrote = WriteFile(f, trial_checked ? "1" : "0", 1, &n, nullptr) && n == 1;
+    if (CloseHandle(f) && wrote && MoveFileExW(tmp.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING)) return true;
+    DeleteFileW(tmp.c_str());
+    return false;
 }
 // A file from before the lighting choice (no format line): what its values meant then.
 void from_older(Saved &s) {
@@ -374,6 +407,7 @@ void set_character(const std::string &name) {
     if (name == character) return;
     send("defaults"), values_at = 0;
     character = name, copy_from.clear(), others_at = 0;
+    load_trial();
     load_saved(name);
     load_home();
     applied = false, next_try = 0;
@@ -1323,7 +1357,7 @@ void last_line() {
     char out[128] = "", whose[160];
     if (!latest.empty()) snprintf(out, sizeof out, tr("XIris %s is available."), latest.c_str());
     snprintf(whose, sizeof whose, tr("Settings for %s"), character.c_str());
-    const std::string says = save_failed || home_failed ? std::string(tr("Changes applied, but could not be saved for the next session."))
+    const std::string says = save_failed || home_failed || trial_save_failed ? std::string(tr("Changes applied, but could not be saved for the next session."))
         : character.empty() ? std::string(tr("Changes apply immediately. Your character's saved settings will load when you log in."))
         : std::string(whose) + " | " + tr("Changes apply immediately and are saved.");
     const ImGuiStyle &style = ImGui::GetStyle();
@@ -1493,6 +1527,25 @@ void cards(const Shown &s, bool on_home) {
         for (size_t j = first+1; j < rows.size() && rows[j].group_id == id; ++j) {
             const Row &r = rows[j];
             if (whole || fav->has(r.key)) row(r, s.all[p]);
+            if (!on_home && r.key == "fps_background" && trial_visible()) {
+                bool choice = trial_checked;
+                ImGui::BeginDisabled(!trial_offered);
+                const bool changed = ImGui::Checkbox("Experimental 30/1 (per character)", &choice);
+                ImGui::EndDisabled();
+                if (!trial_offered) {
+                    ImGui::TextWrapped("30/1 stopped for safety. Restart this client to try again.");
+                    continue;
+                }
+                if (changed) {
+                    trial_checked = choice;
+                    trial_save_failed = !save_trial();
+                    if (trial_save_failed) xi12::log("native: panel: could not save 30/1 preference, using it in this session");
+                }
+                ImGui::SetItemTooltip("Targets 30 updates and 1 redraw per second in the background.\n"
+                                      "Pauses when the game has focus or a menu is open.\n"
+                                      "The choice is saved for this character only.");
+                if (trial_save_failed) ImGui::TextWrapped("30/1 changed for this session only. Could not save the new choice.");
+            }
         }
         ImGui::EndChild();
         bottom[col] = ImGui::GetItemRectMax().y + gap;
@@ -1756,6 +1809,7 @@ void notice_window(const std::string &notice) {
 }
 
 void init(HWND w, const std::wstring &dll_folder) {
+    trial_offered = trial_checked = trial_revoked = trial_save_failed = false;
     window = w;
     folder = dll_folder + L"\\xiris\\settings\\";
     ini = dll_folder + L"\\xiris.ini";
@@ -1770,6 +1824,7 @@ void init(HWND w, const std::wstring &dll_folder) {
 }
 
 void shutdown() {
+    background_trial_available(false);
     xi12::native::look_settings_panel(nullptr);
     active = false, mouse_taken = false;
     go_first(false, false);
@@ -1782,6 +1837,17 @@ void shutdown() {
 }
 
 bool character_applied() { return applied && !character.empty(); }
+bool is_open() { return open; }
+void background_trial_available(bool allowed) {
+    if (trial_revoked || allowed == trial_offered) return;
+    trial_offered = allowed;
+    if (!allowed) { trial_revoked = true; return; }
+    load_trial();
+}
+bool background_trial_matches(const char *name) {
+    return trial_offered && name && trial_visible() && character == name;
+}
+bool background_trial_enabled() { return trial_offered && trial_checked && trial_visible(); }
 
 int command(const char *words) {
     std::string w = words ? words : "";
@@ -1803,7 +1869,8 @@ void in_world(uint32_t id, const char *name) {
     seen = id, told_early = false;
 }
 
-ImDrawData *frame(unsigned width, unsigned height) {
+ImDrawData *frame(unsigned width, unsigned height, unsigned *skipped_overlay) {
+    if (skipped_overlay) *skipped_overlay = 0;
     std::vector<std::string> now_queue;
     { std::lock_guard<std::mutex> lock(queue_mutex); now_queue.swap(queue); }
     for (const auto &words : now_queue) run(words);
@@ -1833,10 +1900,26 @@ ImDrawData *frame(unsigned width, unsigned height) {
     LARGE_INTEGER t;
     QueryPerformanceCounter(&t);
     io.DeltaTime = (std::max)(1e-4f, float(double(t.QuadPart - last_tick.QuadPart) / ticks_per_second.QuadPart));
-    last_tick = t;
     scale_to(height);
     mouse_in(width, height);
     keys_in();
+    // Held picture, passive overlays only. Keep the input pumps and every game tick for FPS.
+    // Do not open an empty ImGui frame. The next visible FPS window should keep its layout,
+    // with DeltaTime measured from the last actual frame. Any input or capture wins.
+    if (skipped_overlay && !open && (!window || GetForegroundWindow() != window) &&
+        context->InputEventsQueue.empty() && !ImGui::IsMousePosValid() && !ImGui::IsAnyMouseDown() &&
+        !ImGui::IsAnyItemActive() && !io.WantCaptureMouse && !io.WantCaptureKeyboard && !io.WantTextInput &&
+        context->WantCaptureMouseNextFrame < 0 && context->WantCaptureKeyboardNextFrame < 0 &&
+        context->WantTextInputNextFrame <= 0) {
+        if (fps_on) fps_window(false);
+        else fps_since = -1;
+        mouse_taken = false;
+        tell_mouse(false);
+        set_typing(false);
+        *skipped_overlay = 1;
+        return nullptr;
+    }
+    last_tick = t;
     ImGui::NewFrame();
     if (labels) lamp_labels_window(width, height);
     if (open || fps_on) fps_window(fps_on);

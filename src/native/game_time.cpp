@@ -1,4 +1,5 @@
 #include "game_time.hpp"
+#include "background_cpu.hpp"
 #include "game_smooth.hpp"
 #include "guarded_read.hpp"
 #include "game.hpp"
@@ -145,6 +146,38 @@ void GameTime::shutdown() {
 
 const char *GameTime::why() const { return installed_ && !other_tool_ ? nullptr : why_; }
 
+bool GameTime::ordinary_play(uintptr_t entity, bool &menu_blocked, bool manual, BackgroundMenu &info) const {
+    menu_blocked = false;
+    if (!started_ || !installed_ || other_tool_ || !entity || in_cutscene_ || flag_seen_) return false;
+    // Same three signals as cutscene_speed(), but uncertainty here vetoes a hold.
+    uint32_t status = 0;
+    uint8_t event = 0;
+    uintptr_t menu = 0;
+    if (!read_guarded(cutscene_.event_flag, &event, sizeof event) || event ||
+        !read_guarded(entity + 0x16C, &status, sizeof status) || status > 1) return false;
+    // Use the same inert-window test and guarded name read as cutscene_speed().
+    // An unreadable window is a veto, even outside a server event.
+    menu_blocked = true;
+    if (!read_guarded(cutscene_.menu_focus, &menu, sizeof menu)) return false;
+    if (menu) {
+        uint8_t head[0x74];
+        int32_t kind = 0;
+        if (!read_guarded(menu, head, sizeof head)) return false;
+        std::memcpy(&kind, head + 0x10, sizeof kind);
+        if (kind != 0xE && !head[0x70]) {
+            if (!manual) return false;
+            uintptr_t def = 0;
+            std::memcpy(&def, head + 4, sizeof def);
+            char raw[16]{};
+            if (!def || def > UINTPTR_MAX - 0x46 - sizeof raw ||
+                !read_guarded(def + 0x46, raw, sizeof raw) || !info.permit(raw,status,manual))
+                return false;
+        }
+    }
+    menu_blocked = false;
+    return true;
+}
+
 float GameTime::tick_at(uintptr_t ret, uintptr_t stock) {
     return installed_ ? smooth_tick(ret, 0) : reinterpret_cast<float(__cdecl *)()>(stock)();
 }
@@ -203,30 +236,53 @@ double GameTime::cutscene_speed(uintptr_t entity, uint32_t setting, bool in_worl
 }
 unsigned GameTime::routines_on() { return smooth_routines_on(); }
 
-void GameTime::wait(double per_second) {
+void GameTime::wait(double per_second, bool background_sleep, BackgroundCpu *cpu) {
     const auto interval = LONGLONG(double(frequency_.QuadPart) / per_second);
     LARGE_INTEGER now;
     QueryPerformanceCounter(&now);
     LONGLONG next = deadline_ ? deadline_ + interval : now.QuadPart;
     if (now.QuadPart > next) next = now.QuadPart;   // a late frame: the cadence starts again from now (no short frame to catch up)
+    // The trial is only used at 15 or 30 Hz behind other windows. Ask the timer to
+    // cover the tail too. Fall back to the ordinary loop if the wait failed or
+    // the timer woke early. The measured elapsed time still drives GameStep.
+    bool timer_failed=background_sleep && !timer_;
+    if (background_sleep && timer_ && next > now.QuadPart) {
+        LARGE_INTEGER due;
+        due.QuadPart = -(std::max)(1LL,LONGLONG(double(next - now.QuadPart)*1e7/double(frequency_.QuadPart)));
+        const bool armed=SetWaitableTimerEx(timer_, &due, 0, nullptr, nullptr, nullptr, 0)!=FALSE;
+        timer_failed=!armed || WaitForSingleObject(timer_, 100)!=WAIT_OBJECT_0;
+        QueryPerformanceCounter(&now);
+        if (cpu) {
+            cpu->timer=true;
+            cpu->early=!timer_failed && now.QuadPart<next;
+        }
+    }
     // Half a millisecond: the timer wakes 1 ms early and the last 1 to 1.5 ms are spun. (The presenter's until() wakes
     // 0.5 ms early; kept apart: either margin is a frame pace, and no test here measures a change to it.)
     const LONGLONG spin = frequency_.QuadPart / 2000;
     while (now.QuadPart < next) {
         const LONGLONG left = next - now.QuadPart;
-        if (left > spin * 3) {
+        if (timer_failed) {
+            // A broken background timer must not burn the remainder of
+            // the interval repeatedly trying to arm the same handle.
+            Sleep(1);
+        } else if (left > spin * 3) {
             if (timer_) {
                 LARGE_INTEGER due;
                 due.QuadPart = -LONGLONG(double(left - spin * 2) * 1e7 / double(frequency_.QuadPart));
-                if (SetWaitableTimerEx(timer_, &due, 0, nullptr, nullptr, nullptr, 0)) WaitForSingleObject(timer_, 100);
+                if (SetWaitableTimerEx(timer_, &due, 0, nullptr, nullptr, nullptr, 0)) {
+                    const auto result=WaitForSingleObject(timer_, 100);
+                    if (background_sleep && result!=WAIT_OBJECT_0) timer_failed=true;
+                } else if (background_sleep) timer_failed=true;
             } else Sleep(1);
         } else YieldProcessor();
         QueryPerformanceCounter(&now);
     }
+    if (cpu) cpu->failed=timer_failed;
     deadline_ = next;
 }
 
-void GameTime::frame(FrameLimit limit, HWND window, long player, uintptr_t entity, uint32_t cutscene) {
+void GameTime::frame(FrameLimit limit, HWND window, long player, uintptr_t entity, uint32_t cutscene, BackgroundCpu *cpu) {
     if (!installed_ || !started_) return;
     const ULONGLONG ms = GetTickCount64();
     if (ms - tools_checked_ >= 1000) {
@@ -256,7 +312,9 @@ void GameTime::frame(FrameLimit limit, HWND window, long player, uintptr_t entit
     limit.in_front = GetForegroundWindow() == window;
     const double rate = other_tool_ ? 0 : limit.per_second();
     interval_ = rate > 0 ? 1 / rate : 0;
-    if (rate > 0) wait(rate); else deadline_ = 0;
+    if (cpu) cpu->mark(BackgroundCpu::Wait);
+    if (rate > 0) wait(rate,limit.background_sleep && !limit.in_front && (rate==15 || rate==30),cpu); else deadline_ = 0;
+    if (cpu) cpu->mark(BackgroundCpu::Awake);
     LARGE_INTEGER now;
     QueryPerformanceCounter(&now);
     const double seconds = double(now.QuadPart - last_.QuadPart) / double(frequency_.QuadPart);

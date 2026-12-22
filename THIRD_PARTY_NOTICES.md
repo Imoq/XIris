@@ -51,6 +51,7 @@ as section 7 allows.
 
 | Path | Licence |
 |---|---|
+| Private trials 03 through 04.5, FrameTamer portions of `src/native/background_client.inl` and `src/front/game.cpp` | AlgarDude, GPL-3.0. The additional permissions above are not asserted for this material. |
 | Everything not listed below | GPL-3.0-or-later with the permissions above, Copyright (C) 2026 KraturLabs |
 | `src/d3d8/source/` (the DLL's entry points and `IDirect3D8`) | From d3d8to9 by Patrick Mours, BSD 2-Clause; XIris's changes GPL-3.0-or-later |
 | `src/scene/cloth.cpp`, `cloth.hpp`, their cases in `tests/scene-registry-test.cpp`, the bounds test in `src/native/scenery_assets.cpp`, the material pack's reader in `src/native/material_pack.cpp` and `material_maps.cpp` | Ported from Vana Client, MIT, Copyright (c) 2026 Lenon Kitchens; XIris's changes GPL-3.0-or-later |
@@ -84,6 +85,7 @@ wrote its own code.
 |---|---|---|---|
 | [d3d8to9](https://github.com/crosire/d3d8to9) | Patrick Mours (crosire) | The DLL's entry points and the `IDirect3D8` object | BSD 2-Clause |
 | [Vana Client](https://github.com/lenonk/vana-client) | Lenon Kitchens | Portions of the cloth simulation and its tests, scenery visibility testing, material pack loading and texture matching | MIT |
+| [FrameTamer 1.02](https://github.com/AlgarDude/FrameTamer/blob/windower-v1.02/src/limiter.cpp) | AlgarDude | Background rendering pilot. Four draw signatures, interfaces and skip behavior adapted in src/native/background_client.inl, with both scene entry paths handled in src/front/game.cpp on 2026-12-21. See [the pilot overview](docs/BACKGROUND-048.md). | [GPL-3.0](https://github.com/AlgarDude/FrameTamer/blob/windower-v1.02/LICENSE) |
 | [TrueFPS](https://github.com/SQLCommit/TrueFPS) | SQLCommit | Smooth motion at any frame rate, the frame's step, the game's waits and the chat caret kept to the clock, and the cutscene speed-up's detection | MIT |
 | [FidelityFX CAS](https://github.com/GPUOpen-Effects/FidelityFX-CAS) | AMD | The sharpening's arithmetic | MIT |
 | [NVAPI](https://github.com/NVIDIA/nvapi) | NVIDIA | The function IDs and structure layouts for the screen's variable refresh and frame pacing checks | MIT |
@@ -114,6 +116,7 @@ settings panel and say which character is logged in. None of their code is in XI
 
 | Project | By | What XIris referenced | Licence |
 |---|---|---|---|
+| [FrameTamer](https://github.com/AlgarDude/FrameTamer) | AlgarDude | The idea of separate background game and picture rates in private trials 01 through 02.2. The later adaptations are credited above. | GPL-3.0 |
 | [VanaCore](https://github.com/CatsAndBoats/VanaCore) | Vekien | Its findings that frame generation's frames shown from the game's own queue reach the screen late and in pairs, and that the game must stay at 60 frames a second outside the world; the darker nights' ratios; the floors' shine rules; the screen streaks | GPL-3.0-or-later |
 | [XI on Anything](https://github.com/rubymatrix/xi-on-anything) | Joshua Tyree | The screen streaks, and the lamp halos worked out without rays | MIT |
 | [RTX Remix](https://github.com/NVIDIAGameWorks/dxvk-remix) | NVIDIA | Its shadow terminator softening and its values, on the sun-lit scenery | MIT and zlib |

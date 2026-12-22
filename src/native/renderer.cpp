@@ -540,7 +540,7 @@ namespace xi12::native
 		retire();
 	}
 
-	void Renderer::ensure_open()
+	void Renderer::ensure_open(BackgroundOpen reason)
 	{
 		if (open_)
 			return;
@@ -552,6 +552,7 @@ namespace xi12::native
 		list->SetDescriptorHeaps(2, heaps);
 		list->SetGraphicsRootSignature(root);
 		open_ = true;
+		background_queue.opened(reason);
 		++epoch;
 		// The frame's first list: FrameBegin on the pre list, which runs first in a submission (the game's buffer copies)
 		if (frame_times && frame_times->gpu_unbegun()) frame_times->gpu_mark(pre(), FrameTimes::FrameBegin);
@@ -560,7 +561,7 @@ namespace xi12::native
 
 	ID3D12GraphicsCommandList *Renderer::eye()
 	{
-		ensure_open();
+		ensure_open(BackgroundOpen::Eye);
 		if (!eye_open_)
 		{
 			// Same ring slot as `list`: both are submitted together, so the slot's fence covers both allocators.
@@ -879,7 +880,7 @@ namespace xi12::native
 
 	ID3D12GraphicsCommandList *Renderer::pre()
 	{
-		ensure_open();
+		ensure_open(BackgroundOpen::PreList);
 		if (!pre_open_)
 		{
 			// Same ring slot as `list`: submitted together, so the slot's fence covers this allocator too.
@@ -1109,7 +1110,7 @@ namespace xi12::native
 				submit();   // the pending eye commands run before this change
 			}
 		}
-		ensure_open();
+		ensure_open(BackgroundOpen::Transition);
 		D3D12_RESOURCE_BARRIER b = {};
 		b.Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
 		b.Transition.pResource = r;
@@ -1122,7 +1123,7 @@ namespace xi12::native
 
 	void Renderer::present(ID3D12Resource *backbuffer, D3D12_RESOURCE_STATES &bb_state, VrProducer *producer)
 	{
-		ensure_open();
+		ensure_open(BackgroundOpen::Present);
 		ID3D12Resource *target = nullptr;
 		if (swap && SUCCEEDED(swap->GetBuffer(swap->GetCurrentBackBufferIndex(), IID_PPV_ARGS(&target))) && target) {   // (none: a lost card)
 			D3D12_RESOURCE_STATES target_state = D3D12_RESOURCE_STATE_PRESENT;
@@ -1172,6 +1173,7 @@ namespace xi12::native
 		}
 		frame_waits_before = stats_readback_waits; frame_wait_us_before = stats_readback_us;
 		drain_debug_messages();
+		background_queue = {};
 		++frame;   // (the frame limit: game_time.cpp, at the end of the device's Present)
 		if (frame_times) frame_times->gpu_frame(frame);
 		frame_cost.next_frame(dev, queue, frame, fence_->GetCompletedValue());

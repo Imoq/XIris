@@ -1,4 +1,5 @@
 #include "frame_times.hpp"
+#include "background_trace.hpp"
 #include <cstdlib>
 #include <cstring>
 #include <fstream>
@@ -62,6 +63,46 @@ int main() {
     if(v["handoff_n"]!="42" || v["submits"]!="3" || v["cpu_snapshot_ms"]!="1.5000" || v["cpu_registry_ms"]!="0.2500" ||
        v["cpu_uploads_ms"]!="0.5000" || v["cpu_wait_ms"]!="4.0000" || v["cpu_throttle_ms"]!="6.0000" || !v["gpu_frame_ms"].empty() ||
        !v["gpu_window_ms"].empty()) return 10;
+    // The per-process background recorder must not change the stock format,
+    // include another player's sample, or label a row from another frame.
+    ring.reset();
+    const auto pid=GetCurrentProcessId();
+    const auto folder=xi12::native::create_background_trace(dir);
+    if(folder.empty() || !xi12::native::create_background_trace(dir).empty() ||
+       !xi12::native::create_background_trace(L"").empty()) return 14;
+    auto pilot=std::make_unique<xi12::native::FrameTimes>(folder,pid);
+    pilot->append({1,10,1,1,0});
+    pilot->mark_trial(1,{2,1,1,1,1,0,13,100,98,2,0,0});
+    pilot->append({2,11,1,1,0});
+    pilot->mark_trial(1,{3}); // stale frame
+    const auto stem=folder+L"\\frame-times-bg-"+std::to_wstring(pid);
+    const auto flag=stem+L".flag",pilot_csv=stem+L".csv";
+    HANDLE trigger=CreateFileW(flag.c_str(),GENERIC_WRITE,0,nullptr,CREATE_NEW,FILE_ATTRIBUTE_NORMAL,nullptr);
+    if(trigger==INVALID_HANDLE_VALUE) return 15;
+    CloseHandle(trigger);
+    pilot->poll(29);
+    if(GetFileAttributesW(flag.c_str())==INVALID_FILE_ATTRIBUTES || GetFileAttributesW(pilot_csv.c_str())!=INVALID_FILE_ATTRIBUTES) return 16;
+    pilot->poll(30);
+    if(GetFileAttributesW(flag.c_str())!=INVALID_FILE_ATTRIBUTES || GetFileAttributesW(pilot_csv.c_str())==INVALID_FILE_ATTRIBUTES) return 11;
+    std::ifstream pf(pilot_csv); std::string columns,data,extra_row;
+    if(!std::getline(pf,columns) || !std::getline(pf,data) || std::getline(pf,extra_row)) return 12;
+    const auto trial_names=split(columns), trial_data=split(data);
+    if(trial_names.size()!=names.size()+32 || trial_data.size()!=trial_names.size() ||
+       trial_names[names.size()]!="bg_mode" || trial_data[names.size()]!="2" ||
+       trial_data[names.size()+8]!="98" || trial_data[names.size()+9]!="2" ||
+       trial_names[names.size()+12]!="bg_early" || trial_names[names.size()+13]!="bg_model" ||
+       trial_names[names.size()+14]!="bg_ui" || trial_names[names.size()+15]!="bg_query" ||
+       trial_names[names.size()+16]!="bg_reused" || trial_names[names.size()+17]!="bg_native" ||
+       trial_names[names.size()+18]!="bg_clears" || trial_names[names.size()+19]!="bg_scenes" ||
+       trial_names[names.size()+20]!="bg_enabled" || trial_names[names.size()+21]!="bg_entered" ||
+       trial_names[names.size()+22]!="bg_checks" || trial_names[names.size()+23]!="bg_begins" ||
+       trial_names[names.size()+24]!="bg_before_device" || trial_names[names.size()+25]!="bg_alternate" ||
+       trial_names[names.size()+26]!="bg_first_open" || trial_names[names.size()+27]!="bg_pending" ||
+       trial_names[names.size()+28]!="bg_pre_submits" || trial_names[names.size()+29]!="bg_auto_depth" ||
+       trial_names[names.size()+30]!="bg_window_copy" || trial_names[names.size()+31]!="bg_panel_skips") return 13;
+    for (size_t k=names.size()+12;k<trial_names.size();++k) if(trial_data[k]!="0") return 18;
+    pf.close();
+    if(!DeleteFileW(pilot_csv.c_str()) || !RemoveDirectoryW(folder.c_str())) return 17;
     DeleteFileW(csv.c_str());RemoveDirectoryW(dir);
     puts("Frame recorder: CSV, wrap/order, live clocks, the light, the sun and moon's clock, our CPU scopes and hand-off columns passed");
 }

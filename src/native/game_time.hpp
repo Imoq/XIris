@@ -1,6 +1,7 @@
 #pragma once
 #include "client_discovery.hpp"
 #include "game_clock.hpp"
+#include "background_menu.hpp"
 #include "game_waits.hpp"
 #include <windows.h>
 #include <string>
@@ -19,6 +20,7 @@ size_t tick_calls_move(ClientText text, const uintptr_t (&ticks)[2], uintptr_t a
 // process at the first device, left in until the game ends. Left out (the game's own timing stays) when anything does not
 // match, or when another frame-rate tool (TrueFPS, FrameFix) is loaded first; one loaded after keeps its own limit and
 // XIris's steps aside.
+struct BackgroundCpu;
 class GameTime {
 public:
     ~GameTime() { shutdown(); }
@@ -29,9 +31,13 @@ public:
     // the local player's entity index (-1 not known) and `entity` its entity (0 not known); `cutscene`: how much faster
     // cutscenes play (1 normal, to 6). Smooth motion is always on (its routines whole 60ths only while another tool holds the
     // rate).
-    void frame(FrameLimit limit, HWND window, long player, uintptr_t entity, uint32_t cutscene);
+    void frame(FrameLimit limit, HWND window, long player, uintptr_t entity, uint32_t cutscene, BackgroundCpu *cpu=nullptr);
     // Why the game's own timing holds (for the panel), or nullptr while XIris's does.
     const char *why() const;
+    // Background trial only. Unknown state, conversations and submenus always veto.
+    bool ordinary_play(uintptr_t entity, bool &menu_blocked, bool manual, BackgroundMenu &info) const;
+    // Whole 60ths supplied at the previous wait, from the existing carry accounting.
+    double previous_step() const { return step_.smooth + step_.carry_before - step_.carry; }
     // The interval the limit held the last frame to, seconds (0: no limit of ours): frame generation spaces its frames by it.
     double interval() const { return interval_; }
     // The routines given their own step now, and how many the client has (for the panel).
@@ -48,7 +54,7 @@ public:
     }
     static const EntityRanges &entity_ranges() { return ranges_; }   // (all 0: not found)
 private:
-    void wait(double per_second);
+    void wait(double per_second, bool background_sleep, BackgroundCpu *cpu);
     double cutscene_speed(uintptr_t entity, uint32_t setting, bool in_world);
     GameStep step_{};
     HANDLE timer_ = nullptr;

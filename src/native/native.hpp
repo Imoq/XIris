@@ -19,6 +19,7 @@
 #include "d3d8.hpp"
 #include "frame_cost.hpp"
 #include "frame_times.hpp"
+#include "background_queue.hpp"
 #include "look_link.hpp"
 #include <memory>
 
@@ -157,7 +158,8 @@ namespace xi12::native
 		uint64_t completed();
 		bool lost() const { return lost_; }   // the graphics card stopped this game's drawing (check_removed)
 		uint64_t pending_value() const { return fence_value + 1; }   // value the current (open) list will signal
-		void ensure_open();
+		BackgroundQueueTrace background_queue;
+		void ensure_open(BackgroundOpen reason=BackgroundOpen::Other);
 		// The recorder on: a GPU mark after everything recorded so far, so the eye list's pending draws are submitted
 		// first (they would run after a mark on `list` in the same submission). Only where the next transition would
 		// submit them anyway (VR's cut), so the recorder adds no submission.
@@ -208,12 +210,13 @@ namespace xi12::native
 		void release_later(IUnknown *obj);
 
 		// present helpers
+#include "background_present.inl"
 		void present(ID3D12Resource *backbuffer, D3D12_RESOURCE_STATES &bb_state, VrProducer *producer = nullptr);
 		// Frame generation's Present (frame_presenter.hpp): the frame's work submitted, counted and held as present() does it,
 		// but the screen is the presenter's: `show` gets the fence value the frame's pictures are drawn by.
 		template <class Show> void present_shown(Show show)
 		{
-			ensure_open();
+			ensure_open(BackgroundOpen::Present);
 			if (frame_times) {
 				ID3D12GraphicsCommandList *last = last_list();
 				frame_times->gpu_mark(last, FrameTimes::FrameEnd);

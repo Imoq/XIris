@@ -1,9 +1,11 @@
 #include "screen_visibility.hpp"
+#include "background_visibility.hpp"
 #include "client_discovery.hpp"
 #ifdef XI12_SCENE_DEBUG
 #include "character_eye_visibility.hpp"
 #endif
 #include "native.hpp"
+#include "scene_registry.hpp"
 #include "game.hpp"
 #include "guarded_read.hpp"
 #include "xi.hpp"
@@ -23,6 +25,8 @@ using Microsoft::WRL::ComPtr;
 
 namespace xi12::native {
 const D3DMATRIX &view_of(Device *device);
+bool background_skipping();
+void background_visibility_hit(bool reused);
 
 namespace {
 using Query = uint32_t(__thiscall *)(void *, const float *, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t,
@@ -135,6 +139,8 @@ struct Active {
 };
 
 Device *owner;
+DWORD visibility_thread;
+BackgroundVisibility background_answers;
 Device *visual_owner;
 VisualVisibilityReadback visual_read;
 void *visual_context;
@@ -456,6 +462,22 @@ Kind kind_of(uintptr_t caller) {
     if (hooks.door_call && caller == hooks.door_call + 5) return Door;
     if (hooks.glow_call && caller == hooks.glow_call + 5) return Glow;
     return Other;
+}
+
+// A character or door can be replaced at the same address between two
+// drawings. In that case (or with an unreadable identity) never reuse its
+// answer. The caller already distinguishes all four types of query.
+BackgroundVisibility::Object background_object(uintptr_t caller, uintptr_t self, Kind kind) {
+    uint32_t id = 0;
+    if (kind == Character || kind == Door) {
+        const uintptr_t offset = kind == Character ? 0x8f0 : 0x88c;
+        uintptr_t entity = 0;
+        if (!scene_registry || !scene_registry->presence.entity_id || self < offset ||
+            !read_guarded(self - offset + 0x70, &entity, sizeof entity) || !entity ||
+            !read_guarded(entity + scene_registry->presence.entity_id, &id, sizeof id) || !id)
+            return {};
+    }
+    return {uint32_t(caller), uint32_t(self), id};
 }
 
 bool create_gpu(Renderer &r) {
@@ -844,6 +866,15 @@ uint32_t __fastcall test(void *self, void *, const float *rect, uint32_t z, uint
     const auto game = [&] { return stock(self, rect, z, w, h, a, b, c, d, e); };
     if (!mode || !owner || active || visual_read)
         return game();
+    // On an intervening update do not touch the GPU or create a normal
+    // Entry. In particular, never publish a provisional answer as a sample.
+    const bool pilot = mode == 1 && visibility_thread == GetCurrentThreadId();
+    if (pilot && background_skipping()) {
+        const auto object = background_object(caller, reinterpret_cast<uintptr_t>(self), kind_of(caller));
+        const auto sample = background_answers.answer(object, GetTickCount64());
+        background_visibility_hit(sample.reused);
+        return sample.value;
+    }
     Renderer &r = renderer_of(owner);
     if (r.frame != frame)
         begin_frame(r);
@@ -920,6 +951,8 @@ uint32_t __fastcall test(void *self, void *, const float *rect, uint32_t z, uint
     active = &ctx;
     const uint32_t answer = game();
     active = nullptr;
+    if (pilot && background_answers.collecting)
+        background_answers.remember(background_object(caller, reinterpret_cast<uintptr_t>(self), kind), answer);
 #ifdef XI12_SCENE_DEBUG
     if(mode==2 && (kind==Character || kind==Door || kind==Glow)){
         float depth;memcpy(&depth,&z,4);
@@ -1173,7 +1206,7 @@ bool visibility_readback_begin(Device *device, Image &image, unsigned s) {
     active->readback = true;
     if (current && current->tests.size() < slot_capacity) {
         Renderer &r = renderer_of(device);
-        r.ensure_open();
+        r.ensure_open(BackgroundOpen::Visibility);
         D3D12_PLACED_SUBRESOURCE_FOOTPRINT fp{};
         const D3D12_RESOURCE_DESC desc = image.res->GetDesc();
         r.dev->GetCopyableFootprints(&desc, s, 1, 0, &fp, nullptr, nullptr, nullptr);
@@ -1242,6 +1275,8 @@ bool install_screen_visibility(Device *device, unsigned next, bool every_frame) 
         return false;
     }
     stock = reinterpret_cast<Query>(detour.trampoline);
+    visibility_thread = GetCurrentThreadId();
+    background_answers.reset();
     mode = next;
     for (auto &s : slots)
         s = Slot{};
@@ -1306,6 +1341,8 @@ bool install_screen_visibility(Device *device, unsigned next, bool every_frame) 
 void remove_screen_visibility(Device *device) {
     if (!owner || owner != device)
         return;
+    background_answers.reset();
+    visibility_thread = 0;
     if (mode == 2) {
         end_window();
         end_place();
@@ -1331,6 +1368,20 @@ void remove_screen_visibility(Device *device) {
 
 void screen_visibility_jump(uint64_t from_frame) {
     if (from_frame > jump_frame) jump_frame = from_frame;
+    if (visibility_thread == GetCurrentThreadId()) background_answers.reset();
+}
+bool background_visibility_ready(Device *device) {
+    return device && owner == device && visibility_thread == GetCurrentThreadId() &&
+        mode == 1 && stock && !active && !visual_read && detour.installed &&
+        reinterpret_cast<uintptr_t>(GetModuleHandleW(L"FFXiMain.dll")) == module_base &&
+        game::is_jump_to(detour.target, detour.hook);
+}
+void background_visibility_begin(Device *device) {
+    if (background_visibility_ready(device)) background_answers.begin(GetTickCount64());
+    else background_visibility_reset(device);
+}
+void background_visibility_reset(Device *device) {
+    if (device && owner == device && visibility_thread == GetCurrentThreadId()) background_answers.reset();
 }
 bool screen_visibility_test_rect(const Device *device, float rect[4]) {
     if (!active || owner != device || !active->rect) return false;
@@ -1341,6 +1392,7 @@ void screen_visibility_log(const char *when) {
     if (owner) log_stats(when);
 }
 void screen_visibility_frame_end(Device *device) {
+    if (owner == device && visibility_thread == GetCurrentThreadId()) background_answers.finish();
     if (owner != device || !current)
         return;
     if (!current->tests.empty())

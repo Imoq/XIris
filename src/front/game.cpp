@@ -112,7 +112,7 @@ namespace xi12::game
 		*reinterpret_cast<int32_t *>(out + 1) = static_cast<int32_t>(to - (at + 5));
 	}
 
-	bool install(Detour &d, uintptr_t target, void *hook, unsigned bytes)
+	static bool install_method(Detour &d, uintptr_t target, void *hook, unsigned bytes, bool scene_draw)
 	{
 		if (d.installed)
 			return true;
@@ -122,8 +122,20 @@ namespace xi12::game
 		if (!tramp)
 			return false;
 		memcpy(d.saved, reinterpret_cast<const void *>(target), bytes);
-		memcpy(tramp, d.saved, bytes);
-		jump(tramp + bytes, reinterpret_cast<uintptr_t>(tramp) + bytes, target + bytes);
+		if (scene_draw) {
+			// Only the verified six-byte FFXI scene entry. The two possible
+			// continuations still execute in the game. Nothing at +6 or +31
+			// is assumed to be a return. Adapted from FrameTamer 1.02.
+			memcpy(tramp, d.saved, 4);
+			tramp[4] = 0x0f;
+			tramp[5] = 0x84;
+			const auto displacement = uint32_t(target + 31 - reinterpret_cast<uintptr_t>(tramp + 10));
+			memcpy(tramp + 6, &displacement, sizeof displacement);
+			jump(tramp + 10, reinterpret_cast<uintptr_t>(tramp + 10), target + 6);
+		} else {
+			memcpy(tramp, d.saved, bytes);
+			jump(tramp + bytes, reinterpret_cast<uintptr_t>(tramp) + bytes, target + bytes);
+		}
 		DWORD old;
 		VirtualProtect(tramp, 32, PAGE_EXECUTE_READ, &old);
 		FlushInstructionCache(GetCurrentProcess(), tramp, 32);
@@ -141,6 +153,19 @@ namespace xi12::game
 		d.hook = hook;
 		d.installed = true;
 		return true;
+	}
+
+	bool install(Detour &d, uintptr_t target, void *hook, unsigned bytes)
+	{
+		return install_method(d, target, hook, bytes, false);
+	}
+
+	bool install_scene_draw(Detour &d, uintptr_t target, void *hook)
+	{
+		static constexpr uint8_t expected[]{0xf6,0x41,0x04,0x04,0x74,0x19,0x8b,0x44,0x24,0x04,0xc6,0x05};
+		if (sizeof(void *) != 4 || d.installed || !target || !hook ||
+		    memcmp(reinterpret_cast<const void *>(target), expected, sizeof expected) != 0) return false;
+		return install_method(d, target, hook, 6, true);
 	}
 
 	bool remove(Detour &d)

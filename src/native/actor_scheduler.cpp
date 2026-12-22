@@ -1,4 +1,5 @@
 #include "actor_scheduler.hpp"
+#include "background_detail.hpp"
 #include "game.hpp"
 #include "xi.hpp"
 #include "actor_handoff.hpp"
@@ -71,9 +72,14 @@ void ActorScheduler::shutdown() {
 uint32_t __fastcall ActorScheduler::scene(uintptr_t state, void *) {
     auto *self = active_;
     const bool admitted = self && self->registry_ && state == *reinterpret_cast<const uintptr_t *>(self->clock_.state);
+    if (admitted) detail_hit(BackgroundDetail::ActorStart);
     if (admitted) self->registry_->actor_scene_begin(reinterpret_cast<float(__cdecl *)()>(self->clock_.delta)(), smooth_pair_step());
     const auto result = reinterpret_cast<uint32_t(__thiscall *)(uintptr_t)>(scene_original_)(state);
-    if (admitted) self->registry_->actor_scene_end();
+    if (admitted) {
+        detail_hit(BackgroundDetail::ActorFinish);
+        self->registry_->actor_scene_end();
+        detail_hit(BackgroundDetail::ScanDone);
+    }
     return result;
 }
 void __fastcall ActorScheduler::retire(uintptr_t actor, void *) {

@@ -59,12 +59,12 @@ namespace xi12
 	static wchar_t g_log_name[16];   // xiris, or xiris-2 ... (a plain array: ready before any constructor runs)
 	static std::mutex g_log_mutex;
 
-	// (g_log_mutex held) The first of xiris.log, xiris-2.log ... xiris-9.log that no other game is writing, opened so none can
+	// (g_log_mutex held) The first of xiris.log, xiris-2.log ... xiris-18.log that no other game is writing, opened so none can
 	// write into it (several games from one folder: multiboxing). Its number is passed on to the helper through XIRIS_LOG
 	// (inherited when the helper starts, as XIRIS_LOG_DIR is), so xiris-2.log goes with xiris-helper-2.log.
 	static FILE *open_log(const std::wstring &dir)
 	{
-		for (int n = 1; n <= 9; ++n)
+		for (int n = 1; n <= 18; ++n)
 		{
 			const std::wstring name = n == 1 ? L"xiris" : L"xiris-" + std::to_wstring(n);
 			if (FILE *f = _wfsopen((dir + name + L".log").c_str(), L"w", _SH_DENYWR))

@@ -736,7 +736,7 @@ int main(int argc,char **argv) {
         };
         fade(1.f,1.f);
         SceneObject o{};o.family=SceneFamily::Actor;o.actor=uintptr_t(actor.data());o.native_ready=true;
-        o.view_fade=std::make_unique<ActorViewFadeState>();o.owned_materials=std::make_unique<OwnedActorMaterials>();   // (as touch() makes a character's)
+        o.view_fade=std::make_unique<SceneActorState>();o.owned_materials=std::make_unique<OwnedActorMaterials>();   // (as touch() makes a character's)
         o.owned_assets_model=o.owned_pose_model=0x200;o.actor_ticks=o.owned_pose_tick=7;
         o.owned_assets_owner=9;o.owned_assets_revision=2;
         o.owned_assets=std::make_shared<OwnedActorAssets>();o.owned_deformation=std::make_shared<OwnedActorDeformation>();
@@ -1513,6 +1513,65 @@ int main(int argc,char **argv) {
     entity[4]=(1u<<12); r.begin(&light,7); CHECK(r.objects.empty()); // Departed between two gathers of the SAME frame.
     r.begin(&light,8); CHECK(r.objects.empty()); CHECK(r.actor_objects.empty());
     entity[4]=0; r.begin(&light,9); auto epoch=r.epoch; r.begin(nullptr,10); CHECK(r.objects.empty() && r.assets.empty() && r.epoch>epoch); CHECK(r.actor_objects.empty());
+    {   // Repeated actor visits between snapshots must not grow the retirement list.
+        auto owner = std::make_unique<SceneRegistry>();
+        auto &q = *owner;
+        uint32_t a[24]{}, b[24]{}, list[2]{};
+        const auto pa = uintptr_t(a), pb = uintptr_t(b);
+        a[2] = 41; b[2] = 42;
+        q.roster_ready = true; q.presence.entries = uintptr_t(list); q.presence.limit = 2;
+        q.presence.entity_id = 8; q.presence.actor = 12;
+        q.entity_layout = {16,20,24,28,40,0}; q.layout.placement_step = 1; q.layout.pool_step = 16;
+        q.incremental = true;
+        const auto visit = [&](uintptr_t p, uint32_t id) -> SceneObject & { return q.touch(SceneFamily::Actor,p,id); };
+        visit(pa,41); visit(pa,41); // snapshot zero, before the first begin
+        CHECK(q.actor_keys.size()==1);
+        q.begin(&light,1); CHECK(q.actor_keys.empty() && q.actor_keys_last.empty() && q.objects.empty());
+        list[0] = uint32_t(pa);
+        q.begin(&light,2);
+        CHECK(q.full_passes==1 && q.actor_keys_last.size()==1);
+        const auto original = visit(pa,41).generation;
+        for (unsigned i=0; i<29; ++i) { visit(pa,41); visit(pb,42); }
+        CHECK(q.actor_keys.size()==1 && q.actor_keys.front()==visit(pb,42).key);
+        q.begin(&light,2); // same frame, fresh snapshot. The second actor never joined the roster.
+        CHECK(q.full_passes==1 && q.objects.size()==1 && q.actor_objects.size()==1 && visit(pa,41).generation==original);
+        list[0] = 0; q.begin(&light,3); CHECK(q.objects.empty() && q.actor_objects.empty());
+        list[0] = uint32_t(pa); q.begin(&light,4);
+        const auto reappeared = visit(pa,41).generation;
+        CHECK(reappeared!=original && q.actor_keys.empty());
+        a[2] = 43; CHECK(visit(pa,43).generation!=reappeared && q.actor_keys.empty());
+        q.reset_entity(pa); CHECK(q.objects.empty());
+        visit(pa,43); visit(pa,43); CHECK(q.actor_keys.size()==1);
+        list[0] = 0; q.begin(&light,5); CHECK(q.full_passes==1 && q.objects.empty() && q.actor_objects.empty());
+    }
+    {   // Repeated actor visits still observe gear, model, logical hide and new identities.
+        auto owner=std::make_unique<SceneRegistry>(); auto &q=*owner;
+        uint32_t e[24]{}, list[]{uint32_t(uintptr_t(e))};
+        e[2]=51;
+        q.roster_ready=true; q.presence.entries=uintptr_t(list); q.presence.limit=1;
+        q.presence.entity_id=8; q.presence.actor=12; q.entity_layout={16,20,24,28,40,0};
+        q.layout.placement_step=1; q.layout.pool_step=16; q.incremental=true;
+        q.begin(&light,1);
+        auto &o=q.objects.begin()->second;
+        const auto expected=scene_hash(e+10,32), gen=o.asset_generation;
+        CHECK(!o.view_fade->appearance_cached && o.appearance_fingerprint==expected);
+        q.reuse_actor_work=true; q.schedule_actor_pose=true; q.actor_consumers=true;
+        q.actor_scene_end(); CHECK(o.view_fade->appearance_cached && o.asset_generation==gen);
+        for (int i=0;i<29;++i) q.actor_scene_end();
+        CHECK(o.asset_generation==gen && o.model==0);
+        e[6]=64; q.actor_scene_end(); CHECK(o.invisible && o.asset_generation==gen);
+        e[6]=0; q.actor_scene_end(); CHECK(!o.invisible);
+        o.appearance_fingerprint=0; q.actor_scene_end();
+        CHECK(o.appearance_fingerprint==expected && o.asset_generation==gen+1);
+        e[17]=0x80000000u; q.actor_scene_end();
+        CHECK(o.appearance_fingerprint==scene_hash(e+10,32) && o.asset_generation==gen+2);
+        e[10]=88; q.actor_scene_end(); CHECK(o.model==88 && o.asset_generation==gen+3);
+        const auto id=o.generation;
+        q.reuse_actor_work=false; q.actor_scene_end(); CHECK(!o.view_fade->appearance_cached);
+        e[2]=52; q.begin(&light,2);
+        CHECK(q.objects.size()==1 && q.objects.begin()->second.generation!=id);
+        q.reset_entity(uintptr_t(e)); CHECK(q.objects.empty());
+    }
     {   // Mounts (the live layout): the animal is its own record while rider and mount point at each other, and after
         // the dismount (both links cleared) until the game deletes it, which clears the entity's slot.
         const auto put=[](auto &v, size_t offset, auto value) { memcpy(v.data()+offset,&value,sizeof value); };
@@ -1530,6 +1589,8 @@ int main(int argc,char **argv) {
         };
         m.begin(&here,1); CHECK(m.objects.size()==2); CHECK(mount_record() && mount_record()->actor==addr(mount) && mount_record()->entity==addr(e));
         const auto mounted=mount_record()->generation;
+        m.reuse_actor_work=true;
+        CHECK(!mount_record()->view_fade->appearance_cached);
         m.actor_tick(addr(mount),0,0,0); CHECK(mount_record()->actor_ticks==1);
         m.actor_tick(addr(rider),0,0,0); CHECK(mount_record()->actor_ticks==1); // The rider's tick is the rider's.
         m.begin(&here,2); CHECK(mount_record() && mount_record()->generation==mounted);
@@ -1537,6 +1598,8 @@ int main(int argc,char **argv) {
         put(mount,0x768,uint32_t(0)); put(rider,0x768,uint32_t(0)); m.begin(&here,3);
         CHECK(m.objects.size()==2 && mount_record() && mount_record()->actor==addr(mount) && mount_record()->generation==mounted);
         m.actor_tick(addr(mount),0,0,0); CHECK(mount_record()->actor_ticks==2);
+        CHECK(!mount_record()->view_fade->appearance_cached && mount_record()->model==0);
+        m.reuse_actor_work=false;
         // One link only (the game clears both in one step, never across a frame) is no mount of this rider.
         put(mount,0x768,addr(rider)); m.begin(&here,4); CHECK(m.objects.size()==1 && !mount_record());
         put(mount,0x768,uint32_t(0)); put(rider,0x768,addr(mount)); m.begin(&here,5); CHECK(!mount_record());

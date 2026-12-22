@@ -193,9 +193,12 @@ bool look_copy_draw(D3DPRIMITIVETYPE type,UINT prims,const void *data,UINT strid
         }
         if ((diffuse&0xffffff)!=0x808080) ++look_tinted_copies_;
         if (look_used_.look && r_.frame_times) { flush_ui(); r_.gpu_mark(FrameTimes::CutBegin); }   // the cut's GPU work from here
-        if (look_used_.look && world_depth_) motion_frame();   // the world picture is complete here
+        background_lean_frame_=background_skip_upscale();
+        if (!background_lean_frame_ && look_used_.look && world_depth_) motion_frame();
         helper_handed_=helper_between_shown_=helper_between_made_=framegen_cut_=false; framegen_count_=0;
-        if (look_used_.look && look_used_.helper) helper_round_trip();   // out to the helper and back
+        if (!background_lean_frame_ && look_used_.look && look_used_.helper) helper_round_trip();
+        // No stale helper picture. The normal window pass below uses the live world.
+        // motion_frame and helper_slot_fill detect the gap by frame number and start fresh.
         if (look_used_.look && (look_used_.resize || (look_used_.names_after && names_drawn_) || body_drawn_ || motion_view_srv_.ptr || look_used_.helper || look_used_.cel_outline>0.f || look_used_.cel_shade>0.f || rings_frame_==r_.frame ||
             picture_grade().any()))
             through_w=make_window_image();
@@ -505,6 +508,19 @@ void look_frame_end() {
     // The headset's own DLSS goes in before the rules that follow from DLSS (the helper and motion with it).
     const bool vr=stereo_.mode || stereo_.producer.configured();
     LookOptions chosen=look_;
+    // Use the native Look-off path: pair the colour and depth resize and
+    // invalidate motion history exactly as a manual switch would. Background
+    // holds must still pass a new audit on full unmodified game frames.
+    if (manual_available_ || manual_look_.paused) {
+        BackgroundWindow bg;
+        const bool armed=manual_available_ && manual_.enabled() && !vr &&
+            !recording_ && !independent_view_target_ && !motion_stats_open_ &&
+            !background_scene_.failed && scenery_ && scenery_->enabled;
+        const bool behind=chosen.look && armed && background_window(bg,nullptr,!early_.frame.skip);
+        if (manual_look_.choose(chosen,behind,armed))
+            log("native: session look=%s pid=%lu requested=%u dlss=%u",
+                manual_look_.paused ? "paused" : "restored",GetCurrentProcessId(),look_.look,look_.dlss);
+    }
     chosen.upscaler=upscaler_for(look_.upscaler);   // never automatic from here on: the one in use (look_helper.inl)
     chosen.framegen_by=framegen_maker_for(look_.framegen_by);   // (frame generation's maker, the same way)
     const unsigned features=r_.look_link.sun_features();

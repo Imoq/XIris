@@ -15,6 +15,7 @@ struct FrameLimit {
     // Frame generation: the frames that reach the screen for each the game draws (2 at 2x). The limit counts what is shown, so
     // the game is held at the rate / shown; with no limit set, at the screen's (made frames past it would never be seen).
     uint32_t shown = 1;
+    bool background_sleep = false;   // selected trial only, while behind another window
     // Frames a second to hold; 0: no wait of ours.
     double per_second() const {
         double rate = setting >= 20 ? double((std::min)(setting, 1000u)) : 0;

@@ -2528,7 +2528,8 @@ void helper_frame_end(const LookOptions &want) {
     // The note for the next game: what a look that is known to be the player's wants (one that wants the helper, or a
     // logged-in character's; before login and after a logout the start look says nothing), once it has stood a second.
     // Only a game alone in this folder writes it: the next start reads the first game's character.
-    if (alone && (want.helper || panel::character_applied())) {
+    // Temporary background suspension is not this player's next-login preference.
+    if (!manual_look_.paused && alone && (want.helper || panel::character_applied())) {
         uint32_t light=helper_light_parts(want);
         if (const unsigned f=link.sun_features(); f && !(f&look::SunRays)) light&=look::EarlySun;   // (a card without rays: the maps alone)
         const HelperStartNote now{want.helper,want.helper && helper_nvidia_wanted(want),light};

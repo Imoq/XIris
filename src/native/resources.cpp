@@ -247,7 +247,7 @@ namespace xi12::native
 				else
 					memcpy(dst, src + SIZE_T(src_pitch) * y, (std::min)(SIZE_T(src_pitch), SIZE_T(row_bytes)));
 			}
-			r.ensure_open();   // a full ring ended the list in upload(): with the image already in COPY_DEST nothing else opens one
+			r.ensure_open(BackgroundOpen::TextureUpload);   // a full ring ended the list in upload(): with the image already in COPY_DEST nothing else opens one
 			r.transition(res, state, D3D12_RESOURCE_STATE_COPY_DEST);
 			D3D12_TEXTURE_COPY_LOCATION dl = {}, sl = {};
 			dl.pResource = res;
@@ -402,7 +402,7 @@ namespace xi12::native
 				return;
 			rb_size = total;
 		}
-		r.ensure_open();   // (a second read in a row finds the picture in COPY_SOURCE already: no transition to open the list)
+		r.ensure_open(BackgroundOpen::Readback);   // (a second read in a row finds the picture in COPY_SOURCE already: no transition to open the list)
 		r.transition(res, state, D3D12_RESOURCE_STATE_COPY_SOURCE);
 		D3D12_TEXTURE_COPY_LOCATION sl = {}, dl = {};
 		sl.pResource = res;
@@ -852,7 +852,7 @@ namespace xi12::native
 		if (!range.res)
 			return 0;
 		Renderer &r = renderer_of(d);
-		r.ensure_open();
+		r.ensure_open(BackgroundOpen::BufferUpload);
 		if (dirty_lo < dirty_hi)
 		{
 			// Changed contents are copied before this submission's draws. When a draw earlier in the submission already

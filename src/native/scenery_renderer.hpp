@@ -1,5 +1,6 @@
 #pragma once
 #include "scene_registry.hpp"
+#include "background_scene.hpp"
 #include "lamp_points.hpp"
 #include "material_maps.hpp"
 #include <cfloat>
@@ -37,9 +38,9 @@ public:
     void init(Device &device, Renderer &renderer) { device_ = &device; r_ = &renderer; }
     void shutdown();
     bool render(const SceneRegistry &scene, Image &color, Image &depth, const DirectX::XMFLOAT4X4 &view_projection,
-        const DirectX::XMFLOAT3 &eye, const ZoneLight *light, const DirectX::XMFLOAT4X4 &view, const LookShift &shift = {});
+        const DirectX::XMFLOAT3 &eye, const ZoneLight *light, const DirectX::XMFLOAT4X4 &view, const LookShift &shift = {}, BackgroundDraw *background = nullptr);
     bool render(const SceneRegistry &scene, const SceneryTarget &target, const DirectX::XMFLOAT4X4 &view_projection,
-        const DirectX::XMFLOAT3 &eye, const ZoneLight *light, const DirectX::XMFLOAT4X4 &view);
+        const DirectX::XMFLOAT3 &eye, const ZoneLight *light, const DirectX::XMFLOAT4X4 &view, BackgroundDraw *background = nullptr);
     void material_state(const D3D12_SAMPLER_DESC (&samplers)[2]) { memcpy(samplers_,samplers,sizeof samplers_); }
     void fog_state(bool enabled) { fog_enabled_=enabled; }
     void fill_state(bool wireframe) { wireframe_=wireframe; }
@@ -212,7 +213,8 @@ private:
     MotionSink *motion_ = nullptr;
     void record_motion(const SceneObject &o, const Draw &draw, const SurfaceBuffer &b, unsigned bias, D3D12_CPU_DESCRIPTOR_HANDLE texture);
     Microsoft::WRL::ComPtr<ID3D12RootSignature> root_;
-    Microsoft::WRL::ComPtr<ID3DBlob> vs_, ps_,sun_ps_;
+    Microsoft::WRL::ComPtr<ID3DBlob> vs_, ps_,sun_ps_, background_vs_;
+    bool background_attempted_=false;
     Microsoft::WRL::ComPtr<ID3DBlob> own_vs_,own_ps_,layer_ps_;   // our own sun light's shaders (null: unavailable)
     Microsoft::WRL::ComPtr<ID3DBlob> cut_ps_;           // ... and a cut-out's, writing the lamp surface (null: cut-outs write none)
     bool sun_=false,sun_cutouts_=false;           // the next render writes the sun term and its depth (sun_targets)
@@ -263,7 +265,7 @@ private:
     unsigned last_surfaces_=0;
     bool pipeline();
     // ours: a draw lit by our own sun light (with it on: not a cut-out).
-    ID3D12PipelineState *state(DXGI_FORMAT color, DXGI_FORMAT depth, const ScenerySurface &surface, bool reverse_cull, unsigned bias, bool rigid=false,bool ours=false,bool layer=false);
+    ID3D12PipelineState *state(DXGI_FORMAT color, DXGI_FORMAT depth, const ScenerySurface &surface, bool reverse_cull, unsigned bias, bool rigid=false,bool ours=false,bool layer=false,bool depth_only=false);
     const AssetBuffers *upload(const std::shared_ptr<SceneryAsset> &asset);
     std::vector<Draw> draws_, blend_;
 };

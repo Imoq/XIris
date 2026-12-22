@@ -14,6 +14,21 @@ namespace xi12::native {
 using namespace DirectX;
 using Microsoft::WRL::ComPtr;
 namespace {
+// Prototype 02: same POSITION, half-pixel and clip math as vs_main.
+// This program has no textures, lighting, pixel shader or material inputs.
+static constexpr char background_depth_shader[] = R"HLSL(
+cbuffer DepthFrame : register(b0) {
+ row_major float4x4 world_to_clip;
+ float4 half_pixel;
+};
+float4 vs_background(float3 position : POSITION) : SV_Position {
+ float4 p = mul(float4(position, 1), world_to_clip);
+ p.xy += half_pixel.xy * p.w;
+ return p;
+}
+)HLSL";
+struct BackgroundDepthConstants { XMFLOAT4X4 clip; XMFLOAT4 half_pixel; };
+static_assert(sizeof(BackgroundDepthConstants)==80 && offsetof(BackgroundDepthConstants,half_pixel)==64);
 // Packed equations follow the original VS1.1/PS1.1 programs; fixed-function
 // keeps its vertex clamp, MODULATE2X color and MODULATE4X alpha ordering.
 constexpr char shader[] = R"(
@@ -640,7 +655,7 @@ bool SceneryRenderer::pipeline() {
     }
     return SUCCEEDED(r_->dev->CreateRootSignature(0,blob->GetBufferPointer(),blob->GetBufferSize(),IID_PPV_ARGS(&root_)));
 }
-ID3D12PipelineState *SceneryRenderer::state(DXGI_FORMAT color,DXGI_FORMAT depth,const ScenerySurface &surface,bool reverse_cull,unsigned bias,bool rigid,bool ours,bool layer) {
+ID3D12PipelineState *SceneryRenderer::state(DXGI_FORMAT color,DXGI_FORMAT depth,const ScenerySurface &surface,bool reverse_cull,unsigned bias,bool rigid,bool ours,bool layer,bool depth_only) {
     const unsigned cull=surface.two_sided ? D3D12_CULL_MODE_NONE : reverse_cull ? D3D12_CULL_MODE_FRONT : D3D12_CULL_MODE_BACK;
     const bool sun=sun_;   // the ray-traced sun's two targets beside the colour
     const bool own=sun && sun_own_;   // our own sun light: its surface as a fourth target, for every draw of the pass
@@ -649,7 +664,7 @@ ID3D12PipelineState *SceneryRenderer::state(DXGI_FORMAT color,DXGI_FORMAT depth,
     const bool paint=lamps && sun_paint_;  // ... and the layered own colour as a sixth
     const bool wire=wireframe_;   // Ashita's /fillmode
     layer=layer && ours && surface.blend && !rigid;   // a ground layer's surface draw: the surface target alone
-    const uint64_t key=unsigned(color)|(uint64_t(unsigned(depth))<<16)|(uint64_t(cull)<<32)|(uint64_t(surface.blend)<<36)|(uint64_t(bias)<<40)|(uint64_t(rigid)<<49)|(uint64_t(sun)<<50)|(uint64_t(own)<<51)|(uint64_t(ours)<<52)|(uint64_t(lamps)<<53)|(uint64_t(paint)<<54)|(uint64_t(wire)<<55)|(uint64_t(layer)<<56);
+    const uint64_t key=unsigned(color)|(uint64_t(unsigned(depth))<<16)|(uint64_t(cull)<<32)|(uint64_t(surface.blend)<<36)|(uint64_t(bias)<<40)|(uint64_t(rigid)<<49)|(uint64_t(sun)<<50)|(uint64_t(own)<<51)|(uint64_t(ours)<<52)|(uint64_t(lamps)<<53)|(uint64_t(paint)<<54)|(uint64_t(wire)<<55)|(uint64_t(layer)<<56)|(uint64_t(depth_only)<<57);
     auto found=pipelines_.find(key); if(found!=pipelines_.end()) return found->second.Get();
     D3D12_GRAPHICS_PIPELINE_STATE_DESC p{};
     p.pRootSignature=root_.Get(); p.VS={vs_->GetBufferPointer(),vs_->GetBufferSize()}; p.PS={ps_->GetBufferPointer(),ps_->GetBufferSize()};
@@ -708,6 +723,20 @@ ID3D12PipelineState *SceneryRenderer::state(DXGI_FORMAT color,DXGI_FORMAT depth,
                   // shader leaves the pixels it does not cover)
         p.BlendState.IndependentBlendEnable=TRUE;
         for(unsigned i=0;i<p.NumRenderTargets;++i) { p.BlendState.RenderTarget[i].BlendEnable=FALSE; p.BlendState.RenderTarget[i].RenderTargetWriteMask=i==3 ? D3D12_COLOR_WRITE_ENABLE_GREEN : 0; }
+    }
+    if(depth_only) {
+        if(sun || rigid || surface.blend || wire || layer || !r_->shaders) return nullptr;
+        if(!background_attempted_) {
+            background_attempted_=true;
+            background_vs_=r_->shaders->compile(background_depth_shader,"vs_background","vs_5_0",nullptr,D3DCOMPILE_OPTIMIZATION_LEVEL3);
+        }
+        if(!background_vs_) return nullptr;
+        p.VS={background_vs_->GetBufferPointer(),background_vs_->GetBufferSize()};
+        p.InputLayout={input,1u};
+        p.PS={};
+        p.NumRenderTargets=0;
+        p.RTVFormats[0]=DXGI_FORMAT_UNKNOWN;
+        blend.RenderTargetWriteMask=0;
     }
     ComPtr<ID3D12PipelineState> result;
     // A failure is kept as well, and said once: every draw with this key would ask for it again, every frame.
@@ -955,9 +984,10 @@ void SceneryRenderer::shutdown() {
     material_grids_.destroy(device_);
     for(auto &[a,c]:assets_) r_->buffer_free(c.memory);
     assets_.clear(); for(auto &[key,p]:pipelines_) r_->release_later(p.Detach()); pipelines_.clear();
+    background_vs_.Reset(); background_attempted_=false;
     r_->release_later(root_.Detach()); vs_.Reset(); ps_.Reset(); own_vs_.Reset(); own_ps_.Reset(); layer_ps_.Reset(); pipeline_attempted_ = false; uploaded_epoch_ = UINT64_MAX;
 }
-bool SceneryRenderer::render(const SceneRegistry &scene,Image &color,Image &depth,const XMFLOAT4X4 &vp,const XMFLOAT3 &eye,const ZoneLight *light,const XMFLOAT4X4 &view,const LookShift &shift) {
+bool SceneryRenderer::render(const SceneRegistry &scene,Image &color,Image &depth,const XMFLOAT4X4 &vp,const XMFLOAT3 &eye,const ZoneLight *light,const XMFLOAT4X4 &view,const LookShift &shift,BackgroundDraw *background) {
     if(!r_ || !color.res || !depth.res) return false;
     r_->ensure_open(); r_->transition(color.res,color.state,D3D12_RESOURCE_STATE_RENDER_TARGET); r_->transition(depth.res,depth.state,D3D12_RESOURCE_STATE_DEPTH_WRITE);
     const auto df=format_info(depth.format).srv;
@@ -965,9 +995,9 @@ bool SceneryRenderer::render(const SceneRegistry &scene,Image &color,Image &dept
         df==DXGI_FORMAT_R16_UNORM?DXGI_FORMAT_D16_UNORM:df==DXGI_FORMAT_R32_FLOAT?DXGI_FORMAT_D32_FLOAT:DXGI_FORMAT_D24_UNORM_S8_UINT,
         color.rtv_handle(device_,0),depth.dsv_handle(device_)};
     target.jitter[0]=shift.x; target.jitter[1]=shift.y; target.mip_bias=shift.bias;   // (main view only)
-    return render(scene,target,vp,eye,light,view);
+    return render(scene,target,vp,eye,light,view,background);
 }
-bool SceneryRenderer::render(const SceneRegistry &scene,const SceneryTarget &target,const XMFLOAT4X4 &vp,const XMFLOAT3 &eye,const ZoneLight *light,const XMFLOAT4X4 &view) {
+bool SceneryRenderer::render(const SceneRegistry &scene,const SceneryTarget &target,const XMFLOAT4X4 &vp,const XMFLOAT3 &eye,const ZoneLight *light,const XMFLOAT4X4 &view,BackgroundDraw *background) {
     if(!r_ || !pipeline()) return false;
     for(auto i=assets_.begin();i!=assets_.end();) {
         if(i->second.owner.expired()) { r_->buffer_free(i->second.memory); i=assets_.erase(i); } else ++i;
@@ -1060,9 +1090,12 @@ bool SceneryRenderer::render(const SceneRegistry &scene,const SceneryTarget &tar
     ID3D12PipelineState *bound_pso=nullptr;
     SIZE_T bound_textures[4]{SIZE_MAX,SIZE_MAX,SIZE_MAX,SIZE_MAX}; int bound_sampler=-1;
     D3D12_GPU_DESCRIPTOR_HANDLE sampler_tables[2]{}; bool sampler_ready[2]{};
+    const bool reducible=background && !report && !independent_view_ && !target.view_id && !wireframe_ &&
+        !sun_ && !motion_ && !maps && !target.jitter[0] && !target.jitter[1] && !target.mip_bias;
+    bool depth_bound=false;
     for(const auto &draw:opaque) {
         const auto &o=*draw.object; const auto &s=draw.asset->surfaces[draw.surface]; const auto &b=*draw.buffer;
-        const auto world=XMLoadFloat4x4(&o.world); XMVECTOR determinant; const auto inverse=XMMatrixInverse(&determinant,world);
+        const auto world=XMLoadFloat4x4(&o.world);
         const bool rigid=o.family==SceneFamily::Transport;
         // The transport drawer sets the opaque bias once for all its parts (discover_rigid_model).
         const auto bias=*reinterpret_cast<const DWORD *>(scene.scenery_layout.bias[!rigid && s.blend?1:0]) & 31;
@@ -1079,6 +1112,49 @@ bool SceneryRenderer::render(const SceneRegistry &scene,const SceneryTarget &tar
             ++slot;
         }
         if(!ready) {complete=false;continue;}
+        if(background) {
+            const int action=background->classify(reducible && complete, o.alpha_mode, s.blend, rigid,
+                s.water || s.sea || s.water_sheet || s.water_picture);
+            if(action) ++background->candidates;
+            if(action && background->replay && draw.pose<b.positions.size() && o.area_input && o.area_input->ready) {
+                if(action==2) { ++background->omitted; continue; }
+                auto *depth_pso=state(target.color,target.depth,s,o.reverse_cull,bias,false,false,false,true);
+                if(depth_pso) {
+                    BackgroundDepthConstants z{};
+                    XMStoreFloat4x4(&z.clip,world*XMLoadFloat4x4(&vp));
+                    z.half_pixel={(1.f+2*target.jitter[0])/target.width,-(1.f+2*target.jitter[1])/target.height,0,0};
+                    const auto submitted=r_->stats_submits;
+                    const auto buffer=r_->upload(sizeof z,256);
+                    if(submitted!=r_->stats_submits) {
+                        // Even the emergency upload slices failed. Never use stale bindings.
+                        ++background->fallback;
+                        r_->ensure_open();
+                        return false;
+                    }
+                    if(buffer.cpu) {
+                        memcpy(buffer.cpu,&z,sizeof z);
+                        if(!depth_bound) {
+                            r_->list->OMSetRenderTargets(0,nullptr,FALSE,&target.dsv);
+                            depth_bound=true;
+                        }
+                        if(depth_pso!=bound_pso) { r_->list->SetPipelineState(depth_pso); bound_pso=depth_pso; }
+                        r_->list->SetGraphicsRootConstantBufferView(0,buffer.gpu);
+                        r_->list->IASetVertexBuffers(0,1,&b.positions[draw.pose]);
+                        r_->list->IASetIndexBuffer(&b.indices);
+                        r_->list->DrawIndexedInstanced(b.count,1,0,0,0);
+                        ++background->depth;
+                        continue;
+                    }
+                }
+                ++background->fallback;
+            }
+            ++background->full;
+        }
+        if(depth_bound) {
+            r_->list->OMSetRenderTargets(1,&target.rtv,FALSE,&target.dsv);
+            depth_bound=false;
+        }
+        XMVECTOR determinant; const auto inverse=XMMatrixInverse(&determinant,world);
         // (its maps as read above; none is read here, mid-pass)
         D3D12_CPU_DESCRIPTOR_HANDLE map_views[2];
         const bool mapped=maps && mappable(o,s) && materials_.prepare(*r_,static_cast<Texture8 *>(s.texture.Get())->img,map_views,false,s.texture_identity);
@@ -1329,7 +1405,7 @@ bool SceneryRenderer::render(const SceneRegistry &scene,const SceneryTarget &tar
         if(motion_ && (o.family==SceneFamily::Fixed || o.family==SceneFamily::Transport || o.moving || b.positions.size()>1) && (!s.blend || rigid))
             record_motion(o,draw,b,bias,textures[0]);
     }
-    if(sun_) r_->list->OMSetRenderTargets(1,&target.rtv,FALSE,&target.dsv);   // the sun's two targets go with our scenery
+    if(sun_ || depth_bound) r_->list->OMSetRenderTargets(1,&target.rtv,FALSE,&target.dsv);   // back to the main target
     return complete;
 }
 // Where the piece was last frame: a moving-zone piece from the zone's matrix then (drawn last frame or not); any other

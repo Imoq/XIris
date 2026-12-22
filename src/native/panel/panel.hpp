@@ -20,7 +20,9 @@ void init(HWND window, const std::wstring &dll_folder);
 void shutdown();
 // Once a frame at Present, the interface `width` x `height` pixels (the back buffer): this frame's windows, or nullptr when
 // none shows (nothing is drawn or read then).
-ImDrawData *frame(unsigned width, unsigned height);
+// The private pilot passes a counter on held updates only. Set to one if an otherwise visible
+// overlay needed no ImGui frame, zero when nothing showed or input or the panel needed a full frame.
+ImDrawData *frame(unsigned width, unsigned height, unsigned *skipped_overlay = nullptr);
 // "panel ..." (xi12_look_command, without "panel"): 1 when understood. Done at the next frame, whatever thread asks.
 //   ""  open or close         "hide"  close          "<page word>"  open on a page ("light", "lamps", "vr", ...)
 //   "find <words>"  open on the settings they find
@@ -36,4 +38,12 @@ void in_world(uint32_t id, const char *name);
 // A character has logged in and what they saved has been sent to the renderer: from then the look in use is a
 // player's (before the first login it is XIris's start look).
 bool character_applied();
+// Renderer thread only, before deciding whether to present the background window.
+bool is_open();
+// Private pilot, renderer thread only. Revocation disarms the current device
+// without changing the saved choice. A previously offered control stays visible
+// but disabled until the next device. Check the real player before arming.
+void background_trial_available(bool allowed);
+bool background_trial_matches(const char *name);
+bool background_trial_enabled();
 }

@@ -35,6 +35,12 @@ struct SceneGeometry {
 #endif
     uint64_t fingerprint = 0;
 };
+// Keep the appearance bytes in the actor-only allocation. Thousands of
+// non-actor records need neither the storage nor an extra pointer.
+struct SceneActorState : ActorViewFadeState {
+    uint8_t appearance_bytes[32]{};
+    bool appearance_cached = false;
+};
 struct SceneObject {
     uint64_t key = 0, generation = 0, asset_generation = 0, pose_version = 0, material_version = 0;
     uint64_t appearance_fingerprint = 0, material_fingerprint = 0, asset_fingerprint = 0, geometry_asset_generation = 0;
@@ -60,7 +66,7 @@ struct SceneObject {
     bool interaction_proxy = false;
     // A character's alone, made by SceneRegistry::touch (null on every other record: a zone holds thousands of scenery
     // pieces, and the two are 2,200 bytes).
-    std::unique_ptr<ActorViewFadeState> view_fade;
+    std::unique_ptr<SceneActorState> view_fade;
     std::unique_ptr<OwnedActorMaterials> owned_materials;
     std::unique_ptr<OwnedActorAnimation> owned_animation;
     std::shared_ptr<scene::PoseData> owned_pose;
@@ -433,6 +439,8 @@ struct SceneRegistry {
     uintptr_t empty_interaction_vtable = 0;
     bool schedule_actor_pose = false;
     bool actor_consumers = false, actor_eye_consumer = false;
+    unsigned trial_hits=0, trial_misses=0, trial_loops=0;
+    bool reuse_actor_work = false; // explicitly enabled only during a retained pilot update
     bool actor_gpu_skin = false;
     bool actor_background_consumer(const SceneObject &o) const;
     unsigned share_actor_pose = 0; // 0 off, 1 share, 2 independently audit native publication

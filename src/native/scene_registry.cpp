@@ -430,15 +430,19 @@ void SceneRegistry::clear() {
 SceneObject &SceneRegistry::touch(SceneFamily family, uintptr_t producer, uint32_t id) {
     const auto k = key(family, producer);
     auto &o = objects[k];
+    // The two retirement lists are searched by key. Visits after begin() still
+    // have their first key in actor_keys_last. A new record must also queue at
+    // snapshot zero or after an entity reset. Always refresh the record below.
+    const bool queue_actor = family == SceneFamily::Actor && (!o.generation || o.seen != snapshot);
     if (!o.generation || (family == SceneFamily::Actor && o.entity_id != id)) {
         o = {}; o.key = k; o.generation = ++next_generation; o.family = family; o.producer = producer; o.entity_id = id; o.world = identity();
         if (family == SceneFamily::Actor) {
             actor_objects[k] = &o;
-            o.view_fade = std::make_unique<ActorViewFadeState>(); o.owned_materials = std::make_unique<OwnedActorMaterials>();
+            o.view_fade = std::make_unique<SceneActorState>(); o.owned_materials = std::make_unique<OwnedActorMaterials>();
         }
     }
+    if (queue_actor) actor_keys.push_back(k);
     o.family = family; o.seen = snapshot;
-    if (family == SceneFamily::Actor) actor_keys.push_back(k);
     return o;
 }
 const SceneObject *SceneRegistry::placement_object(uintptr_t p) const {
@@ -1851,7 +1855,26 @@ SceneObject &SceneRegistry::observe_body(uintptr_t e, uintptr_t actor, bool moun
         if (std::isfinite(input_position.x) && std::isfinite(input_position.y) && std::isfinite(input_position.z)) { o.origin = input_position; o.transform_frame = frame; }
         // The entity's appearance is the rider's look (gear). The mount's own body changes only with its actor and
         // model, which the actor and model checks above and below already follow.
-        const auto appearance = mount ? 0 : scene_hash(reinterpret_cast<const void *>(e + entity_layout.appearance), 32);
+        auto &local = *o.view_fade;
+        uint64_t appearance = 0;
+        if (mount || !reuse_actor_work) {
+            local.appearance_cached = false;
+            if (!mount) appearance = scene_hash(reinterpret_cast<const void *>(e + entity_layout.appearance), 32);
+        } else {
+            // Read every byte each visit. Keep even a zero hash on the full
+            // path. Identity, visibility and pose updates still run.
+            uint8_t now[sizeof local.appearance_bytes];
+            std::memcpy(now, reinterpret_cast<const void *>(e + entity_layout.appearance), sizeof now);
+            if (local.appearance_cached && o.appearance_fingerprint && std::memcmp(now, local.appearance_bytes, sizeof now) == 0) {
+                ++trial_hits;
+                appearance = o.appearance_fingerprint;
+            } else {
+                ++trial_misses;
+                appearance = scene_hash(now, sizeof now);
+                std::memcpy(local.appearance_bytes, now, sizeof now);
+                local.appearance_cached = true;
+            }
+        }
         o.model = mount ? 0 : rd<uint16_t>(e + entity_layout.appearance);
         if (!mount && o.appearance_fingerprint != appearance) {
             o.appearance_fingerprint = appearance; ++o.asset_generation; o.empty_interaction = false; o.interaction_proxy = false;
@@ -1920,7 +1943,10 @@ void SceneRegistry::actor_scene_begin(float delta, float pair_step) {
 void SceneRegistry::actor_scene_end() {
     if (!roster_ready || !in_world || !schedule_actor_pose) return;
     scan_actors();
-    for (const auto &[key, object] : actor_objects) {
+    // The loop only advances actorless bodies. With consumer filtering
+    // enabled, they have a consumer only in eyes keeping unloaded bodies.
+    if (reuse_actor_work && actor_consumers && !(actor_eye_consumer && vr_keep_unloaded_characters)) ++trial_loops;
+    else for (const auto &[key, object] : actor_objects) {
         auto &o = *object;
         if (!actor_background_consumer(o) || o.actor || o.hidden || !o.owned_animation ||
             o.last_native_scene_tick == actor_scene_ticks) continue;

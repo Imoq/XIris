@@ -90,8 +90,8 @@ static std::vector<xi12::panel::Row> every(const xi12::panel::Values &v) {
     for (auto &page : xi12::panel::all_rows(v)) for (auto &r : page) list.push_back(std::move(r));
     return list;
 }
-static ImDrawData *frame() {
-    ImDrawData *d = xi12::panel::frame(1920, 1080);
+static ImDrawData *frame(unsigned *skipped_overlay = nullptr) {
+    ImDrawData *d = xi12::panel::frame(1920, 1080, skipped_overlay);
     if (d && d->Textures)   // (the device's part: made, or let go)
         for (ImTextureData *t : *d->Textures) {
             if (t->Status == ImTextureStatus_WantCreate || t->Status == ImTextureStatus_WantUpdates) { t->SetTexID(1); t->SetStatus(ImTextureStatus_OK); }
@@ -823,7 +823,29 @@ int main() {
     CHECK(command("fps") == 1);
     CHECK(frame() != nullptr);
     CHECK(read(characters / L"Yuki.txt") == "format=5\naniso=4\nshow_fps=1\n" && sent.empty());
-    command("fps");
+    // Only a passive overlay is omitted. Keep the full input path for a command, a queued
+    // mouse event or a capture request, and draw normally on the next visible update.
+    {
+        unsigned skipped = 9;
+        CHECK(frame() != nullptr);
+        const int before = ImGui::GetFrameCount();
+        for (int i = 0; i < 29; ++i) {
+            CHECK(frame(&skipped) == nullptr && skipped == 1);
+            CHECK(ImGui::GetFrameCount() == before);
+        }
+        CHECK(frame() != nullptr && ImGui::GetFrameCount() == before + 1);
+        ImGui::GetIO().AddMouseWheelEvent(0.f, 1.f);
+        CHECK(frame(&skipped) != nullptr && skipped == 0);
+        ImGui::SetNextFrameWantCaptureMouse(true);
+        CHECK(frame(&skipped) != nullptr && skipped == 0 && ImGui::GetIO().WantCaptureMouse);
+        CHECK(command("") == 1);
+        CHECK(frame(&skipped) != nullptr && skipped == 0 && is_open());
+        CHECK(command("hide") == 1);
+        CHECK(frame() != nullptr && !is_open());
+        CHECK(command("fps") == 1);
+        skipped = 9;
+        CHECK(frame(&skipped) == nullptr && skipped == 0);
+    }
     CHECK(frame() == nullptr && read(characters / L"Yuki.txt") == "format=5\naniso=4\nshow_fps=0\n");
     // Settings from the chat (issue 80): sent as their rows send them and kept for the character, the panel left shut. A
     // tab's word alone still opens the panel on it; anything else after a setting's word is no setting.
@@ -1009,6 +1031,93 @@ int main() {
         press("##xiris_page", "Paste##xiris_start"), press("##xiris_page", "Save##xiris_start");
         CHECK(read(ini) == wide_text && wide_text.size() == 4);
         std::filesystem::remove(ini);
+        // The 30/1 choice is private to each character, independent of look and INI.
+        const auto profile = characters / L"Testbravo.txt", other = characters / L"Testecho.txt";
+        const auto first_pref = characters / L"Testbravo.txt.30-1", other_pref = characters / L"Testecho.txt.30-1";
+        write(profile, "format=5\nfps_background=5\n");
+        write(other, "format=5\nlook=1\nfps_background=5\npicture_contrast=0.200\n");
+        const auto before_trial = read(profile), before_other = read(other);
+        const auto toggle_trial = [&] { press("/display.vsync", "Experimental 30/1 (per character)"); };
+        const auto card_height = [] {
+            for (ImGuiWindow *w : ImGui::GetCurrentContext()->Windows)
+                if (w->WasActive && std::strstr(w->Name, "/display.vsync")) return w->ContentSize.y;
+            return 0.0f;
+        };
+        command("character Testbravo"), command("display"), frame(), frame(), frame();
+        const float normal = card_height();
+        CHECK(normal > 0 && character_applied() && !background_trial_enabled());
+        background_trial_available(false); // A device that never offered the pilot shows no status.
+        frame(), frame(), frame();
+        CHECK(card_height() == normal && !background_trial_matches("Testbravo"));
+        sent.clear();
+        background_trial_available(true);
+        frame(), frame(), frame();
+        const float offered = card_height();
+        CHECK(offered > normal && !background_trial_enabled() && !std::filesystem::exists(first_pref));
+        CHECK(background_trial_matches("Testbravo") && !background_trial_matches("Testecho"));
+        CHECK(!background_trial_matches(nullptr) && !background_trial_matches(""));
+        toggle_trial();
+        CHECK(background_trial_enabled() && read(first_pref) == "1");
+        command("hide"), frame();
+        background_trial_available(true);
+        CHECK(!is_open() && background_trial_enabled());
+        command("display"), frame(), frame();
+        toggle_trial();
+        CHECK(!background_trial_enabled() && read(first_pref) == "0");
+        toggle_trial();
+        CHECK(background_trial_enabled() && sent.empty() && read(profile) == before_trial && !std::filesystem::exists(ini));
+
+        command("character Testecho"), frame(), frame(), frame();
+        CHECK(background_trial_matches("Testecho") && !background_trial_matches("Testbravo"));
+        CHECK(!background_trial_enabled() && !std::filesystem::exists(other_pref));
+        // Simulate an unwritable temporary file. Keep the live choice and the existing file intact.
+        const auto blocked = characters / (L"Testecho.txt.30-1." + std::to_wstring(GetCurrentProcessId()) + L".tmp");
+        write(blocked, "occupied");
+        toggle_trial();
+        CHECK(background_trial_enabled() && read(blocked) == "occupied" && !std::filesystem::exists(other_pref));
+        CHECK(std::any_of(log_lines.begin(), log_lines.end(), [](const std::string &s) {
+            return s.find("could not save 30/1 preference") != std::string::npos;
+        }));
+        std::filesystem::remove(blocked);
+        toggle_trial();
+        CHECK(!background_trial_enabled() && read(other_pref) == "0" && read(first_pref) == "1");
+        CHECK(!std::filesystem::exists(blocked));
+        command("character Testbravo"), frame(), frame();
+        CHECK(background_trial_enabled() && read(profile) == before_trial);
+        write(other_pref, "1bad");
+        command("character Testecho"), frame(), frame();
+        CHECK(!background_trial_enabled() && read(other_pref) == "1bad" && read(other) == before_other);
+        write(characters / L"Yuki.txt.30-1", "1");
+        command("character Yuki"), frame(), frame(), frame();
+        CHECK(!background_trial_enabled() && !background_trial_matches("Yuki") && card_height() == normal);
+        command("character Testbravo"), frame(), frame();
+        CHECK(background_trial_enabled());
+        // An aborted session stays disarmed even if offered again. The next device loads the saved choice.
+        background_trial_available(false);
+        frame(), frame(), frame();
+        CHECK(!background_trial_enabled() && !background_trial_matches("Testbravo") && card_height() > offered);
+        toggle_trial(); // A disabled checkbox cannot write or rearm, including keyboard activation.
+        CHECK(!background_trial_enabled() && read(first_pref) == "1" && card_height() > offered);
+        command("character Yuki"), frame(), frame(), frame();
+        CHECK(card_height() == normal && !background_trial_matches("Yuki"));
+        background_trial_available(true);
+        command("character Testecho"), frame(), frame(), frame();
+        CHECK(card_height() > offered && !background_trial_enabled() && !background_trial_matches("Testecho"));
+        toggle_trial();
+        CHECK(read(other_pref) == "1bad" && !background_trial_enabled());
+        command("character Testbravo"), frame(), frame(), frame();
+        CHECK(card_height() > offered && !background_trial_matches("Testbravo"));
+        CHECK(!background_trial_enabled() && read(first_pref) == "1");
+        command("hide"), frame();
+        shutdown();
+        init(nullptr, root.wstring());
+        background_trial_available(true);
+        CHECK(!background_trial_enabled());
+        command("character Testbravo"), frame();
+        CHECK(!is_open() && background_trial_enabled() && background_trial_matches("Testbravo"));
+        CHECK(read(profile) == before_trial && read(other) == before_other && !std::filesystem::exists(ini));
+        background_trial_available(false);
+        command("character Yuki");
         command("hide"), frame();
     }
     // Keys while a text box has the keyboard, as a keyboard hook has them (bit 30: was down, 31: let go, 29: with Alt).

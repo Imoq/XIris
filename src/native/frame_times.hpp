@@ -3,6 +3,7 @@
 #include <d3d12.h>
 #include <wrl/client.h>
 #include <array>
+#include <memory>
 #include <cstdint>
 #include <cstdio>
 #include <string>
@@ -28,12 +29,20 @@ public:
     // per frame). readbacks: GPU readback waits this frame (each waits for all GPU work so far) and the time they took.
     // submits: ExecuteCommandLists calls after the last frame's Present submission up to this one's, itself included.
     // handoff: this frame's hand-off n to the look helper (0: none), the key to the helper's look-times.csv.
+    struct Trial { unsigned mode=0, active=0, held=0, eligible=0, replay=0, saved=0, full=0, candidates=0, depth=0, skipped=0, fallback=0, bypass=0, early=0, model=0, ui=0, query=0, reused=0, native=0, clears=0, scenes=0, enabled=0, entered=0, checks=0, begins=0, before_device=0, alternate=0;
+        unsigned first_open=0, pending=0, pre_submits=0, auto_depth=0, window_copy=0, panel_skips=0; };
     struct Sample { uint64_t frame=0; int64_t qpc=0,interval=0,wall=0,cpu=0; uint64_t readbacks=0; double readback_us=0; Light light{}; Clock clock{};
                     uint32_t submits=0; uint64_t handoff=0; Ours ours{}; };
-    explicit FrameTimes(const std::wstring &directory)
-        : flag_(directory+L"\\frame-times.flag"), csv_(directory+L"\\frame-times.csv") {
+    explicit FrameTimes(const std::wstring &directory, DWORD trial_pid=0) {
+        auto stem=directory+L"\\frame-times";
+        if(trial_pid) {
+            stem+=L"-bg-"+std::to_wstring(trial_pid);
+            trial_.reset(new Trial[capacity]);
+        }
+        flag_=stem+L".flag"; csv_=stem+L".csv";
         LARGE_INTEGER f;QueryPerformanceFrequency(&f);frequency_=f.QuadPart;
     }
+    int64_t trial_start_cpu() const { return start_cpu_; }
     void start(uint64_t readbacks=0,double readback_us=0) {
         start_cpu_=cpu_ticks();LARGE_INTEGER q;QueryPerformanceCounter(&q);start_=q.QuadPart;
         start_readbacks_=readbacks;start_readback_us_=readback_us;
@@ -77,6 +86,13 @@ public:
     // Before the frame's last submit (the one that signals fence_after_submit).
     void gpu_resolve(ID3D12GraphicsCommandList *list,uint64_t completed,uint64_t fence_after_submit) {
         if(!gpu_heap_ || !list) return;
+        gpu_collect(completed);
+        gpu_pending(list,fence_after_submit);
+    }
+    // Poll completed samples even without a submit. A full picture can be more
+    // than one ring length (16 ticks) away during a 30/1 measurement.
+    void gpu_collect(uint64_t completed) {
+        if(!gpu_heap_ || completed==UINT64_MAX) return;
         for(unsigned i=0;i<gpu_slots;++i) {
             auto &slot=gpu_slots_[i];
             if(!slot.pending || slot.fence>completed) continue;
@@ -92,6 +108,8 @@ public:
                 float(span(HandoffEnd,WindowEnd))}};
             gpu_readback_->Unmap(0,&none);
         }
+    }
+    void gpu_pending(ID3D12GraphicsCommandList *list,uint64_t fence_after_submit) {
         auto &slot=gpu_slots_[frame_%gpu_slots];
         for(unsigned point=0,end;point<GpuPoints;point=end+1) {   // each run of marked points in one resolve
             for(end=point;end<GpuPoints && ((slot.mask>>end)&1);) ++end;
@@ -120,21 +138,29 @@ public:
     }
     // After the frame's Present: our CPU scopes into the row submitted() appended for it.
     void ours(uint64_t frame,const Ours &o) { auto &s=samples_[(next_+capacity-1)%capacity]; if(count_ && s.frame==frame) s.ours=o; }
+    void mark_trial(uint64_t frame, const Trial &tag) {
+        const size_t index=(next_+capacity-1)%capacity;
+        if(trial_ && count_ && samples_[index].frame==frame) trial_[index]=tag;
+    }
     void poll(uint64_t frame) {
         if(frame%30 || GetFileAttributesW(flag_.c_str())==INVALID_FILE_ATTRIBUTES) return;
         if(dump()) DeleteFileW(flag_.c_str());
     }
-    void append(Sample s) { samples_[next_]=s;next_=(next_+1)%capacity;if(count_<capacity) ++count_; }
+    void append(Sample s) { if(trial_) trial_[next_]={}; samples_[next_]=s;next_=(next_+1)%capacity;if(count_<capacity) ++count_; }
     bool dump() const {
         FILE *f=_wfopen(csv_.c_str(),L"w");if(!f) return false;
         // Columns are only ever added at the end: the readers look them up by name.
         fprintf(f,"frame,qpc,qpc_frequency,interval_ms,frame_wall_ms,thread_cpu_ms,readback_waits,readback_wait_ms,gpu_shadow_ms,gpu_owned_color_ms,gpu_motion_ms,gpu_handoff_ms,"
             "light_x,light_y,light_z,light_r,light_g,light_b,ambient,light_samples,clock_in,clock_used,smooth,arc_calls,arc_smoothed,arc_passed,"
             "cpu_snapshot_ms,cpu_registry_ms,cpu_scenery_ms,cpu_present_ms,cpu_uploads_ms,cpu_wait_ms,cpu_throttle_ms,submits,"
-            "gpu_frame_ms,gpu_precut_ms,gpu_cut_ms,gpu_wait_ms,gpu_post_ms,handoff_n,gpu_eye_scenery_ms,gpu_window_ms\n");
+            "gpu_frame_ms,gpu_precut_ms,gpu_cut_ms,gpu_wait_ms,gpu_post_ms,handoff_n,gpu_eye_scenery_ms,gpu_window_ms");
+        if(trial_) fputs(",bg_mode,bg_active,bg_held,bg_eligible,bg_cached,bg_saved,bg_full,bg_candidates,bg_depth,bg_skipped,bg_fallback,bg_bypass,bg_early,bg_model,bg_ui,bg_query,bg_reused,bg_native,bg_clears,bg_scenes,bg_enabled,bg_entered,bg_checks,bg_begins,bg_before_device,bg_alternate,bg_first_open,bg_pending,bg_pre_submits,bg_auto_depth,bg_window_copy,bg_panel_skips",f);
+        fputs("\n",f);
         const auto first=(next_+capacity-count_)%capacity;
         for(size_t n=0;n<count_;++n) {
-            const auto &s=samples_[(first+n)%capacity];
+            const auto index=(first+n)%capacity;
+            if(trial_ && !trial_[index].mode) continue;   // only the selected player
+            const auto &s=samples_[index];
             const auto &g=gpu_ring_[s.frame%capacity];const bool gpu=g.frame==s.frame;
             char shadow[32]="",color[32]="",motion[32]="",handoff[32]="",light[160]=",,,,,,",clock[32]=",";
             if(gpu && g.shadow_us>=0) snprintf(shadow,sizeof shadow,"%.6f",g.shadow_us/1000.);
@@ -156,7 +182,16 @@ public:
             const auto span=[&](unsigned i){ if(gpu && g.frame_us[i]>=0) fprintf(f,",%.6f",g.frame_us[i]/1000.); else fputs(",",f); };
             for(unsigned i=0;i<5;++i) span(i);
             if(s.handoff) fprintf(f,",%llu",s.handoff); else fputs(",",f);
-            span(5); span(6); fputs("\n",f);
+            span(5); span(6);
+            if(trial_) {
+                const auto &t=trial_[index];
+                fprintf(f,",%u,%u,%u,%u,%u,%u,%u,%u,%u,%u,%u,%u",t.mode,t.active,t.held,t.eligible,t.replay,t.saved,
+                    t.full,t.candidates,t.depth,t.skipped,t.fallback,t.bypass);
+                fprintf(f,",%u,%u,%u,%u,%u,%u,%u,%u,%u",t.early,t.model,t.ui,t.query,t.reused,t.native,t.clears,t.scenes,t.enabled);
+                fprintf(f,",%u,%u,%u,%u,%u",t.entered,t.checks,t.begins,t.before_device,t.alternate);
+                fprintf(f,",%u,%u,%u,%u,%u,%u",t.first_open,t.pending,t.pre_submits,t.auto_depth,t.window_copy,t.panel_skips);
+            }
+            fputs("\n",f);
         }
         const bool ok=!ferror(f);return fclose(f)==0 && ok;
     }
@@ -185,5 +220,6 @@ private:
     uint64_t start_readbacks_=0,previous_submits_=0,handoff_=0;double start_readback_us_=0;
     Light light_{}; Clock clock_{};
     std::wstring flag_,csv_;
+    std::unique_ptr<Trial[]> trial_;
 };
 }

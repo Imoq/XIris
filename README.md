@@ -1,5 +1,7 @@
 # XIris
 
+> **[Background 30/1 experiment, 04.8](docs/BACKGROUND-048.md)** — Source for review, field observations and offline tests. The download links below refer to upstream releases.
+
 [![Discord](https://img.shields.io/badge/Discord-Join-5865F2?logo=discord&logoColor=white)](https://discord.gg/BWa8JWFbDD)
 
 **A modern graphics engine for Final Fantasy XI.**

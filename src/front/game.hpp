@@ -16,6 +16,8 @@ namespace xi12::game
 	// operands) with a jump to hook. *trampoline runs the original. Returns false and changes nothing on failure.
 	struct Detour { uintptr_t target = 0; uint8_t saved[16] = {}; unsigned size = 0; void *trampoline = nullptr; void *hook = nullptr; bool installed = false; };
 	bool install(Detour &d, uintptr_t target, void *hook, unsigned bytes = 5);
+	// FFXI scene drawing only. Preserve the fixed entry's short conditional on both paths.
+	bool install_scene_draw(Detour &d, uintptr_t target, void *hook);
 	bool remove(Detour &d);   // false if someone else hooked on top of us, or the write failed (then ours stays as pass-through)
 	bool is_jump_to(uintptr_t at, const void *dest);
 

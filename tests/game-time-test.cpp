@@ -1,6 +1,9 @@
 // The game's clock as XIris keeps it (src/native/game_clock.hpp), offline: the tick every reader gets at steady and uneven frame
 // rates, a stall, and the frame limit's rate in each case.
 #include "game_clock.hpp"
+#include "background_pacer.hpp"
+#include "background_comparison.hpp"
+#include "background_scene.hpp"
 #include "guarded_read.hpp"
 #include <windows.h>
 #include <cmath>
@@ -9,6 +12,10 @@
 
 using xi12::native::read_guarded;
 using xi12::native::FrameLimit;
+using xi12::native::BackgroundPacer;
+using xi12::native::BackgroundScenePolicy;
+using xi12::native::BackgroundDraw;
+using xi12::native::BackgroundWatch;
 using xi12::native::GameStep;
 using xi12::native::PacedCountdown;
 using xi12::native::PhaseClock;
@@ -16,6 +23,24 @@ using xi12::native::WaitClock;
 int main() {
     unsigned checks = 0;
 #define CHECK(x) do { ++checks; if (!(x)) { std::printf("FAIL %d: %s\n", __LINE__, #x); return 1; } } while (0)
+#include "background-pacer-checks.inl"
+#include "background-scene-checks.inl"
+#include "background-comparison-checks.inl"
+    {
+        xi12::native::BackgroundClears clears;
+        int images[7]{};
+        clears.remember(1,&images[0],true);
+        clears.remember(1,&images[1],true);
+        clears.remember(1,&images[0],true);
+        clears.remember(1,&images[2],false);
+        CHECK(clears.seen(1,&images[0],true) && clears.seen(1,&images[2],false));
+        CHECK(!clears.seen(1,&images[0],false) && !clears.seen(1,&images[2],true));
+        CHECK(!clears.seen(1,nullptr,true) && !clears.seen(2,&images[0],true));
+        for (int i=3;i<=5;++i) clears.remember(1,&images[i],true);
+        CHECK(clears.seen(1,&images[4],true) && !clears.seen(1,&images[5],true));
+        clears.remember(2,&images[6],false);
+        CHECK(!clears.seen(2,&images[0],true) && clears.seen(2,&images[6],false));
+    }
     // A steady rate held by the limit: whole 60ths only, the game's own 60 a second, and spread evenly.
     for (const double rate : {165.0, 144.0, 120.0, 60.0, 45.0, 30.0}) {
         GameStep s;

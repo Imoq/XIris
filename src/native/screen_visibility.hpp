@@ -16,6 +16,11 @@ struct Image;
 bool install_screen_visibility(Device *device, unsigned mode, bool every_frame);
 void remove_screen_visibility(Device *device);
 void screen_visibility_frame_end(Device *device);
+// Private trial, game thread only. Start a new answer set before each full draw,
+// close it in screen_visibility_frame_end, and drop it on every scope exit.
+bool background_visibility_ready(Device *device);
+void background_visibility_begin(Device *device);
+void background_visibility_reset(Device *device);
 // The world picture changed size: no result from before this frame is served, as after a camera jump.
 void screen_visibility_jump(uint64_t from_frame);
 // The test whose own drawing is running now: its rectangle in the scratch picture's pixels (x0, y0, x1, y1, as the game
