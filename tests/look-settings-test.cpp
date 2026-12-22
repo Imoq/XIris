@@ -301,17 +301,21 @@ int main() {
         CHECK(r.material_maps == 1.25f && told.empty());
         // The frame limit: the screen at start, live, in the values and the ini; the old test aid read where it is alone.
         LookOptions fl = look_start();
-        CHECK(fl.fps_limit == 1 && fl.fps_background == 0 && look_values(fl).find("\nfps_limit=1\nfps_background=0\n") != std::string::npos);
+        CHECK(fl.fps_limit == 1 && fl.fps_background == 0 && look_values(fl).find("\nfps_limit=1\nrender_fps=0\nrender_background=0\nfps_background=0\n") != std::string::npos);
         CHECK(look_apply_command(fl, "fps 60") && fl.fps_limit == 60 && look_same_picture(fl, look_start()) && !(fl == look_start()));
         CHECK(look_describe(fl).find("the frame rate held at 60") != std::string::npos);
         CHECK(look_apply_command(fl, "fps off") && fl.fps_limit == 0 && look_apply_command(fl, "fps screen") && fl.fps_limit == 1);
         CHECK(!look_apply_command(fl, "fps 19") && !look_apply_command(fl, "fps 1001") && !look_apply_command(fl, "fps fast") && fl.fps_limit == 1);
         CHECK(look_apply_command(fl, "fps background 30") && fl.fps_background == 30 && !look_apply_command(fl, "fps background screen"));
         CHECK(look_describe(fl).find("(30 behind other windows)") != std::string::npos);
-        ini = {{"native.fps_limit", "144"}, {"native.fps_background", "20"}};
+        CHECK(look_apply_command(fl, "fps render 15") && look_apply_command(fl, "fps renderbg 10"));
+        CHECK(fl.render_fps == 15 && fl.render_background == 10 && fl.fps_background == 30 && look_same_picture(fl, look_start()));
+        CHECK(!look_apply_command(fl, "fps render 4") && !look_apply_command(fl, "fps renderbg screen"));
+        CHECK(look_apply_command(fl, "fps render off") && fl.render_fps == 0 && fl.render_background == 10);
+        ini = {{"native.fps_limit", "144"}, {"native.fps_background", "20"}, {"native.render_fps", "30"}, {"native.render_background", "10"}};
         r = look_start();
         look_read_ini(r, get, complain);
-        CHECK(r.fps_limit == 144 && r.fps_background == 20 && told.empty());
+        CHECK(r.fps_limit == 144 && r.fps_background == 20 && r.render_fps == 30 && r.render_background == 10 && told.empty());
         ini = {{"native.max_fps", "400"}};
         r = look_start();
         look_read_ini(r, get, complain);

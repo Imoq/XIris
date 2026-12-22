@@ -132,7 +132,7 @@ Image *look_proxy_depth(bool tests) {
 // ---- the cut: the game's final copy, and its copy into the menu picture -------------------------------------------
 static void __fastcall look_copy(uintptr_t stream,void *,uintptr_t source,DWORD color,const void *from,const void *to) {
     auto *self=look_device_;
-    const bool on=self && self->look_used_.look;   // decided at Present; off: the game's copy, untouched
+    const bool on=self && self->game_time_.draw_frame() && (self->look_used_.look || self->game_time_.render_limited());   // learn the world target even with effects off
     if (on) { self->flush_ui(); self->final_copy_scope_=true; }
     reinterpret_cast<void(__thiscall *)(uintptr_t,uintptr_t,DWORD,const void *,const void *)>(look_copy_original_)(stream,source,color,from,to);
     if (on) { self->flush_ui(); self->final_copy_scope_=false; self->after_final_copy_=true; }
@@ -525,7 +525,7 @@ void look_frame_end() {
     if (vr && want.look && want.vr_spacewarp) { if (!want.helper) want.helper=HelperOn; want.motion=1; }
     look_off_reason_=nullptr;
     if (want.look && vr) { want.world=0; want.names_after=0; }
-    else if (want.look && !look_hooks_tried_) install_look_hooks();
+    else if (!vr && (want.look || look_.render_fps || look_.render_background) && !look_hooks_tried_) install_look_hooks();
     if (want.look && !vr && !look_off_reason_ && !look_copy_ready_) look_off_reason_=look_unavailable_;
     if (look_off_reason_) { want.look=0; want=look_effective(want); }
     if (!look_names_ready_ || names_failed_) want.names_after=0;

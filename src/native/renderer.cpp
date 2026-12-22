@@ -1120,11 +1120,11 @@ namespace xi12::native
 		state = to;
 	}
 
-	void Renderer::present(ID3D12Resource *backbuffer, D3D12_RESOURCE_STATES &bb_state, VrProducer *producer)
+	void Renderer::present(ID3D12Resource *backbuffer, D3D12_RESOURCE_STATES &bb_state, VrProducer *producer, bool display)
 	{
 		ensure_open();
 		ID3D12Resource *target = nullptr;
-		if (swap && SUCCEEDED(swap->GetBuffer(swap->GetCurrentBackBufferIndex(), IID_PPV_ARGS(&target))) && target) {   // (none: a lost card)
+		if (display && swap && SUCCEEDED(swap->GetBuffer(swap->GetCurrentBackBufferIndex(), IID_PPV_ARGS(&target))) && target) {   // (none: a lost card)
 			D3D12_RESOURCE_STATES target_state = D3D12_RESOURCE_STATE_PRESENT;
 			if (hdr) {   // (screen_hdr.cpp)
 				transition(backbuffer, bb_state, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
@@ -1152,6 +1152,8 @@ namespace xi12::native
 		if (producer)
 			producer->publish_copy();
 		if (frame_times) frame_times->submitted(frame, stats_readback_waits, stats_readback_us, stats_submits);
+		// Resource uploads, queries and fence retirement still run on game-only ticks.
+		if (!display) { frame_end(); return; }
 		// Not on a lost device either: an overlay hooked into Present would still send it work each frame, and the driver
 		// keeps that (about 450 KB a frame, issue 294).
 		const HRESULT hr = swap && !lost_ ? swap->Present(sync_interval, (sync_interval == 0 && tearing) ? DXGI_PRESENT_ALLOW_TEARING : 0)

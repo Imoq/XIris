@@ -335,6 +335,7 @@ struct LookOptions {
     // screen holds it; else a little under its refresh), or 20 to 1000 frames a second; and behind other windows (0 as in
     // front, else 5 to 1000). Out of the world the game is never run faster than 60.
     uint32_t fps_limit = 1, fps_background = 0;
+    uint32_t render_fps = 0, render_background = 0;
     uint32_t cutscene_speed = 1;   // cutscenes played this many times as fast (1 normal, to 6; game_time.cpp)
     // Frame generation (the helper; flat only): the frames made between each two the game draws, 0 off, 1 2x, 2 3x, 3 4x (no
     // more than the maker allows: fewer then), shown evenly between them, the interface laid over each; the frame limit holds
@@ -540,6 +541,8 @@ inline constexpr LookSetting kLookSettings[] = {
     look_number("material_maps", "traced maps", "native.material_maps", &LookOptions::material_maps, 0, 1.25f).capped(),
     look_switch("material_check", "traced mapscheck", nullptr, &LookOptions::material_check),
     look_choice("fps_limit", &LookOptions::fps_limit),   // off, screen or 20 to 1000 (and native.max_fps)
+    look_choice("render_fps", &LookOptions::render_fps),
+    look_choice("render_background", &LookOptions::render_background),
     look_choice("fps_background", &LookOptions::fps_background),   // "fps background off|5 to 1000"
     look_choice("cutscene_speed", &LookOptions::cutscene_speed),   // "cutscene off|2 to 6"
     look_choice("framegen", &LookOptions::framegen),   // off, 2x, 3x, 4x (a new try of the helper)

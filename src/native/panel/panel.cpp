@@ -1734,7 +1734,7 @@ void fps_window(bool overlay) {
         int n = snprintf(line, sizeof line, "FPS %.0f", fps_frames / (s - fps_since));
         const std::string kind = value("state_shown");
         const double shown = num(values, "state_shown_fps");
-        if ((kind == "fg" || kind == "sw") && shown > 0) snprintf(line + n, sizeof line - n, "\n%s %.0f", kind == "fg" ? "FG" : "SW", shown);
+        if ((kind == "fg" || kind == "sw" || kind == "render") && shown > 0) snprintf(line + n, sizeof line - n, "\n%s %.0f", kind == "fg" ? "FG" : kind == "render" ? "Render" : "SW", shown);
         fps_text = line, fps_since = s, fps_frames = 0;
     }
     if (!overlay || fps_text.empty()) return;

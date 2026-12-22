@@ -197,7 +197,7 @@ struct SunBodyPool::Sink {
 };
 
 void SunBodyPool::frame(Renderer &r, LookLink &link, OwnedActorRenderer &actors, const SceneRegistry &scene,
-                        const DirectX::XMFLOAT3 &eye, look::Slot &slot) {
+                        const DirectX::XMFLOAT3 &eye, look::Slot &slot, uint64_t picture) {
     static const double tick_ms = [] { LARGE_INTEGER f; QueryPerformanceFrequency(&f); return 1000.0 / double(f.QuadPart); }();
     LARGE_INTEGER started, ended;
     QueryPerformanceCounter(&started);
@@ -230,7 +230,7 @@ void SunBodyPool::frame(Renderer &r, LookLink &link, OwnedActorRenderer &actors,
         slot.bodies_pool = serial_;
         copies_.clear();
         Sink sink{*this, r, slot};
-        ledger_.frame(r.frame + 1, ins_, sink);   // (frame numbers from 1: a new record holds 0)
+        ledger_.frame(picture + 1, ins_, sink);   // (frame numbers from 1: a new record holds 0)
         // The positions copies, on the open list (after any submission the uploads made): the pool and each skin output
         // ready for them, and back.
         if (!copies_.empty()) {

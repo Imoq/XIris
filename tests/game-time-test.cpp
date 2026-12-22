@@ -16,6 +16,46 @@ using xi12::native::WaitClock;
 int main() {
     unsigned checks = 0;
 #define CHECK(x) do { ++checks; if (!(x)) { std::printf("FAIL %d: %s\n", __LINE__, #x); return 1; } } while (0)
+    {
+        FrameLimit limit;
+        limit.in_world = true;
+        limit.setting = 60;
+        xi12::native::RenderClock render;
+        CHECK(limit.render_rate() == 0 && render.due(0, 0) && render.due(0, 0));
+        limit.render_background = 10;
+        CHECK(limit.render_rate() == 0);
+        limit.in_front = false;
+        CHECK(limit.per_second() == 60 && limit.render_rate() == 10);
+        GameStep game;
+        double ticks = 0;
+        for (int i = 0; i < 600; ++i) {
+            ticks += game.next(1.0 / limit.per_second());
+            CHECK(render.due(limit.render_rate(), 1.0 / 60) == (i % 6 == 0));
+        }
+        CHECK(ticks == 600);
+        limit.in_front = true;
+        limit.render_front = 17;
+        int pictures = 0;
+        for (int i = 0; i < 600; ++i) pictures += render.due(limit.render_rate(), 1.0 / 60);
+        CHECK(pictures == 170);
+        CHECK(render.due(10, 0) && render.due(10, 2) && !render.due(10, 0.01));
+        CHECK(render.due(0, 0));
+        CHECK(render.due(1, 0) && !render.due(1, 0.6));
+        render.reset();
+        CHECK(!render.due(1, 0.6) && render.due(1, 0.5));
+        limit.setting = 1;
+        limit.vsync = true;
+        limit.refresh = 120;
+        CHECK(limit.per_second() == 120);
+        limit.vr = true;
+        CHECK(limit.render_rate() == 0);
+        limit.vr = false;
+        limit.shown = 2;
+        CHECK(limit.render_rate() == 0);
+        limit.shown = 1;
+        limit.in_world = false;
+        CHECK(limit.render_rate() == 0);
+    }
     // A steady rate held by the limit: whole 60ths only, the game's own 60 a second, and spread evenly.
     for (const double rate : {165.0, 144.0, 120.0, 60.0, 45.0, 30.0}) {
         GameStep s;

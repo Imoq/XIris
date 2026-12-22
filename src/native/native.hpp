@@ -208,7 +208,7 @@ namespace xi12::native
 		void release_later(IUnknown *obj);
 
 		// present helpers
-		void present(ID3D12Resource *backbuffer, D3D12_RESOURCE_STATES &bb_state, VrProducer *producer = nullptr);
+		void present(ID3D12Resource *backbuffer, D3D12_RESOURCE_STATES &bb_state, VrProducer *producer = nullptr, bool display = true);
 		// Frame generation's Present (frame_presenter.hpp): the frame's work submitted, counted and held as present() does it,
 		// but the screen is the presenter's: `show` gets the fence value the frame's pictures are drawn by.
 		template <class Show> void present_shown(Show show)

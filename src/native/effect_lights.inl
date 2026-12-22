@@ -375,14 +375,14 @@ EffectLightNow effect_light_enter(uintptr_t element) {
         if(group==EffectGlows || group==EffectEmotes) effect_light_source_=s.script;   // (each character's its own light)
         if(group && s.file) {
             if(effect_leftovers_.size()>=512)   // (the long gone, now and then)
-                for(auto i=effect_leftovers_.begin(); i!=effect_leftovers_.end();) i=r_.frame-i->second.frame>=600 ? effect_leftovers_.erase(i) : std::next(i);
-            effect_leftovers_[s.file]={group,uint32_t(who),r_.frame,{s.actors[0],s.actors[1]}};
+                for(auto i=effect_leftovers_.begin(); i!=effect_leftovers_.end();) i=picture_frame()-i->second.frame>=600 ? effect_leftovers_.erase(i) : std::next(i);
+            effect_leftovers_[s.file]={group,uint32_t(who),picture_frame(),{s.actors[0],s.actors[1]}};
         }
         effect_light_actors_[0]=s.actors[0]; effect_light_actors_[1]=s.actors[1];
     } else if(s.ended && s.file) {
         const auto left=effect_leftovers_.find(s.file);
         if(left!=effect_leftovers_.end()) {
-            if(r_.frame-left->second.frame<600) {   // (10 s at 60 FPS)
+            if(picture_frame()-left->second.frame<600) {   // (10 s at 60 FPS)
                 group=left->second.group,who=EffectWho(left->second.who);
                 effect_light_actors_[0]=left->second.actors[0]; effect_light_actors_[1]=left->second.actors[1];
             }

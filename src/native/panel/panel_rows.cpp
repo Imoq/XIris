@@ -72,6 +72,8 @@ const std::unordered_map<std::string, Form> &commands() {
             { "preset", cmd("preset", word(1, { "low", "medium", "high", "ultra", "off" }, "off")) },
             { "world", [](const std::string &s) { const double v = number_or(s, 100); return "world " + (v == 0 ? "game" : v == 100 ? "screen" : tostring(v)); } },
             { "fps_limit", [](const std::string &s) { const double v = number_or(s, 1); return "fps " + (v == 0 ? "off" : v == 1 ? "screen" : tostring(v)); } },
+            { "render_fps", [](const std::string &s) { const double v = number_or(s, 0); return "fps render " + (v == 0 ? "off" : tostring(v)); } },
+            { "render_background", [](const std::string &s) { const double v = number_or(s, 0); return "fps renderbg " + (v == 0 ? "off" : tostring(v)); } },
             { "fps_background", [](const std::string &s) { const double v = number_or(s, 0); return "fps background " + (v == 0 ? "off" : tostring(v)); } },
             { "cutscene_speed", [](const std::string &s) { const double v = number_or(s, 1); return "cutscene " + (v <= 1 ? "off" : tostring(v)); } },
             { "dlss", cmd("dlss", word(0, DLSS, "off")) }, { "vr_dlss", cmd("dlss vr", word(0, DLSS, "quality")) },
@@ -229,17 +231,21 @@ std::vector<Row> display(const C &c) {
     const bool upscaled = c.num("dlss") >= 2;
     const bool timing_off = c.is("state_timing", "off");
     return {
-        toggle("vsync", "V-Sync", "Synchronizes frames with your display's refresh rate to reduce screen tearing. Max FPS still applies.").vr_why("In VR, the headset controls the refresh rate."),
-        choice("fps_limit", "Max FPS", { { 0, "Unlimited" }, { 1, "Match Display" }, { 30, "30" }, { 60, "60" }, { 90, "90" },
-            { 120, "120" }, { 144, "144" }, { 165, "165" }, { 240, "240" }, { 360, "360" } }, std::string("Limits displayed FPS without changing game speed. Match "
+        toggle("vsync", "V-Sync", "Synchronizes frames with your display's refresh rate to reduce screen tearing. Foreground Engine FPS still applies.").vr_why("In VR, the headset controls the refresh rate."),
+        choice("fps_limit", "Foreground Engine FPS", { { 0, "Unlimited" }, { 1, "Match Display" }, { 30, "30" }, { 60, "60" }, { 90, "90" },
+            { 120, "120" }, { 144, "144" }, { 165, "165" }, { 240, "240" }, { 360, "360" } }, std::string("Limits game updates without changing game speed. Match "
                 "Display follows the display's refresh rate with V-Sync, or stays slightly below it without V-Sync. "
                 "Generated frames count toward this limit; outside the game world, FPS is capped at 60.")
             + (c.vr ? " In VR, the headset's refresh rate is used." : "")).off(timing_off),
         state(timing_off ? f(tr("XIris frame timing is unavailable: %s. FPS limits and Cutscene Speed are unavailable."), c.said("state_timing_why").c_str()) : ""),
         state(c.is("state_timing", "on") && c.has("state_smooth")
             ? f(tr("Frame-rate-independent timing: %s game routines adjusted."), c.str("state_smooth", "").c_str()) : ""),
-        choice("fps_background", "Background FPS", { { 0, "Same as Max FPS" }, { 5, "5 FPS" }, { 10, "10 FPS" }, { 15, "15 FPS" }, { 30, "30 FPS" }, { 60, "60 FPS" } },
-            "Limits the frame rate when the game window is not active.").indent(1).off(timing_off),
+        choice("fps_background", "Background Engine FPS", { { 0, "Same as Foreground" }, { 5, "5 FPS" }, { 10, "10 FPS" }, { 15, "15 FPS" }, { 30, "30 FPS" }, { 60, "60 FPS" } },
+            "Limits game updates while inactive. This cannot exceed Foreground Engine FPS.").indent(1).off(timing_off),
+        choice("render_fps", "Foreground Render FPS", { { 0, "Off" }, { 5, "5" }, { 10, "10" }, { 15, "15" }, { 20, "20" }, { 30, "30" }, { 45, "45" }, { 60, "60" } },
+            "Limits pictures while active. Foreground Engine FPS still controls game updates. In-world only, without VR or Frame Generation.").off(timing_off || c.vr || c.num("framegen") > 0),
+        choice("render_background", "Background Render FPS", { { 0, "Off" }, { 5, "5" }, { 10, "10" }, { 15, "15" }, { 20, "20" }, { 30, "30" }, { 45, "45" }, { 60, "60" } },
+            "Limits pictures while inactive. Leave Background Engine FPS at Same as Foreground to keep the same update rate.").indent(1).off(timing_off || c.vr || c.num("framegen") > 0),
         toggle("show_fps", "FPS Counter", "Displays a movable FPS counter. With Frame Generation or VR Spacewarp, a second "
             "number shows the total displayed FPS, including generated or warped frames. Toggle it with /xiris fps "
             "(//xiris fps in Windower)."),
@@ -829,7 +835,7 @@ struct Page { const char *word, *title, *group; std::vector<Section> sections; }
 const std::vector<Page> &layout() {
     static const std::vector<Page> list = {
         { "display", "Display", "Picture", {
-            { "Frame Rate", nullptr, { "vsync", "fps_limit", ">fps_background", "show_fps", ">show_times" } },
+            { "Frame Rate", nullptr, { "vsync", "fps_limit", ">fps_background", "render_fps", ">render_background", "show_fps", ">show_times" } },
             { "Frame Generation", nullptr, { "framegen", ">framegen_by" } },
             { "HDR", "hdr", { "hdr_white", "hdr_peak", "hdr_sun", "hdr_sky" } },
             { "Cutscenes", nullptr, { "cutscene_speed" } } } },
@@ -1177,7 +1183,7 @@ std::string command(const std::string &key, const std::string &value) {
 // after it), what shapes the sun (its cut-outs, its characters, the tuning) before the sun, what path tracing needs before
 // path tracing, DLSS last.
 const std::vector<std::string> &order() {
-    static const std::vector<std::string> list = { "look", "preset", "world", "vsync", "hdr", "hdr_white", "hdr_peak", "hdr_sun", "hdr_sky", "fps_limit", "fps_background", "cutscene_speed",
+    static const std::vector<std::string> list = { "look", "preset", "world", "vsync", "hdr", "hdr_white", "hdr_peak", "hdr_sun", "hdr_sky", "fps_limit", "fps_background", "render_fps", "render_background", "cutscene_speed",
         "detail", "aniso", "sharpen", "picture_brightness", "picture_contrast", "picture_dark", "picture_color", "picture_warmth", "cel", "cel_outline", "cel_width", "cel_detail", "cel_fade", "cel_shade", "cel_tones",
         "rock_soft", "sun_size", "sun_soft", "sun_maps", "sun_tilt", "night",
         "bounce_strength", "bounce_sky", "bounce_back", "bounce_colour", "bounce_lamp_strength",
@@ -1199,7 +1205,7 @@ bool local(const std::string &key) { return key == "show_fps" || key == "show_ti
 // What a settings code carries: the look. Left out: this PC's own (`own`: its frame rate, upscaling and VR settings, and
 // HDR's switch and two brightness values, which describe the player's screen; the two HDR look dials are shared).
 bool shared(const std::string &key) {
-    static const std::vector<std::string> own = { "vsync", "hdr", "hdr_white", "hdr_peak", "fps_limit", "fps_background", "upscaler", "dlss",
+    static const std::vector<std::string> own = { "vsync", "hdr", "hdr_white", "hdr_peak", "fps_limit", "fps_background", "render_fps", "render_background", "upscaler", "dlss",
         "vr_dlss", "vr_edge", "vr_spacewarp", "vr_ahead", "framegen_by", "framegen" };
     return remembered(key) && !local(key) && std::find(own.begin(), own.end(), key) == own.end();
 }

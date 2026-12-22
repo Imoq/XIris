@@ -261,6 +261,7 @@ void GameTime::frame(FrameLimit limit, HWND window, long player, uintptr_t entit
     QueryPerformanceCounter(&now);
     const double seconds = double(now.QuadPart - last_.QuadPart) / double(frequency_.QuadPart);
     last_ = now;
+    draw_ = render_.due(other_tool_ ? 0 : limit.render_rate(), seconds);
     const double whole = step_.next(seconds, other_tool_ ? 1 : cutscene_speed(entity, cutscene, limit.in_world));
     smooth_frame(step_.smooth, whole, step_.carry_before, step_.real, !other_tool_, player);
     g_move_block[kMoveTicks] = float(smooth_move_real() ? step_.real : whole);   // (your own movement: never sped up)
