@@ -20,7 +20,7 @@ void init(HWND window, const std::wstring &dll_folder);
 void shutdown();
 // Once a frame at Present, the interface `width` x `height` pixels (the back buffer): this frame's windows, or nullptr when
 // none shows (nothing is drawn or read then).
-ImDrawData *frame(unsigned width, unsigned height);
+ImDrawData *frame(unsigned width, unsigned height, bool draw = true);
 // "panel ..." (xi12_look_command, without "panel"): 1 when understood. Done at the next frame, whatever thread asks.
 //   ""  open or close         "hide"  close          "<page word>"  open on a page ("light", "lamps", "vr", ...)
 //   "find <words>"  open on the settings they find

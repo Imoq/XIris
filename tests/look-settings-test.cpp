@@ -316,6 +316,13 @@ int main() {
         r = look_start();
         look_read_ini(r, get, complain);
         CHECK(r.fps_limit == 144 && r.fps_background == 20 && r.render_fps == 30 && r.render_background == 10 && told.empty());
+        ini = {{"native.render_background", "1"}};
+        look_read_ini(r, get, complain);
+        CHECK(r.render_background == 1 && told.empty());
+        CHECK(look_apply_command(fl, "fps renderbg 1") && fl.render_background == 1);
+        CHECK(!look_apply_command(fl, "fps renderbg -1") && !look_apply_command(fl, "fps renderbg 1001"));
+        CHECK(look_apply_command(fl, "fps renderbg 0") && fl.render_background == 0);
+        CHECK(look_apply_command(fl, "fps renderbg off") && fl.render_background == 0);
         ini = {{"native.max_fps", "400"}};
         r = look_start();
         look_read_ini(r, get, complain);

@@ -11,8 +11,11 @@ namespace xi12::native {
 struct RenderClock {
     uint32_t rate = 0;
     double phase = 0;
-    bool due(uint32_t fps, double seconds) {
-        if (!fps || fps != rate) {
+    bool was_in_front = true;
+    bool due(uint32_t fps, double seconds, bool in_front = true) {
+        const bool regained = in_front && !was_in_front;
+        was_in_front = in_front;
+        if (!fps || fps != rate || regained) {
             rate = fps;
             phase = 0;
             return true;

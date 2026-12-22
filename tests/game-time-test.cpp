@@ -33,16 +33,23 @@ int main() {
             CHECK(render.due(limit.render_rate(), 1.0 / 60) == (i % 6 == 0));
         }
         CHECK(ticks == 600);
+        limit.render_background = 1;
+        for (int i = 0; i < 120; ++i)
+            CHECK(render.due(limit.render_rate(), 1.0 / 60, limit.in_front) == (i % 60 == 0));
+        limit.render_front = 1;
         limit.in_front = true;
+        CHECK(render.due(limit.render_rate(), 0.001, limit.in_front));
+        CHECK(!render.due(1, 0.1, true));
+        limit.render_background = 10;
         limit.render_front = 17;
         int pictures = 0;
         for (int i = 0; i < 600; ++i) pictures += render.due(limit.render_rate(), 1.0 / 60);
         CHECK(pictures == 170);
         CHECK(render.due(10, 0) && render.due(10, 2) && !render.due(10, 0.01));
         CHECK(render.due(0, 0));
-        CHECK(render.due(1, 0) && !render.due(1, 0.6));
+        CHECK(render.due(1, 0, false) && !render.due(1, 0.6, false));
         render.reset();
-        CHECK(!render.due(1, 0.6) && render.due(1, 0.5));
+        CHECK(!render.due(1, 0.6, false) && render.due(1, 0.5, false) && render.due(1, 0.01, true));
         limit.setting = 1;
         limit.vsync = true;
         limit.refresh = 120;

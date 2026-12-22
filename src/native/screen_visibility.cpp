@@ -88,6 +88,7 @@ struct Entry {
     int8_t last[3]{-1, -1, -1};
 };
 struct KindStats {
+    uint64_t skipped_served;
     uint64_t tests, visible, served, waited, empty, copies, late, late_reveal, late_hide, late_value;
     // phase: answered from the original's own test frame (characters); latest: from the latest result (the others,
     // and characters whose phase result was missing); against this frame: ours against this frame's waited answer,
@@ -157,6 +158,8 @@ std::array<Slot, slot_count> slots;
 Slot *current;
 Active *active;
 std::unordered_map<uint64_t, Entry> entries;
+// In answer mode all copy ages, slots and camera jumps use pictures. Audit keeps renderer ticks.
+uint64_t picture = 0;
 uint64_t frame = UINT64_MAX, jump_frame = 0, logged = 0, pruned = 0;
 Camera last_camera{};
 bool have_camera;
@@ -642,7 +645,7 @@ void begin_frame(Renderer &r) {
         thin_window.ours_visible += frame_thin_ours;
     }
     frame_glows = frame_thin = frame_waits = frame_thin_game = frame_thin_ours = 0;
-    frame = r.frame;
+    frame = mode == 1 ? picture : r.frame;
     if (mode == 2 && !watch_names.empty()) {
         LARGE_INTEGER now, f;
         QueryPerformanceCounter(&now);
@@ -737,12 +740,12 @@ void log_stats(const char *when) {
         const auto &s = stats[k];
         if (!s.tests)
             continue;
-        log("native: visibility answering %s frame=%llu mode=%u caller=%s tests=%llu visible=%llu served=%llu waited=%llu"
+        log("native: visibility answering %s frame=%llu mode=%u caller=%s tests=%llu visible=%llu served=%llu skipped=%llu waited=%llu"
             " empty=%llu copies=%llu answer_age_1/2/3=%llu/%llu/%llu audit: late=%llu late_reveal=%llu late_hide=%llu"
             " late_value=%llu phase=%llu latest=%llu against_this_frame_reveal=%llu against_this_frame_hide=%llu"
             " no_reference=%llu after_jump_ahead=%llu thin=%llu thin_late=%llu thin_steady=%llu thin_steady_late=%llu", when,
             frame, mode, kind_names[k], s.tests,
-            s.visible, s.served, s.waited, s.empty, s.copies, s.age[1], s.age[2], s.age[3], s.late, s.late_reveal, s.late_hide,
+            s.visible, s.served, s.skipped_served, s.waited, s.empty, s.copies, s.age[1], s.age[2], s.age[3], s.late, s.late_reveal, s.late_hide,
             s.late_value, s.phase, s.latest, s.fresh_reveal, s.fresh_hide, s.no_reference, s.ahead, s.thin, s.thin_late,
             s.thin_steady, s.thin_steady_late);
     }
@@ -845,11 +848,24 @@ uint32_t __fastcall test(void *self, void *, const float *rect, uint32_t z, uint
     if (!mode || !owner || active || visual_read)
         return game();
     Renderer &r = renderer_of(owner);
-    if (r.frame != frame)
+    const bool skipped = mode == 1 && !draw_frame_of(owner);
+    if (!skipped && (mode == 1 ? picture : r.frame) != frame)
         begin_frame(r);
     const Kind kind = kind_of(caller);
     auto &ks = stats[kind];
     ++ks.tests;
+    const uint64_t key = uint64_t(caller) << 32 | reinterpret_cast<uintptr_t>(self);
+    if (skipped) {
+        for (const auto &slot : slots)
+            if (!slot.consumed && slot.resolved) { poll(r); break; }
+        const auto it = entries.find(key);
+        const Copy *known = it == entries.end() ? nullptr : latest_copy(it->second);
+        const uint32_t answer = known && known->frame >= jump_frame ? count(known->texels)
+            : (kind == Character || kind == Door ? 256u : 0u);
+        ++ks.skipped_served;
+        if (answer) ++ks.visible;
+        return answer;
+    }
     OtherCaller *oc = kind == Other ? other_caller(caller) : nullptr;
     if (oc)
         ++oc->tests;
@@ -858,7 +874,6 @@ uint32_t __fastcall test(void *self, void *, const float *rect, uint32_t z, uint
         log_stats("running");
     }
 
-    const uint64_t key = uint64_t(caller) << 32 | reinterpret_cast<uintptr_t>(self);
     Entry &entry = entries[key];
     const bool continuing = entry.asked != UINT64_MAX && entry.asked + 1 == frame;
     // Characters (while tested every frame by us): the answer the unchanged game would show. In a frame where it tests
@@ -1248,6 +1263,7 @@ bool install_screen_visibility(Device *device, unsigned next, bool every_frame) 
     entries.clear();
     current = nullptr;
     active = nullptr;
+    picture = jump_frame = pruned = 0;
     frame = UINT64_MAX;
     others = {};
     for (unsigned k = 0; k < Kinds; ++k) {
@@ -1330,6 +1346,7 @@ void remove_screen_visibility(Device *device) {
 }
 
 void screen_visibility_jump(uint64_t from_frame) {
+    if (mode == 1) from_frame = picture;
     if (from_frame > jump_frame) jump_frame = from_frame;
 }
 bool screen_visibility_test_rect(const Device *device, float rect[4]) {
@@ -1341,7 +1358,9 @@ void screen_visibility_log(const char *when) {
     if (owner) log_stats(when);
 }
 void screen_visibility_frame_end(Device *device) {
-    if (owner != device || !current)
+    if (owner != device) return;
+    if (mode == 1 && draw_frame_of(device)) ++picture;
+    if (!current)
         return;
     if (!current->tests.empty())
         current->fence = renderer_of(device).pending_value();

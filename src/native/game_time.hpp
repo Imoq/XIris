@@ -52,7 +52,7 @@ public:
     }
     static const EntityRanges &entity_ranges() { return ranges_; }   // (all 0: not found)
 private:
-    void wait(double per_second);
+    void wait(double per_second, bool precise);
     double cutscene_speed(uintptr_t entity, uint32_t setting, bool in_world);
     GameStep step_{};
     RenderClock render_{};

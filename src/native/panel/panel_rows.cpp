@@ -244,7 +244,7 @@ std::vector<Row> display(const C &c) {
             "Limits game updates while inactive. This cannot exceed Foreground Engine FPS.").indent(1).off(timing_off),
         choice("render_fps", "Foreground Render FPS", { { 0, "Off" }, { 5, "5" }, { 10, "10" }, { 15, "15" }, { 20, "20" }, { 30, "30" }, { 45, "45" }, { 60, "60" } },
             "Limits pictures while active. Foreground Engine FPS still controls game updates. In-world only, without VR or Frame Generation.").off(timing_off || c.vr || c.num("framegen") > 0),
-        choice("render_background", "Background Render FPS", { { 0, "Off" }, { 5, "5" }, { 10, "10" }, { 15, "15" }, { 20, "20" }, { 30, "30" }, { 45, "45" }, { 60, "60" } },
+        choice("render_background", "Background Render FPS", { { 0, "Off" }, { 1, "1" }, { 2, "2" }, { 5, "5" }, { 10, "10" }, { 15, "15" }, { 20, "20" }, { 30, "30" }, { 45, "45" }, { 60, "60" } },
             "Limits pictures while inactive. Leave Background Engine FPS at Same as Foreground to keep the same update rate.").indent(1).off(timing_off || c.vr || c.num("framegen") > 0),
         toggle("show_fps", "FPS Counter", "Displays a movable FPS counter. With Frame Generation or VR Spacewarp, a second "
             "number shows the total displayed FPS, including generated or warped frames. Toggle it with /xiris fps "

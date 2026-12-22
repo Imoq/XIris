@@ -34,6 +34,7 @@
 #include "sm1.hpp"
 #include "effect_coordinates.hpp"
 #include "screen_visibility.hpp"
+#include "ui_surface.hpp"
 #include "scene_registry.hpp"
 #include "actor_scheduler.hpp"
 #include "scenery_renderer.hpp"
@@ -759,6 +760,17 @@ namespace xi12::native
 			replay_flush();   // (spells' haze steps held: distort_replay.inl)
 			draw_panel();
 			flush_ui();
+			if (skip_ui_ && game_time_.draw_frame()) {
+				if (game_time_.render_limited()) {
+					ui_surface_.finish_picture();
+					if (ui_surface_.confirmed && ui_surface_.confirmed != logged_ui_id_) {
+						logged_ui_id_ = ui_surface_.confirmed;
+						log("native: render skip ui confirmed id=%llu", ui_surface_.confirmed);
+					}
+				} else {
+					ui_surface_ = {};
+				}
+			}
 			Image *bb = backbuffer_->img;
 			confine_mouse();
 			VrProducer *producer = nullptr;
@@ -803,6 +815,8 @@ namespace xi12::native
 					presenter_.running() ? "on" : "off");
 			}
 			r_.headset_ahead = stereo_.mode && look_.vr_ahead;   // (the headset's allocator ring and throttle: native.vr_ahead)
+			const uint32_t rr = game_time_.render_rate();
+			r_.frame_cost.set_every(rr && rr < 32 ? (std::max)(1u, rr / 4) : FrameCost::every);
 			{
 				HitchScope hitch(g_hitch.present);
 				if (presenter_.running()) framegen_present(bb, producer);
@@ -1005,6 +1019,7 @@ namespace xi12::native
 			}
 			if (reflex_on_) nvidia_frame_start(r_.dev);   // (Reflex's wait, once a frame, before the next frame starts)
 			game_time_.frame(frame_limit, r_.hwnd, frame_player, frame_entity, look_.cutscene_speed);   // the limit's wait, then the next frame's tick
+			if (scenery_) scenery_->registry.defer_actor_assets = !game_time_.draw_frame();
 #ifdef XI12_SCENE_DEBUG
 			{   // timing-trace.flag beside the DLL: the next 240 frames' change of the camera's view, one log line each (smooth motion's check)
 				static int trace_left = 0;
@@ -1029,6 +1044,7 @@ namespace xi12::native
 			return D3D_OK;
 		}
 
+		bool draw_frame() const { return game_time_.draw_frame(); }
 		const D3DMATRIX &view_transform() const { return xf_[0]; }
 		// A whole-image GPU copy: the body refraction pass and the same-frame inspection pair.
 		void copy_image(Image &source, Image &dest)
@@ -1065,7 +1081,7 @@ namespace xi12::native
             const bool covered=s.actor_color.body_coverage(s.registry,actor,main_displayed,stereo_.mode!=0);
             s.registry.actor_draw_seen(actor,covered);
             // The game's body draw would compute this actor's sky reflection matrix now; our copies use it in every view.
-            s.registry.actor_sky_transform(actor);
+            if(game_time_.draw_frame()) s.registry.actor_sky_transform(actor);
 
             if(!covered)return false;
             const auto result=ActorHandoff::scene_body_pose(self,actor,body,look,s.actor_color.body_model(),s.actor_color.body_triangles());
@@ -1199,6 +1215,7 @@ namespace xi12::native
             if(actor && s.pair_frame==r_.frame)
                 log("native: material pair deadline frame=%llu actor=%08x incoming_color=%08x owned_alpha=%u raw_color=%08x near=%.9g bits=%u",r_.frame,unsigned(actor),color,unsigned(owned_actor_alpha(actor)),*reinterpret_cast<const uint32_t *>(actor+0x660),*reinterpret_cast<const float *>(actor+0x664),*reinterpret_cast<const uint32_t *>(actor+0x734));
 #endif
+            if(!game_time_.draw_frame()) return;
             if(actor) s.registry.actor_draw_probe(actor);
             // This frame's head-look inputs and the place the game's draw puts the body, before our main-view draw
             // below and before the game's pose.
@@ -1733,6 +1750,7 @@ namespace xi12::native
 				const float direction[3]{l.Direction.x, l.Direction.y, l.Direction.z}, diffuse[3]{l.Diffuse.r, l.Diffuse.g, l.Diffuse.b};
 				r_.frame_times->light(direction, diffuse, light.ambient);
 			}
+			if (!game_time_.draw_frame()) return;
 			motion_capture();   // this frame's main camera
 			look_glow_view();   // ... and for the far glow cards
 			begin_scene_actor_snapshot(light);
@@ -3138,6 +3156,10 @@ namespace xi12::native
 			const Image *bb = backbuffer_ ? backbuffer_->img : nullptr;
 			if (src->img->format != dst->img->format && !(src->img == bb || dst->img == bb))
 				return D3DERR_INVALIDCALL;
+			if (skip_ui_ && game_time_.render_limited() && dst->img != bb) {
+				ui_surface_.other_use(src->img->ui_id);
+				ui_surface_.other_use(dst->img->ui_id);
+			}
 			if (framegen_layers_live_ && (dst->img == bb || dst->img == framegen_menu_ || src->img == bb || src->img == framegen_menu_))
 				framegen_layers_off("a copy to or from the window after the game's copy");
 			RECT full = { 0, 0, static_cast<LONG>(src->width()), static_cast<LONG>(src->height()) };
@@ -4001,7 +4023,7 @@ namespace xi12::native
 		}
 		HRESULT STDMETHODCALLTYPE DrawPrimitive(D3DPRIMITIVETYPE type, UINT start, UINT prims) override
 		{
-			if (skip_picture()) return D3D_OK;
+			if (skip_draw_request(type, prims)) return D3D_OK;
 			if (flame_copy_draws([&] { DrawPrimitive(type, start, prims); })) return D3D_OK;
 			sun_glow_note(prims);
 			if (sky_cube_draws([&] { DrawPrimitive(type, start, prims); }, stream_vertices(start, index_count(type, prims)), streams_[0].stride,
@@ -4056,7 +4078,7 @@ namespace xi12::native
 
 		HRESULT STDMETHODCALLTYPE DrawIndexedPrimitive(D3DPRIMITIVETYPE type, UINT min_vertex, UINT vertices, UINT start, UINT prims) override
 		{
-			if (skip_picture()) return D3D_OK;
+			if (skip_draw_request(type, prims)) return D3D_OK;
 			if (flame_copy_draws([&] { DrawIndexedPrimitive(type, min_vertex, vertices, start, prims); })) return D3D_OK;
 			sun_glow_note(prims);
 			if (sky_cube_draws([&] { DrawIndexedPrimitive(type, min_vertex, vertices, start, prims); }, stream_vertices(UINT(base_vertex_) + min_vertex, vertices),
@@ -4109,7 +4131,7 @@ namespace xi12::native
 
 		HRESULT STDMETHODCALLTYPE DrawPrimitiveUP(D3DPRIMITIVETYPE type, UINT prims, const void *data, UINT stride) override
 		{
-			if (skip_picture()) {
+			if (skip_draw_request(type, prims, stride)) {
 				if (prims && data && stride) {
 					SetStreamSource(0, nullptr, 0);
 				}
@@ -4164,7 +4186,7 @@ namespace xi12::native
 		HRESULT STDMETHODCALLTYPE DrawIndexedPrimitiveUP(D3DPRIMITIVETYPE type, UINT min_index, UINT num_vertices, UINT prims, const void *idx,
 			D3DFORMAT ifmt, const void *data, UINT stride) override
 		{
-			if (skip_picture()) {
+			if (skip_draw_request(type, prims, stride)) {
 				if (prims && data && stride && idx) {
 					SetStreamSource(0, nullptr, 0);
 					SetIndices(nullptr, 0);
@@ -4309,11 +4331,11 @@ namespace xi12::native
                 const uint32_t id = environment_.local_name(name);
                 xi12::panel::in_world(id, name);
             }
-            ImDrawData *d = xi12::panel::frame(backbuffer_->width(), backbuffer_->height());
+            ImDrawData *d = xi12::panel::frame(backbuffer_->width(), backbuffer_->height(), game_time_.draw_frame());
             if (!d) return;
             if (d->Textures)
                 for (ImTextureData *t : *d->Textures) if (t->Status != ImTextureStatus_OK) panel_texture(t);
-            if (!game_time_.draw_frame() || d->TotalVtxCount == 0 || recording_) return;
+            if (d->TotalVtxCount == 0 || recording_) return;
             static const DWORD render_states[][2] = {
                 {D3DRS_ZENABLE, FALSE}, {D3DRS_ZWRITEENABLE, FALSE}, {D3DRS_ALPHATESTENABLE, FALSE}, {D3DRS_CULLMODE, D3DCULL_NONE},
                 {D3DRS_LIGHTING, FALSE}, {D3DRS_FOGENABLE, FALSE}, {D3DRS_STENCILENABLE, FALSE}, {D3DRS_FILLMODE, D3DFILL_SOLID},
@@ -4746,6 +4768,8 @@ namespace xi12::native
                 r_.list->SetPredication(answer->predicate,answer->offset,D3D12_PREDICATION_OP_EQUAL_ZERO);
             }
             draw();
+            if (skip_ui_ && game_time_.render_limited() && game_time_.draw_frame() && ui_surface_.overlay && rt_ == backbuffer_)
+                if (auto *src = image_of(tex_[0])) ui_surface_.backbuffer_draw(src->ui_id);
 #ifdef XI12_SCENE_DEBUG
             if(full_distortion_consumer_) {
                 if(independent_view_target_)++full_distortion_eye_commands_;
@@ -6669,10 +6693,38 @@ namespace xi12::native
 		uint64_t picture_frame() const { return r_.frame - skipped_pictures_; }
 		int64_t picture_qpc_ = 0;
 		uint64_t pictures_ = 0, previous_picture_ = UINT64_MAX, skipped_pictures_ = 0;
-		// Keep offscreen work (including game visibility queries and texture updates).
-		// The last complete world depth remains available to those queries.
+		const bool skip_ui_ = cfg_int("native.render_skip_ui", 1) != 0;
+		UiSurface ui_surface_;
+		uint64_t next_ui_id_ = 0, logged_ui_id_ = 0;
+		uint64_t ui_image_id(Image *image) {
+			if (!image) return 0;
+			if (!image->ui_id) image->ui_id = ++next_ui_id_;
+			return image->ui_id;
+		}
+		// Inspect the original source before look_copy_draw can substitute the
+		// processed window image. Observe only flat, single-level intermediates.
+		bool skip_draw_request(D3DPRIMITIVETYPE type, UINT prims, UINT stride = 0) {
+			if (skip_ui_ && game_time_.render_limited() && rt_ && rt_ != backbuffer_ && world_picture_ && !stereo_.mode) {
+				auto *dst = rt_->img;
+				const bool quad = type == D3DPT_TRIANGLESTRIP && prims == 2 && stride == 28 && vs_ == 0x144 && !ps_;
+				if (dst != world_picture_ && !quad) ui_surface_.other_use(dst->ui_id);
+				if (ui_surface_.candidate || ui_surface_.confirmed || (quad && game_time_.draw_frame())) {
+					auto *src = image_of(tex_[0]);
+					if (src) ui_surface_.other_use(src->ui_id);
+					if (game_time_.draw_frame() && quad && dst != world_picture_ && dst->rt &&
+					    dst->levels == 1 && dst->faces == 1 && !dst->look_tracked) {
+						if (src == world_picture_ && !rs_[D3DRS_ZENABLE])
+							ui_surface_.world_copy(ui_image_id(dst));
+						else if (!src || !src->rt) ui_surface_.quad(dst->ui_id);
+					}
+				}
+			}
+			return skip_picture();
+		}
+		// Other offscreen targets, uploads and copies keep their normal paths.
 		bool skip_picture() const {
-			return !game_time_.draw_frame() && rt_ && (rt_ == backbuffer_ || rt_->img == world_picture_);
+			return !game_time_.draw_frame() && rt_ && (rt_ == backbuffer_ || rt_->img == world_picture_ ||
+				(skip_ui_ && world_picture_ && ui_surface_.matches(rt_->img->ui_id)));
 		}
 		// Your character's Invisible (invisible_step): its body, the frame the game last drew it (and that draw's colour)
 		// and the frame XIris drew it in the game's place; while Invisible, the frame and time its body was first missed.
@@ -6913,6 +6965,7 @@ namespace xi12::native
 
 
 	Renderer &renderer_of(Device *d) { return d->renderer(); }
+	bool draw_frame_of(const Device *d) { return d->draw_frame(); }
 	const D3DMATRIX &view_of(Device *d) { return d->view_transform(); }
 	IDirect3DDevice8 *iface_of(Device *d) { return d; }
 #ifdef XI12_SCENE_DEBUG
@@ -6956,6 +7009,7 @@ namespace xi12::native
 					? (answer == 2 ? "audit (the game's answers kept)" : "enabled") : "unavailable (the game's own test stays)");
 		}
         d->finish_scene_actors();
+        if (!cfg_int("native.render_skip_ui", 1)) log("native: render skip ui disabled (native.render_skip_ui = 0)");
 		log("native: device ready");
 		return D3D_OK;
 	}

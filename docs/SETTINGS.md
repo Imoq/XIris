@@ -20,8 +20,9 @@ and 10 pictures per second while tabbed out, set **Foreground Engine FPS** to **
 **Same as Foreground**, and set **Background Render FPS** to **10**. Set **Foreground Render FPS** to **10**
 as well if you want the same limit while playing. The FPS counter shows game updates as **FPS** and pictures
 as **Render** while a render limit is active. Actual rates depend on the system. The render limits apply
-in the game world with XIris timing active, VR off and Frame Generation off. Offscreen work such as
-visibility checks can still run on skipped frames.
+in the game world with XIris timing active, VR off and Frame Generation off. Minimized windows use the background limits.
+You can lower Background Render FPS to **1**. Returning to the game draws a picture immediately,
+even when both render limits are the same.
 
 The pages are down the left side. The panel shows what can act now: a setting that needs another lighting, another card
 or a switch that is off is not there, and neither is a page with nothing to set. A feature's switch is on its heading:
@@ -160,7 +161,8 @@ XIris needs no settings file. For problem solving, a text file `xiris.ini` besid
 | `native.fps_limit` | `screen` (default), `off`, or 20 to 1000 | The frame limit from the first frame. |
 | `native.fps_background` | `off` (default) or 5 to 1000 | Additional game FPS limit when inactive. |
 | `native.render_fps` | `off` (default) or 5 to 1000 | Foreground render limit. |
-| `native.render_background` | `off` (default) or 5 to 1000 | Background render limit. |
+| `native.render_background` | `off` (default) or 1 to 1000 | Background render limit. |
+| `native.render_skip_ui` | 1 (default) or 0 | On skipped pictures, suppress draws and clears to a confirmed intermediate UI composition surface. Set to 0 to disable. |
 | `native.nvidia_dir` | a folder | Where `nvngx_dlss.dll` (and `nvngx_dlssd.dll`, `nvngx_dlssg.dll`) is, when it is not beside `xiris-helper.exe`. |
 | `native.upscaler` | `auto` (default), `dlss`, `fsr` | Which upscaler runs the upscaling modes. AMD's files are always beside `xiris-helper.exe`. |
 | `native.framegen_by` | `auto` (default), `dlss`, `fsr` | Who makes frame generation's frames: NVIDIA's, or AMD's FSR (2x, on any card). |

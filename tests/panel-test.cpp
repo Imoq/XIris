@@ -623,7 +623,9 @@ int main() {
     CHECK(command("character cON") == 1);
     frame();
     CHECK(sent == (std::vector<std::string>{ "defaults", command("dlss", "3") }));
-    command("fps"), frame(), command("fps"), frame();
+    command("fps");
+    CHECK(xi12::panel::frame(1920, 1080, false) == nullptr);
+    command("fps"), frame();
     CHECK(read(characters / L"Con_.txt").find("show_fps=0") != std::string::npos && !listed(L"cON.txt") && !listed(L"Con.txt"));
     write(characters / L"Nul.txt", "dlss=1\n");
     if (listed(L"Nul.txt")) {   // (Windows 11)
@@ -1165,7 +1167,7 @@ int main() {
         if (s.empty()) return true;
         static const std::set<std::string> exact = {
             "VR", "XIris", "English", "DLAA", "NVIDIA DLSS", "AMD FSR", "NVIDIA DLSS / DLAA", "VR DLSS / DLAA", "AMD Ray Regeneration", "DLSS 5",
-            "2x", "3x", "4x", "5", "10", "15", "20", "30", "45", "60", "90", "120", "144", "165", "240", "360", "64", "128", "256", "512",
+            "2x", "3x", "4x", "1", "2", "5", "10", "15", "20", "30", "45", "60", "90", "120", "144", "165", "240", "360", "64", "128", "256", "512",
             "5 FPS", "10 FPS", "15 FPS", "30 FPS", "60 FPS", "HDR", "100 nits", "150 nits", "200 nits", "250 nits", "300 nits", "400 nits", "600 nits", "800 nits", "1000 nits", "1500 nits", "2000 nits",
             "50%", "60%", "70%", "75%", "80%", "90%", "100%", "110%", "125%", "150%", "175%", "200%",
             "%.0f%%", "%+.0f%%", "%.1f", "%.0f", "%.2f", "%.0f°", "%.2f°", "%.0fpx"

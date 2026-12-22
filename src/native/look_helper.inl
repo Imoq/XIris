@@ -3597,20 +3597,26 @@ void frame_cost_rate(const LookOptions &want) {
     r_.look_link.want_cost(wanted);
     if (!wanted) { cost_text_.clear(); cost_qpc_=0; return; }
     LARGE_INTEGER now,f; QueryPerformanceCounter(&now); QueryPerformanceFrequency(&f);
-    const double seconds=double(now.QuadPart-cost_qpc_)/double(f.QuadPart);
+    const uint32_t render_rate=game_time_.render_rate();
+    const int64_t stamp=render_rate && picture_qpc_ ? picture_qpc_ : now.QuadPart;
+    const double seconds=double(stamp-cost_qpc_)/double(f.QuadPart);
     if (cost_qpc_ && seconds<1) return;
+    const double wait=render_rate ? (std::max)(2.0, 2.5/double(render_rate)) : 2.0;
+    if (cost_qpc_ && render_rate && !r_.frame_cost.ready() && double(now.QuadPart-cost_qpc_)/double(f.QuadPart)<wait) return;
     unsigned frames=0; double world=0,waited=0,ms[look::cost_kinds]{},part[look::cost_kinds]{},card=0; uint64_t jobs=0;
     r_.frame_cost.take(frames,world,waited);
     r_.look_link.cost(jobs,ms);
     if (jobs>cost_jobs_) for (unsigned k=0;k<look::cost_kinds;++k) part[k]=(std::max)(0.,ms[k]-cost_ms_[k])/double(jobs-cost_jobs_);
     const bool first=!cost_qpc_;
-    cost_qpc_=now.QuadPart; cost_jobs_=jobs; memcpy(cost_ms_,ms,sizeof ms);
+    cost_qpc_=stamp; cost_jobs_=jobs; memcpy(cost_ms_,ms,sizeof ms);
     if (first || !frames || world<=0) return;
     const double frame=seconds*1000/frames;
     card=world; for (const double p:part) card+=p;
     // (the cap first: at it, a card nearly as busy is not what holds the rate. With frame generation it is the rate shown over
     // the frames shown for each the game draws, with no limit set too: FrameLimit::per_second)
-    const double cap=game_time_.interval()*1000;
+    const double engine_cap=game_time_.interval()*1000;
+    const double render_cap=render_rate ? 1000.0/double(render_rate) : 0;
+    const double cap=(std::max)(engine_cap, render_cap);
     const char *limit=stereo_.mode ? "" : cap>0 && frame>=cap*0.97 && frame<=cap*1.05 ? presenter_.running() ? "framegen" : "fps" :
         card>=frame*0.95 ? "card" : want.vsync ? "vsync" : waited>=frame*0.03 ? "card" : "processor";
     char s[512];

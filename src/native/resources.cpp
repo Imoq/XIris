@@ -34,6 +34,7 @@ namespace xi12::native
 			log("native: unsupported format %u", static_cast<unsigned>(fmt));
 			return false;
 		}
+		ui_id = 0;
 		width = w;
 		height = h;
 		faces = fc;
@@ -160,6 +161,7 @@ namespace xi12::native
 		}
 		r.release_later(res);   // lists in flight keep the old resource until they finish
 		res = fresh;
+		ui_id = 0;   // the replacement must earn UI recognition again
 		state = D3D12_RESOURCE_STATE_COMMON;
 		res_w = (w == width && h == height) ? 0 : w;
 		res_h = (w == width && h == height) ? 0 : h;

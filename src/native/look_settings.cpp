@@ -113,7 +113,7 @@ bool look_parse_world(const char *text, uint32_t &world) {
 }
 
 bool look_parse_fps(const char *text, uint32_t lowest, uint32_t &fps) {
-    if (is(text, "off")) { fps = 0; return true; }
+    if (is(text, "off") || (lowest == 1 && is(text, "0"))) { fps = 0; return true; }
     if (lowest >= 20 && is(text, "screen")) { fps = 1; return true; }   // (the limit's; behind other windows a number)
     char *end = nullptr;
     const long rate = std::strtol(text, &end, 10);
@@ -249,8 +249,8 @@ void look_read_ini(LookOptions &o, const std::function<std::string(const char *k
     }
     if (const std::string text = get("native.render_fps"); !text.empty() && !look_parse_fps(text.c_str(), 5, o.render_fps))
         bad("native.render_fps", text, "off or 5 to 1000");
-    if (const std::string text = get("native.render_background"); !text.empty() && !look_parse_fps(text.c_str(), 5, o.render_background))
-        bad("native.render_background", text, "off or 5 to 1000");
+    if (const std::string text = get("native.render_background"); !text.empty() && !look_parse_fps(text.c_str(), 1, o.render_background))
+        bad("native.render_background", text, "off or 1 to 1000");
     if (const std::string text = get("native.fps_background"); !text.empty() && !look_parse_fps(text.c_str(), 5, o.fps_background))
         bad("native.fps_background", text, "off or 5 to 1000");
     if (const std::string text = get("native.cutscene_speed"); !text.empty()) {
@@ -438,7 +438,7 @@ bool look_apply_command(LookOptions &o, const char *line, bool rays) {
     } else if (n == 3 && is(verb, "fps") && is(word, "render")) {
         ok = look_parse_fps(count, 5, next.render_fps);
     } else if (n == 3 && is(verb, "fps") && is(word, "renderbg")) {
-        ok = look_parse_fps(count, 5, next.render_background);
+        ok = look_parse_fps(count, 1, next.render_background);
     } else if (n == 3 && is(verb, "sun") && is(word, "rocksoft")) {   // round rock's cut: 0 by the true face, to 1 by the smooth normal
         ok = number(count, 0, 1, next.rock_soft);
         if (ok && next.rock_soft < 0.005f) next.rock_soft = 0.f;   // a slider's 0 is 0

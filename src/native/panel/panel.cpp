@@ -1722,7 +1722,8 @@ void frame_times(bool bar) {
     }
     if (const char *by = frame_limit(values); *by) ImGui::TextUnformatted(tr(by));
 }
-void fps_window(bool overlay) {
+void update_fps() {
+    if (!ticks_per_second.QuadPart) QueryPerformanceFrequency(&ticks_per_second);
     LARGE_INTEGER t;
     QueryPerformanceCounter(&t);
     const double s = double(t.QuadPart) / ticks_per_second.QuadPart;
@@ -1737,7 +1738,9 @@ void fps_window(bool overlay) {
         if ((kind == "fg" || kind == "sw" || kind == "render") && shown > 0) snprintf(line + n, sizeof line - n, "\n%s %.0f", kind == "fg" ? "FG" : kind == "render" ? "Render" : "SW", shown);
         fps_text = line, fps_since = s, fps_frames = 0;
     }
-    if (!overlay || fps_text.empty()) return;
+}
+void fps_window() {
+    if (fps_text.empty()) return;
     ImGui::SetNextWindowPos(ImVec2(10, 10), ImGuiCond_FirstUseEver);
     ImGui::SetNextWindowBgAlpha(0.6f);
     if (ImGui::Begin("##xiris_fps", nullptr, CORNER | ImGuiWindowFlags_AlwaysAutoResize)) {
@@ -1803,7 +1806,7 @@ void in_world(uint32_t id, const char *name) {
     seen = id, told_early = false;
 }
 
-ImDrawData *frame(unsigned width, unsigned height) {
+ImDrawData *frame(unsigned width, unsigned height, bool draw) {
     std::vector<std::string> now_queue;
     { std::lock_guard<std::mutex> lock(queue_mutex); now_queue.swap(queue); }
     for (const auto &words : now_queue) run(words);
@@ -1825,6 +1828,9 @@ ImDrawData *frame(unsigned width, unsigned height) {
         set_typing(false);
         return nullptr;
     }
+    if (open || fps_on) update_fps();
+    else fps_since = -1;
+    if (!draw) return nullptr;
     if (!context) make_context();
     ImGui::SetCurrentContext(context);
     select_locale_font();
@@ -1839,8 +1845,7 @@ ImDrawData *frame(unsigned width, unsigned height) {
     keys_in();
     ImGui::NewFrame();
     if (labels) lamp_labels_window(width, height);
-    if (open || fps_on) fps_window(fps_on);
-    else fps_since = -1;
+    if (fps_on) fps_window();
     if (open) panel_window(now);
     if (!notice.empty()) notice_window(notice_said(notice));
     ImGui::Render();

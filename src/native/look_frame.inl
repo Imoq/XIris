@@ -49,7 +49,7 @@ void look_track(Image *img) {
 void look_forget(Image *img) {
     img->look_tracked=false;
     world_group_.erase(std::remove(world_group_.begin(),world_group_.end(),img),world_group_.end());
-    if (world_picture_==img) world_picture_=nullptr;
+    if (world_picture_==img) { world_picture_=nullptr; ui_surface_={}; }
     if (world_depth_==img) world_depth_=nullptr;
 }
 // Re-back one image (see Image::reback) and drop every binding cache that could still name its old resource.
@@ -189,6 +189,7 @@ bool look_copy_draw(D3DPRIMITIVETYPE type,UINT prims,const void *data,UINT strid
         if (independent_view_target_==&names_target_) { independent_view_target_=nullptr; dirty_|=DIRTY_RT|DIRTY_VP|DIRTY_VSCOMMON; }
         if (src!=world_picture_) {
             if (world_picture_) log("native: look: the world picture changed (%ux%u -> %ux%u)",world_picture_->width,world_picture_->height,src->width,src->height);
+            ui_surface_={};
             world_picture_=src; world_depth_=nullptr; look_track(src); motion_fresh_="the world picture changed";
         }
         if ((diffuse&0xffffff)!=0x808080) ++look_tinted_copies_;
@@ -652,10 +653,11 @@ void look_frame_end() {
     name_anchors_before_.swap(name_anchors_); name_anchors_.clear(); plugin_names_.clear();
     helper_between_made_=false;   // (made at a frame's hand-off, shown at its Present: never carried to the next frame)
     motion_view_srv_={};
-    proxy_stale_=true; proxy_why_=0;
+    if (game_time_.draw_frame()) { proxy_stale_=true; proxy_why_=0; }
 }
 // Reset: the game recreates its pictures; ours follow the new window at the next use.
 void look_reset() {
+    ui_surface_={};
     for (Image *img:std::vector<Image *>(world_group_)) { img->reback(this,img->width,img->height); img->look_tracked=false; }
     world_group_.clear(); world_picture_=world_depth_=nullptr;
     if (look_fallback_) log("native: look: Reset; the earlier fallback (%s) is lifted",look_fallback_);
