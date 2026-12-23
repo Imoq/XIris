@@ -408,6 +408,13 @@ int main() {
             CHECK(!bounces.empty() && bounces[0] == "traced_bounces" && names("").empty() && names("   ").empty() && names("zzzz").empty());
             CHECK(search("water", all_rows(v))[0].page == page_of("surfaces"));
             // ... and by the name a setting had before.
+            for (const auto &[old, key] : std::map<std::string, std::string>{
+                    {"Max FPS", "fps_limit"}, {"Background FPS", "fps_background"},
+                {"Background Engine FPS", "fps_background"}, {"Foreground Engine FPS", "fps_limit"},
+                    {"Background Render FPS", "render_background"}, {"Foreground Render FPS", "render_fps"}}) {
+                const auto results = names(old.c_str());
+                CHECK(!results.empty() && results.front() == key);
+            }
             for (const auto &[old, key] : std::map<std::string, std::string>{ { "Brightness (Paper White)", "hdr_white" }, { "Sun & Moon Path Tilt", "sun_tilt" },
                      { "Sun & Moon Size", "sun_size" }, { "Baked Shading", "paint_shade" }, { "Lamp GI Intensity", "bounce_lamp_strength" }, { "lamp size", "lamp_size" },
                      { "Crystals Give Light", "lamps_crystals" }, { "Flame-First Lamps", "lamps_flames" },
@@ -591,6 +598,36 @@ int main() {
             for (const Row &r : rows(page, with)) there |= r.kind == Kind::State && r.label.find(text) != std::string::npos;
             return there;
         };
+        Values rates = {{"state_timing", "on"}, {"state_smooth", "53 of 53"}, {"fps_limit", "60"},
+                        {"fps_background", "15"}, {"render_fps", "0"}, {"render_background", "1"}};
+        const auto display_rows = rows("display", rates);
+        std::vector<std::string> rate_keys;
+        for (const auto &r : display_rows)
+            if (r.key == "fps_limit" || r.key == "fps_background" || r.key == "render_fps" || r.key == "render_background")
+                rate_keys.push_back(r.key);
+        CHECK(rate_keys == (std::vector<std::string>{"fps_limit", "render_fps", "fps_background", "render_background"}));
+        CHECK(find(display_rows, "render_fps").items.front().label == "Every update");
+        CHECK(find(display_rows, "render_background").items.front().label == "Every update");
+        CHECK(said("display", rates, "15 times a second") && said("display", rates, "one frame per second"));
+        CHECK(!said("display", rates, "53 of 53") && said("checks", rates, "53 of 53"));
+        rates["fps_background"] = "0";
+        CHECK(said("display", rates, "60 times a second"));
+        rates["fps_limit"] = "1";
+        CHECK(said("display", rates, "active update setting"));
+        rates["fps_limit"] = "0";
+        CHECK(said("display", rates, "active update setting"));
+        rates["fps_limit"] = "30", rates["fps_background"] = "60", rates["render_background"] = "5";
+        CHECK(said("display", rates, "30 updates") && said("display", rates, "5 frames"));
+        rates["render_background"] = "60";
+        CHECK(said("display", rates, "every update"));
+        rates["render_background"] = "0";
+        CHECK(said("display", rates, "every update"));
+        rates["framegen"] = "1";
+        CHECK(said("display", rates, "limits pause"));
+        rates["framegen"] = "0", rates["state_vr"] = "1";
+        CHECK(said("display", rates, "limits pause"));
+        rates["state_timing"] = "off";
+        CHECK(said("display", rates, "timing is unavailable") && !said("display", rates, "limits pause"));
         Values normals = pt, classes = v;
         normals["traced_view"] = "6", classes["material_check"] = "1";
         CHECK(said("checks", normals, "Purple = floors") && !said("checks", pt, "Purple = floors"));
@@ -631,7 +668,9 @@ int main() {
     CHECK(command("character cON") == 1);
     frame();
     CHECK(sent == (std::vector<std::string>{ "defaults", command("dlss", "3") }));
-    command("fps"), frame(), command("fps"), frame();
+    command("fps");
+    CHECK(xi12::panel::frame(1920, 1080, false) == nullptr);
+    command("fps"), frame();
     CHECK(read(characters / L"Con_.txt").find("show_fps=0") != std::string::npos && !listed(L"cON.txt") && !listed(L"Con.txt"));
     write(characters / L"Nul.txt", "dlss=1\n");
     if (listed(L"Nul.txt")) {   // (Windows 11)
@@ -833,6 +872,36 @@ int main() {
     CHECK(read(characters / L"Yuki.txt") == "format=5\naniso=4\nshow_fps=1\n" && sent.empty());
     command("fps");
     CHECK(frame() == nullptr && read(characters / L"Yuki.txt") == "format=5\naniso=4\nshow_fps=0\n");
+    // Windower forwards the text after //xiris as a panel command. All four limits
+    // use the native setting, persist separately, and never toggle the panel.
+    {
+        CHECK(command("character Robin") == 1);
+        CHECK(frame() == nullptr);
+        sent.clear();
+        const std::vector<std::string> expected = {"fps 60", "fps render 20", "fps renderbg 1", "fps background 15"};
+        for (const auto &line : expected) CHECK(command(line.c_str()) == 1);
+        CHECK(frame() == nullptr && sent == expected);
+        const auto saved_rates = read(characters / L"Robin.txt");
+        for (const char *key : {"fps_limit=60\n", "render_fps=20\n", "fps_background=15\n", "render_background=1\n"})
+            CHECK(saved_rates.find(key) != std::string::npos);
+        sent.clear();
+        for (const char *bad : {"fps background", "fps render", "fps renderbg", "fps background 4", "fps 19",
+                                "fps 1001", "fps unknown", "fps background screen", "fps renderbg -1", "fps render 1",
+                                "fps background 15 extra", "fps background 15x", "fps 0", "fps renderbg 1.2"})
+            CHECK(command(bad) == 1);
+        CHECK(frame() == nullptr && sent.empty() && read(characters / L"Robin.txt") == saved_rates);
+        command("character Yuki"), frame();
+        sent.clear();
+        command("character Robin"), frame();
+        for (const auto &line : expected) CHECK(std::find(sent.begin(), sent.end(), line) != sent.end());
+        sent.clear();
+        for (const char *line : {"fps screen", "fps render off", "fps renderbg 0", "fps background off",
+                                 "fps background 30", "fps off"}) command(line);
+        CHECK(frame() == nullptr && sent == (std::vector<std::string>{
+            "fps screen", "fps render off", "fps renderbg off", "fps background off", "fps background 30", "fps off"}));
+        command("character Yuki"), frame();
+        CHECK(read(characters / L"Yuki.txt") == "format=5\naniso=4\nshow_fps=0\n");
+    }
     // Settings from the chat (issue 80): sent as their rows send them and kept for the character, the panel left shut. A
     // tab's word alone still opens the panel on it; anything else after a setting's word is no setting.
     sent.clear();
@@ -1182,7 +1251,7 @@ int main() {
         if (s.empty()) return true;
         static const std::set<std::string> exact = {
             "VR", "XIris", "English", "DLAA", "NVIDIA DLSS", "AMD FSR", "NVIDIA DLSS / DLAA", "VR DLSS / DLAA", "AMD Ray Regeneration", "DLSS 5",
-            "2x", "3x", "4x", "30", "60", "90", "120", "144", "165", "240", "360", "64", "128", "256", "512",
+            "2x", "3x", "4x", "1", "2", "5", "10", "15", "20", "30", "45", "60", "90", "120", "144", "165", "240", "360", "64", "128", "256", "512",
             "5 FPS", "10 FPS", "15 FPS", "30 FPS", "60 FPS", "HDR", "100 nits", "150 nits", "200 nits", "250 nits", "300 nits", "400 nits", "600 nits", "800 nits", "1000 nits", "1500 nits", "2000 nits",
             "50%", "60%", "70%", "75%", "80%", "90%", "100%", "110%", "125%", "150%", "175%", "200%",
             "%.0f%%", "%+.0f%%", "%.1f", "%.0f", "%.2f", "%.0f°", "%.2f°", "%.0fpx"
@@ -1242,6 +1311,9 @@ int main() {
 
     // Multiple value scenarios so state lines, failure notices, diagnostic view keys and notes are all exercised.
     const std::vector<Values> scenarios = {
+        { { "ready", "1" }, { "fps_limit", "60" }, { "fps_background", "15" }, { "render_background", "1" } },
+        { { "ready", "1" }, { "fps_limit", "60" }, { "fps_background", "30" }, { "render_background", "5" } },
+        { { "ready", "1" }, { "fps_limit", "1" }, { "fps_background", "0" }, { "render_background", "1" } },
         { { "ready", "1" }, { "texture_memory", "1" }, { "state_texture_memory", "on" }, { "state_texture_memory_mb", "320" } },
         { { "ready", "1" }, { "texture_memory", "1" }, { "state_texture_memory", "on" }, { "state_texture_memory_mb", "192" } },
         { { "ready", "1" }, { "texture_memory", "0" }, { "state_texture_memory", "on" }, { "state_texture_memory_mb", "320" } },

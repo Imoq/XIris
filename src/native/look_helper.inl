@@ -288,7 +288,7 @@ bool moon_lit_=false;   // our light this frame the moon's
 uint64_t sky_tint_epoch_=UINT64_MAX;
 // The game's sky this frame as a level floor takes it (look_sky_level); false without a dome this frame.
 bool sky_level_colour(float out[3]) const {
-    if (sky_rings_frame_!=r_.frame || sky_ring_count_<2) return false;
+    if (sky_rings_frame_!=picture_frame() || sky_ring_count_<2) return false;
     SkyRing rings[16];
     std::copy(sky_rings_,sky_rings_+sky_ring_count_,rings);
     std::sort(rings,rings+sky_ring_count_,[](const SkyRing &a,const SkyRing &b) { return a.height<b.height; });
@@ -758,7 +758,8 @@ void look_bounce_frame(const SceneRegistry &scene,const ZoneLight &light,bool ow
     for (float &c:bounce_sky_) c*=1.f-cave_share_;
     // (On arriving the helper measures every meter over sixteen jobs: read them once it says all are lit, in this zone.)
     const uint32_t ready=link.bounce_ready();
-    const bool lit=bounce_frame_ && r_.frame-bounce_frame_<=30 && bounce_epoch_==scene.epoch && bounce_spacing_==spacing &&
+    const uint64_t pic=picture_frame()+1;
+    const bool lit=bounce_frame_ && pic-bounce_frame_<=30 && bounce_epoch_==scene.epoch && bounce_spacing_==spacing &&
                    ready && int32_t(ready-bounce_since_)>=0;
     if (lit) {
         // The two pictures are read from here to the cut (our scenery's pixels, the game's own lit draws' vertices).
@@ -772,7 +773,7 @@ void look_bounce_frame(const SceneRegistry &scene,const ZoneLight &light,bool ow
         // (a grid turned on is read once the helper has measured all its meters anew: a round of its turns, 8 jobs; 60
         // frames leave room for a helper slower than the frames)
         for (unsigned g=0;g<look::bounce_grids;++g,grid*=float(look::bounce_step)) {
-            const bool read=g<bounce_grids_lit_ && (g<look::bounce_grids_least || r_.frame-bounce_grid_on_[g]>=60);
+            const bool read=g<bounce_grids_lit_ && (g<look::bounce_grids_least || pic-bounce_grid_on_[g]>=60);
             b.grid[g]={float(bounce_first_[g][0]),float(bounce_first_[g][1]),float(bounce_first_[g][2]),read ? grid : 0.f};
         }
         b.middle={bounce_middle_[0],bounce_middle_[1],bounce_middle_[2],bounce_middle_[3]};
@@ -828,7 +829,7 @@ void look_bounce_slot(look::Slot &slot) {
                                                           (std::max)(fabsf(d.min_z-light_centre_.z),fabsf(d.max_z-light_centre_.z)));
     const uint32_t grids=look_used_.draw_light ? look::bounce_grids_wanted(reach,bounce_spacing_now_,bounce_grids_lit_) : look::bounce_grids_least;   // (Distant Lighting off: three)
     if (grids!=bounce_grids_lit_) {
-        for (uint32_t g=bounce_grids_lit_;g<grids;++g) bounce_grid_on_[g]=r_.frame;
+        for (uint32_t g=bounce_grids_lit_;g<grids;++g) bounce_grid_on_[g]=picture_frame()+1;
         log("native: bounce light: %u grids lit (the land drawn reaches %.0f units; a grid's whole light ends at %.0f, %.0f, %.0f)",grids,double(reach),
             double(look::bounce_grid_reach(2,bounce_spacing_now_)),double(look::bounce_grid_reach(3,bounce_spacing_now_)),double(look::bounce_grid_reach(4,bounce_spacing_now_)));
         bounce_grids_lit_=grids;
@@ -909,8 +910,8 @@ void look_glow_view() {
             static_cast<unsigned long long>(glow_waiting_),glow_last_[0],glow_last_[1],
             glow_last_[2],glow_last_[3],glow_last_[4]);
     glow_hidden_=glow_waiting_=0;
-    glow_cards_.erase(std::remove_if(glow_cards_.begin(),glow_cards_.end(),[&](const GlowCard &c) { return c.seen+600<r_.frame; }),glow_cards_.end());
-    glow_scales_.erase(std::remove_if(glow_scales_.begin(),glow_scales_.end(),[&](const GlowScale &g) { return g.noted+600<r_.frame; }),glow_scales_.end());
+    glow_cards_.erase(std::remove_if(glow_cards_.begin(),glow_cards_.end(),[&](const GlowCard &c) { return c.seen!=previous_picture_ && c.seen+600<r_.frame; }),glow_cards_.end());
+    glow_scales_.erase(std::remove_if(glow_scales_.begin(),glow_scales_.end(),[&](const GlowScale &g) { return g.noted!=previous_picture_ && g.noted+600<r_.frame; }),glow_scales_.end());
 }
 // From SetTransform, the world matrix just taken: when it carries a scale the game's builder made for a card this frame.
 void look_glow_world() {
@@ -965,7 +966,7 @@ void look_glow_world() {
         ++glow_waiting_;
         return;
     }
-    const bool next=card->seen+1==r_.frame;
+    const bool next=card->seen==previous_picture_;
     card->seen=r_.frame;
     if (card->still<12) {
         card->still=next ? card->still+1 : 1;
@@ -2405,7 +2406,7 @@ SunBodyPool sun_body_pool_;
 uint64_t sun_bodies_link_=0,sun_bodies_seen_=0,sun_bodies_rays_=0;   // the helper's builds and bodies' rays at the last log line
 double sun_bodies_ms_=0;
 void look_bodies_frame(look::Slot &slot) {
-    if (scenery_) sun_body_pool_.frame(r_,r_.look_link,scenery_->actor_color,scenery_->registry,sun_eye_,slot);
+    if (scenery_) sun_body_pool_.frame(r_,r_.look_link,scenery_->actor_color,scenery_->registry,sun_eye_,slot,picture_frame());
 }
 
 // The world picture as a copy source the helper takes: one plain 8-bit BGRA level.
@@ -2524,7 +2525,8 @@ void helper_frame_end(const LookOptions &want) {
     // later starts it as before.
     const ULONGLONG tick=GetTickCount64();
     if (helper_ahead_ && !helper_wanted_once_) {
-        if (!panel::character_applied()) helper_ahead_unwanted_since_=0;
+        // The temporary pause says nothing about whether the profile needs the helper.
+        if (background_look_.paused || !panel::character_applied()) helper_ahead_unwanted_since_=0;
         else if (!helper_ahead_unwanted_since_) helper_ahead_unwanted_since_=tick;
         else if (tick-helper_ahead_unwanted_since_>=2000) {
             helper_ahead_=false;
@@ -2536,7 +2538,7 @@ void helper_frame_end(const LookOptions &want) {
     // The note for the next game: what a look that is known to be the player's wants (one that wants the helper, or a
     // logged-in character's; before login and after a logout the start look says nothing), once it has stood a second.
     // Only a game alone in this folder writes it: the next start reads the first game's character.
-    if (alone && (want.helper || panel::character_applied())) {
+    if (!background_look_.paused && alone && (want.helper || panel::character_applied())) {
         uint32_t light=helper_light_parts(want);
         if (const unsigned f=link.sun_features(); f && !(f&look::SunRays)) light&=look::EarlySun;   // (a card without rays: the maps alone)
         const HelperStartNote now{want.helper,want.helper && helper_nvidia_wanted(want),light};
@@ -2667,7 +2669,7 @@ void helper_slot_fill(look::Slot &slot,UINT w,UINT h,const float (&jitter)[2],bo
     slot.sr=look_used_.dlss!=0;
     slot.jitter[0]=slot.sun_jitter[0]=jitter[0]; slot.jitter[1]=slot.sun_jitter[1]=jitter[1];
     // DLSS's reset: the motion starts fresh, or the helper's last picture is not last frame's (a gap in hand-offs).
-    slot.reset=fresh || !slot.motion_valid || helper_last_frame_+1!=r_.frame;
+    slot.reset=fresh || !slot.motion_valid || helper_last_frame_!=previous_picture_;
     slot.depth_step=depth16 ? 1.f/65535 : 1.f/16777216;
     memcpy(slot.sun_light,sun_ray_,sizeof slot.sun_light);   // (the game's direction unless look_shape_sun shapes it)
     slot.scene_frame=sun_scene_frame_;
@@ -2736,7 +2738,7 @@ void helper_slot_fill(look::Slot &slot,UINT w,UINT h,const float (&jitter)[2],bo
     // horizon up; none without a dome this frame (indoors).
     slot.sky_rings=0;
     slot.sun_maps=look_used_.sun_maps;   // shadow maps in place of rays (a card without ray tracing has them alone)
-    if (sky_rings_frame_==r_.frame && sky_ring_count_>=2) {
+    if (sky_rings_frame_==picture_frame() && sky_ring_count_>=2) {
         SkyRing rings[16];
         std::copy(sky_rings_,sky_rings_+sky_ring_count_,rings);
         std::sort(rings,rings+sky_ring_count_,[](const SkyRing &a,const SkyRing &b) { return a.height<b.height; });
@@ -2790,7 +2792,7 @@ void helper_slot_fill(look::Slot &slot,UINT w,UINT h,const float (&jitter)[2],bo
     // This frame's bodies cast too, and an effect's light passes its own (in VR our body is still drawn once into the
     // game's own picture, its pose then the one the eyes show: the bodies' pool takes it from there).
     if (slot.sun) look_bodies_frame(slot),effect_lights_own(slot);
-    else sun_body_pool_.idle(r_.frame);   // none cast: what was kept for kSunBodyKeepFrames goes
+    else sun_body_pool_.idle(picture_frame());   // none cast: what was kept for kSunBodyKeepFrames goes
     if (look_used_.sun && sun_light_frame_==r_.frame) {   // (otherwise look_sun_frame said why)
         sun_frames_+=slot.sun;
         sun_state(slot.sun ? "active" : !helper_tex_.sun_term ? "waiting for the images shared with the lighting helper" : !slot.motion_valid ?
@@ -2812,7 +2814,7 @@ void helper_after_hand_off(const look::Slot &slot) {
         if (!bounce_frame_ || bounce_epoch_!=sun_epoch_ || bounce_spacing_!=slot.bounce_spacing) bounce_since_=uint32_t(slot.n);
         memcpy(bounce_first_,slot.bounce_first,sizeof bounce_first_);
         memcpy(bounce_middle_,slot.bounce_middle,sizeof bounce_middle_);
-        bounce_spacing_=slot.bounce_spacing; bounce_epoch_=sun_epoch_; bounce_frame_=r_.frame;
+        bounce_spacing_=slot.bounce_spacing; bounce_epoch_=sun_epoch_; bounce_frame_=picture_frame()+1;
     }
     helper_last_frame_=r_.frame;
     // (the helper's own rule: a check view stops it, and without its parts made it keeps today's light)
@@ -3564,9 +3566,25 @@ void shown_rate() {
     const char *kind="";
     uint64_t count=0;
     if (presenter_.running()) { kind="fg"; count=presenter_.shown()+presenter_.made_shown(); }
+    else if (game_time_.render_limited()) { kind="render"; count=pictures_; }
     else if (stereo_.mode && stereo_.producer.active() && stereo_.producer.view().warped) { kind="sw"; count=stereo_.producer.view().warped; }
     LARGE_INTEGER now,f; QueryPerformanceCounter(&now); QueryPerformanceFrequency(&f);
-    if (strcmp(kind,shown_kind_)) { shown_kind_=kind; shown_count_=count; shown_qpc_=now.QuadPart; shown_fps_=0; return; }
+    const bool render=kind[0]=='r';
+    const int64_t stamp=render && picture_qpc_ ? picture_qpc_ : now.QuadPart;
+    if (strcmp(kind,shown_kind_)) { shown_kind_=kind; shown_count_=count; shown_qpc_=stamp; shown_fps_=0; return; }
+    if (render) {
+        if (count>shown_count_) {
+            const double seconds=double(stamp-shown_qpc_)/double(f.QuadPart);
+            if (seconds<0.5) return;
+            shown_fps_=double(count-shown_count_)/seconds;
+            shown_count_=count; shown_qpc_=stamp;
+            return;
+        }
+        const uint32_t rr=game_time_.render_rate();
+        const double stale=(std::max)(1.0, rr ? 2.0/double(rr) : 1.0);
+        if (double(now.QuadPart-shown_qpc_)/double(f.QuadPart)>=stale) shown_fps_=0;
+        return;
+    }
     const double seconds=double(now.QuadPart-shown_qpc_)/double(f.QuadPart);
     if (seconds<0.5) return;
     shown_fps_=count>=shown_count_ ? double(count-shown_count_)/seconds : 0;
@@ -3583,20 +3601,26 @@ void frame_cost_rate(const LookOptions &want) {
     r_.look_link.want_cost(wanted);
     if (!wanted) { cost_text_.clear(); cost_qpc_=0; return; }
     LARGE_INTEGER now,f; QueryPerformanceCounter(&now); QueryPerformanceFrequency(&f);
-    const double seconds=double(now.QuadPart-cost_qpc_)/double(f.QuadPart);
+    const uint32_t render_rate=game_time_.render_rate();
+    const int64_t stamp=render_rate && picture_qpc_ ? picture_qpc_ : now.QuadPart;
+    const double seconds=double(stamp-cost_qpc_)/double(f.QuadPart);
     if (cost_qpc_ && seconds<1) return;
+    const double wait=render_rate ? (std::max)(2.0, 2.5/double(render_rate)) : 2.0;
+    if (cost_qpc_ && render_rate && !r_.frame_cost.ready() && double(now.QuadPart-cost_qpc_)/double(f.QuadPart)<wait) return;
     unsigned frames=0; double world=0,waited=0,ms[look::cost_kinds]{},part[look::cost_kinds]{},card=0; uint64_t jobs=0;
     r_.frame_cost.take(frames,world,waited);
     r_.look_link.cost(jobs,ms);
     if (jobs>cost_jobs_) for (unsigned k=0;k<look::cost_kinds;++k) part[k]=(std::max)(0.,ms[k]-cost_ms_[k])/double(jobs-cost_jobs_);
     const bool first=!cost_qpc_;
-    cost_qpc_=now.QuadPart; cost_jobs_=jobs; memcpy(cost_ms_,ms,sizeof ms);
+    cost_qpc_=stamp; cost_jobs_=jobs; memcpy(cost_ms_,ms,sizeof ms);
     if (first || !frames || world<=0) return;
     const double frame=seconds*1000/frames;
     card=world; for (const double p:part) card+=p;
     // (the cap first: at it, a card nearly as busy is not what holds the rate. With frame generation it is the rate shown over
     // the frames shown for each the game draws, with no limit set too: FrameLimit::per_second)
-    const double cap=game_time_.interval()*1000;
+    const double engine_cap=game_time_.interval()*1000;
+    const double render_cap=render_rate ? 1000.0/double(render_rate) : 0;
+    const double cap=(std::max)(engine_cap, render_cap);
     const char *limit=stereo_.mode ? "" : cap>0 && frame>=cap*0.97 && frame<=cap*1.05 ? presenter_.running() ? "framegen" : "fps" :
         card>=frame*0.95 ? "card" : want.vsync ? "vsync" : waited>=frame*0.03 ? "card" : "processor";
     char s[512];
@@ -3639,7 +3663,7 @@ std::string look_values_state(const LookOptions &want) const {
     // (state_rt=maps), the choice kept for a card that can.
     long traced_part=look::PartOff; unsigned traced_code=0;
     link.traced_status(traced_part,traced_code);
-    const char *traced=!want.look || !look_.traced ? "off" : traced_frame_+1==r_.frame ? "on" :
+    const char *traced=!want.look || !look_.traced ? "off" : traced_frame_!=UINT64_MAX && traced_frame_==previous_picture_ ? "on" :
         !strcmp(rt,"maps") ? "this GPU does not support Ray Tracing" :
         !want.traced ? (needs.empty() ? "starting" : needs.c_str()) :
         want.view && want.view!=ViewBounce ? "a diagnostic view is active" : traced_part==look::PartFailed && link.state()==LookLink::Ready &&
@@ -3786,7 +3810,7 @@ void look_shape_sun(const D3DVECTOR &game,bool own,uint64_t epoch,float keep,int
         // The hand-over: the game swings its light over the top to the other horizon in most of a second, and brings
         // the new light's colour up before the swing has ended. A turn of more than 0.1 degrees in one frame is that
         // swing (the light creeps under 0.01 a frame; the stepped clock's whole catch-up is 0.09), until it has settled.
-        const bool follows=sun_along_>=0 && sun_along_epoch_==epoch && r_.frame-sun_along_frame_<=30;
+        const bool follows=sun_along_>=0 && sun_along_epoch_==epoch && picture_frame()-sun_along_frame_<=30;
         const float turn=follows ? fabsf(galong-sun_along_) : 0.f;
         // A sped-up day (sun_run) turns the light up to 24 degrees a second, more than 0.1 a frame: there a swing is a
         // turn faster than 90 degrees a second (the hand-over's is about 180), settled under 45.
@@ -3799,7 +3823,7 @@ void look_shape_sun(const D3DVECTOR &game,bool own,uint64_t epoch,float keep,int
         if (sun_swing_turned_>90.f) sun_swing_tick_=tick;   // (a hand-over: a slow frame of a sped-up day is no swing)
         sun_swinging_=swinging; sun_along_=galong;
         if (look_used_.sun_own) fade=swinging && !real ? 0.f : look_horizon_fade(height);   // (none of the game's light while it still swings)
-        sun_along_frame_=r_.frame; sun_along_epoch_=epoch;
+        sun_along_frame_=picture_frame(); sun_along_epoch_=epoch;
         const float used=look_light_height(height),use=along<90.f ? used : 180.f-used;
         shaped=real;
         if (use!=along) { ray[0]=cosf(use/degrees)*length; ray[1]=sinf(use/degrees)*length; shaped=true; }
@@ -3927,7 +3951,7 @@ bool look_sun_frame(const SceneRegistry &scene,const DirectX::XMFLOAT3 &eye,cons
     sun_body_shade_=own_state==SunOwnOn ? look_used_.sun_characters_shade : 0.f;
     sun_game_light_off_=own_state==SunOwnOn && !look_used_.game_light;   // (with it made ours too: the meters light them)
     if (sun_sky_epoch_!=scene.epoch) { sun_sky_epoch_=scene.epoch; sun_sky_seen_=false; }
-    if (sky_rings_frame_==r_.frame && sky_ring_count_>=2) sun_sky_seen_=true;   // (the dome draws before our scenery)
+    if (sky_rings_frame_==picture_frame() && sky_ring_count_>=2) sun_sky_seen_=true;   // (the dome draws before our scenery)
     // The zone's light: the game's own word on it (a cave's fixed light, the sun and moon, or a weather blend between
     // them), or where its marker was not found, the light itself: on the game's arc or under its sky, the sun or moon.
     const bool arc=d.z==0.f;
@@ -4196,7 +4220,8 @@ bool look_sun_frame(const SceneRegistry &scene,const DirectX::XMFLOAT3 &eye,cons
 }
 void helper_teardown() {   // after the renderer's wait_idle
     // (Started ahead and never wanted, with no logged-in character to say so: not started ahead next time.)
-    if (helper_ahead_ && !helper_wanted_once_ && write_helper_start_note(helper_note_file(),{})) helper_note_={};
+    if (!background_look_.paused && helper_ahead_ && !helper_wanted_once_ &&
+        write_helper_start_note(helper_note_file(),{})) helper_note_={};
     if (helper_frames_) log("native: look helper: %llu frames wanted it, %llu handed off",static_cast<unsigned long long>(helper_frames_),
         static_cast<unsigned long long>(helper_handoffs_));
     helper_drop();

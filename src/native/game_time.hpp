@@ -1,6 +1,7 @@
 #pragma once
 #include "client_discovery.hpp"
 #include "game_clock.hpp"
+#include "background_startup.hpp"
 #include "game_waits.hpp"
 #include <windows.h>
 #include <string>
@@ -33,6 +34,10 @@ public:
     // Why the game's own timing holds (for the panel), or nullptr while XIris's does.
     const char *why() const;
     // The interval the limit held the last frame to, seconds (0: no limit of ours): frame generation spaces its frames by it.
+    bool draw_frame() const { return draw_; }
+    bool render_limited() const { return render_.rate != 0; }
+    uint32_t render_rate() const { return render_.rate; }
+    void force_draw() { draw_ = true; render_.reset(); }
     double interval() const { return interval_; }
     // The routines given their own step now, and how many the client has (for the panel).
     static unsigned routines_on();
@@ -48,9 +53,12 @@ public:
     }
     static const EntityRanges &entity_ranges() { return ranges_; }   // (all 0: not found)
 private:
-    void wait(double per_second);
+    void wait(double per_second, bool precise);
     double cutscene_speed(uintptr_t entity, uint32_t setting, bool in_world);
     GameStep step_{};
+    RenderClock render_{};
+    BackgroundStartup startup_{};
+    bool draw_ = true;
     HANDLE timer_ = nullptr;
     LARGE_INTEGER frequency_{}, last_{};
     LONGLONG deadline_ = 0;

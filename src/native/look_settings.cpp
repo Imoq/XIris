@@ -112,16 +112,6 @@ bool look_parse_world(const char *text, uint32_t &world) {
     return true;
 }
 
-bool look_parse_fps(const char *text, uint32_t lowest, uint32_t &fps) {
-    if (is(text, "off")) { fps = 0; return true; }
-    if (lowest >= 20 && is(text, "screen")) { fps = 1; return true; }   // (the limit's; behind other windows a number)
-    char *end = nullptr;
-    const long rate = std::strtol(text, &end, 10);
-    if (!*text || *end || rate < long(lowest) || rate > 1000) return false;
-    fps = uint32_t(rate);
-    return true;
-}
-
 // Quality presets (the panel's "Quality Preset"): what costs the graphics card most, in four steps, Ultra everything at its
 // fullest. They leave DLSS, path tracing's switch, the frame limit and every look dial (strengths, colours, darkness)
 // alone. The fields here are the ones `preset_keys` names in the values (the panels forget their own saved copies of
@@ -247,6 +237,10 @@ void look_read_ini(LookOptions &o, const std::function<std::string(const char *k
     } else if (const std::string old = get("native.max_fps"); !old.empty()) {
         if (!look_parse_fps(old == "0" ? "off" : old.c_str(), 20, o.fps_limit)) bad("native.max_fps", old, "0 or 20 to 1000");
     }
+    if (const std::string text = get("native.render_fps"); !text.empty() && !look_parse_fps(text.c_str(), 5, o.render_fps))
+        bad("native.render_fps", text, "off or 5 to 1000");
+    if (const std::string text = get("native.render_background"); !text.empty() && !look_parse_fps(text.c_str(), 1, o.render_background))
+        bad("native.render_background", text, "off or 1 to 1000");
     if (const std::string text = get("native.fps_background"); !text.empty() && !look_parse_fps(text.c_str(), 5, o.fps_background))
         bad("native.fps_background", text, "off or 5 to 1000");
     if (const std::string text = get("native.cutscene_speed"); !text.empty()) {
@@ -431,6 +425,10 @@ bool look_apply_command(LookOptions &o, const char *line, bool rays) {
         if (ok) next.hdr_peak = peak;
     } else if (n == 3 && is(verb, "fps") && is(word, "background")) {   // behind other windows: off or 5 to 1000
         ok = look_parse_fps(count, 5, next.fps_background);
+    } else if (n == 3 && is(verb, "fps") && is(word, "render")) {
+        ok = look_parse_fps(count, 5, next.render_fps);
+    } else if (n == 3 && is(verb, "fps") && is(word, "renderbg")) {
+        ok = look_parse_fps(count, 1, next.render_background);
     } else if (n == 3 && is(verb, "sun") && is(word, "rocksoft")) {   // round rock's cut: 0 by the true face, to 1 by the smooth normal
         ok = number(count, 0, 1, next.rock_soft);
         if (ok && next.rock_soft < 0.005f) next.rock_soft = 0.f;   // a slider's 0 is 0
@@ -663,6 +661,8 @@ std::string look_describe(const LookOptions &o) {
     else std::snprintf(fps, sizeof fps, "%s", o.fps_limit ? ", the frame rate held to the screen" : ", no frame limit");
     s += fps;
     if (o.fps_background) { std::snprintf(fps, sizeof fps, " (%u behind other windows)", unsigned(o.fps_background)); s += fps; }
+    if (o.render_fps) s += ", foreground render FPS " + std::to_string(o.render_fps);
+    if (o.render_background) s += ", background render FPS " + std::to_string(o.render_background);
     if (o.cutscene_speed > 1) { std::snprintf(fps, sizeof fps, ", cutscenes %u times as fast", unsigned(o.cutscene_speed)); s += fps; }
     if (o.framegen) {
         static const char *by[Upscalers] = {"", " by DLSS", " by FSR"};

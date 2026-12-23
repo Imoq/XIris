@@ -28,7 +28,7 @@ These improvements work without enabling enhanced lighting or installing the set
 - **Sharper image quality:** The world is rendered at your window's full resolution, with 16x anisotropic filtering and adjustable sharpening (10% by default). Ground, roads and walls stay clearer at a distance, and names and menus are drawn separately to keep them crisp.
 - **Improved visual effects:** Heat haze, water shimmer, spell distortion, magic circles and avatar glows are adapted for modern resolutions and widescreen displays, reducing blocky or incorrectly scaled effects.
 
-With the original lighting, characters keep the game's own shadows. With XIris's lighting enabled, they can cast real shadows instead. Loading screens, the title screen and character selection follow your Max FPS too.
+With the original lighting, characters keep the game's own shadows. With XIris's lighting enabled, they can cast real shadows instead. The Active updates/sec limit also applies to loading screens, the title screen and character selection.
 
 ## Optional lighting and graphics
 
@@ -74,7 +74,9 @@ Names and menus remain crisp because they are drawn separately from the reconstr
 
 ## In-game settings
 
-Alongside the graphics and lighting options, the settings addon includes adjustable render scale, sharpening, V-Sync, maximum FPS, a separate background FPS limit, an optional FPS counter and cutscene playback at 2x to 6x speed. Dialogue choices remain at normal speed while open.
+Alongside the graphics and lighting options, the settings addon includes adjustable render scale, sharpening, V-Sync, separate limits for game updates and drawing, an optional FPS counter and cutscene playback at 2x to 6x speed. Dialogue choices remain at normal speed while open.
+
+In **Display → Frame Rate**, a background window can update 15 times a second while drawing one frame per second. The active window keeps its own settings. See [frame rate settings](docs/FRAME-RATE.md) for examples and limits.
 
 Settings are saved between sessions. Hover over a setting for an explanation; unavailable options are greyed out with the reason. **XIris Graphics: Off** lets you compare against the original game's appearance.
 

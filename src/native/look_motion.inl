@@ -44,12 +44,12 @@ bool motion_records() const {
 // At the zone-light frame entry (after the sky, before any scenery): xf_[0]/xf_[1] are this frame's main camera, the
 // one our scenery and characters draw with.
 void motion_capture() {
-    if (!motion_on() || motion_now_.frame==r_.frame) return;
+    if (!game_time_.draw_frame() || !motion_on() || motion_now_.frame==r_.frame) return;
     motion_before_=motion_now_;
     motion_now_.frame=r_.frame; motion_now_.view=xf_[0]; motion_now_.projection=xf_[1];
     DirectX::XMFLOAT4X4 v,p; memcpy(&v,&xf_[0],64); memcpy(&p,&xf_[1],64);
     DirectX::XMStoreFloat4x4(&motion_now_.vp,DirectX::XMLoadFloat4x4(&v)*DirectX::XMLoadFloat4x4(&p));
-    motion_sink_.begin(r_.frame);
+    motion_sink_.begin(r_.frame-skipped_pictures_);
 }
 static void motion_load(const D3DMATRIX &m, double out[16]) { const float *f=&m._11; for (int i=0;i<16;++i) out[i]=f[i]; }
 static void motion_multiply(const double a[16], const double b[16], double out[16]) {
@@ -115,12 +115,12 @@ void motion_frame() {
     const bool invertible=motion_invert(now,from_now) && motion_invert(before,from_before);
     const char *fresh=motion_fresh_;
     if (!fresh && made) fresh="its pictures were made at a new size";
-    if (!fresh && motion_before_.frame+1!=r_.frame) fresh="the camera was not seen last frame";
-    if (!fresh && motion_made_frame_+1!=r_.frame) fresh="there was no motion picture last frame";
+    if (!fresh && motion_before_.frame!=previous_picture_) fresh="the camera was not seen last frame";
+    if (!fresh && motion_made_frame_!=previous_picture_) fresh="there was no motion picture last frame";
     if (!fresh && scenery_->registry.epoch!=motion_epoch_) fresh="a new zone";
     if (!fresh && (!motion_projection(Q) || !invertible)) fresh="last frame's camera cannot be rebuilt";
     double step[3]{};   // this frame's camera step, measured only against the frame just before in the same zone
-    const bool consecutive=motion_before_.frame+1==r_.frame && scenery_->registry.epoch==motion_epoch_;
+    const bool consecutive=motion_before_.frame==previous_picture_ && scenery_->registry.epoch==motion_epoch_;
     if (invertible && motion_projection(Q)) motion_multiply(from_now,before,relative);
     if (invertible && motion_projection(Q) && consecutive) {
         const double dx=from_now[12]-from_before[12],dy=from_now[13]-from_before[13],dz=from_now[14]-from_before[14];
@@ -182,7 +182,7 @@ void motion_frame() {
         for (unsigned k=0;k<MotionKinds;++k) motion_stats_replayed_[k]+=replayed[k];
         motion_stats_fresh_+=fresh!=nullptr;
         for (int i=0;i<3;++i) motion_stats_steps_[i]=(std::max)(motion_stats_steps_[i],step[i]);
-        if (motion_sink_.moving_frame==r_.frame) motion_stats_moving_=(std::max)(motion_stats_moving_,double(motion_sink_.moving_travel));
+        if (motion_sink_.moving_frame==motion_sink_.frame) motion_stats_moving_=(std::max)(motion_stats_moving_,double(motion_sink_.moving_travel));
         const uint64_t bodies[4]{motion_sink_.bodies,motion_sink_.bodies_moved,motion_sink_.bodies_unseen,motion_sink_.bodies_cpu};
         for (int i=0;i<4;++i) motion_stats_bodies_[i]+=bodies[i];
     }

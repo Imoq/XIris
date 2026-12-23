@@ -1,4 +1,5 @@
 #include "frame_times.hpp"
+#include "ui_surface.hpp"
 #include <cstdlib>
 #include <cstring>
 #include <fstream>
@@ -13,6 +14,26 @@ static std::vector<std::string> split(const std::string &line) {
     return out;
 }
 int main() {
+    xi12::native::UiSurface ui;
+    if(ui.matches(0)) return 45;
+    ui.world_copy(1); ui.quad(1); ui.backbuffer_draw(2); ui.finish_picture();
+    if(ui.confirmed) return 46;
+    ui.world_copy(1); ui.backbuffer_draw(1); ui.quad(1); ui.finish_picture();
+    if(ui.confirmed) return 47;
+    ui.world_copy(1); ui.quad(1); ui.backbuffer_draw(1); ui.finish_picture();
+    if(!ui.matches(1) || ui.matches(2)) return 48;
+    ui.other_use(2);
+    if(!ui.matches(1)) return 49;
+    ui.other_use(1);
+    if(ui.confirmed) return 50;
+    ui.world_copy(1); ui.quad(1); ui.other_use(1); ui.backbuffer_draw(1); ui.finish_picture();
+    if(ui.confirmed) return 51;
+    ui.world_copy(1); ui.world_copy(2); ui.quad(2); ui.backbuffer_draw(2); ui.finish_picture();
+    if(ui.confirmed) return 52;
+    ui.world_copy(2); ui.quad(2); ui.backbuffer_draw(2); ui.finish_picture();
+    if(!ui.matches(2)) return 53;
+    ui.finish_picture();
+    if(ui.confirmed) return 54;
     wchar_t temp[MAX_PATH],dir[MAX_PATH];GetTempPathW(MAX_PATH,temp);GetTempFileNameW(temp,L"xi12",0,dir);
     DeleteFileW(dir);CreateDirectoryW(dir,nullptr);
     auto ring=std::make_unique<xi12::native::FrameTimes>(dir);

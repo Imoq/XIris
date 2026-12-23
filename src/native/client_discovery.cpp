@@ -63,6 +63,58 @@ uintptr_t ClientText::data_operand(uintptr_t address, size_t length) const {
     return in(data_start, data_size) || in(rdata_start, rdata_size) ? value : 0;
 }
 
+SceneDrawSite discover_scene_draw(ClientText text) {
+    const auto entry = text.find("F6 41 04 04 74 19 8B 44 24 04 C6 05");
+    // The short jz must lead to the one-argument return. Never copy it to a trampoline.
+    if (!entry || !text.matches(entry + 0x1f, "C2 04 00")) return {};
+    uintptr_t call = 0;
+    const auto *bytes = reinterpret_cast<const uint8_t *>(text.start);
+    for (size_t i = 0; i + 5 <= text.size; ++i) {
+        if (bytes[i] != 0xe8 || text.branch(text.start + i) != entry) continue;
+        if (call) return {};
+        call = text.start + i;
+    }
+    return call ? SceneDrawSite{entry, call} : SceneDrawSite{};
+}
+
+uintptr_t discover_model_draw(ClientText text) {
+    const auto entry = text.find("83 EC 50 53 55 56 57 8B D9 6A 00 89");
+    if (!entry) return 0;
+    // sub esp,50h and four saved registers put args 5 and 6 at esp+74h and esp+78h.
+    // Accept only a pair of explicit zero stores through those pointers at the same
+    // stack depth (including the temporary push 0), followed by the six-argument return.
+    const auto *p = reinterpret_cast<const uint8_t *>(entry);
+    const auto available = text.size - (entry - text.start);
+    unsigned outputs[2]{};
+    // With the temporary push still on the stack, this client loads both output
+    // pointers before storing zero. The intervening byte moves only use DL.
+    // Match the whole sequence, never assume arbitrary instructions preserve EAX/ECX.
+    if (text.matches(entry + 0x24, "8B 44 24 78 8A 91 21 09 00 00 8B 4C 24 7C "
+                                   "C7 00 00 00 00 00 88 54 24 17 C7 01 00 00 00 00"))
+        outputs[1] = 3;
+    for (size_t i = 11; outputs[1] != 3 && i + 10 <= available && i < 256; ++i) {
+        if (p[i] == 0xc2 && p[i+2] == 0) break;
+        if (p[i] != 0x8b || (p[i+1] & 0xc7) != 0x44 || p[i+2] != 0x24) continue;
+        const unsigned reg = (p[i+1] >> 3) & 7, offset = p[i+3];
+        if (reg == 4 || reg == 5 || offset < 0x74 || offset > 0x7c || offset % 4) continue;
+        const auto *store = p + i + 4;
+        if (!((store[0] == 0xc7 && store[1] == reg && !word(entry + i + 6)) ||
+              (store[0] == 0x83 && store[1] == (0x20 | reg) && store[2] == 0))) continue;
+        for (unsigned depth = 0; depth < 2; ++depth) {
+            if (offset == 0x74 + depth * 4) outputs[depth] |= 1;
+            if (offset == 0x78 + depth * 4) outputs[depth] |= 2;
+        }
+    }
+    if (outputs[0] != 3 && outputs[1] != 3) return 0;
+    // The observed ret is at +0x14C0. Require all four saved registers in
+    // reverse order at the first stack restore, even in the extended window.
+    const auto limit = (std::min)(available, size_t(8192));
+    for (size_t i = 11; i + 6 <= limit; ++i)
+        if (p[i] == 0x83 && p[i+1] == 0xc4 && p[i+2] == 0x50 && p[i+3] == 0xc2)
+            return text.matches(entry + i - 4, "5F 5E 5D 5B 83 C4 50 C2 18 00") ? entry : 0;
+    return 0;
+}
+
 bool discover_eye_processor(ClientText text, uintptr_t vtable, EyeProcessor &out) {
     out = {};
     // All three methods must belong to the same loaded, read-only native table.

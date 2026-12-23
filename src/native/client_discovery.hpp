@@ -20,6 +20,11 @@ struct ClientText {
     uintptr_t data_operand(uintptr_t address, size_t length = sizeof(uint32_t)) const;
 };
 
+// The scene entry contains a short conditional jump. Redirect only its verified direct caller.
+struct SceneDrawSite { uintptr_t entry = 0, call = 0; };
+SceneDrawSite discover_scene_draw(ClientText text);
+uintptr_t discover_model_draw(ClientText text);
+
 // The game's tick function a call leads to (`mov ecx,[app]; fld [ecx+28h]`, at least one 60th): `at` itself, or the function
 // before it when `at` is XIris's timing's jump in the padding after one (game_time.cpp sends the game's calls there and
 // leaves the function as the game has it); 0 for anything else. Every search that checks a call into the tick goes through

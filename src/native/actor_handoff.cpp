@@ -518,7 +518,7 @@ void ActorHandoff::scene_pose_tick(SceneRegistry &scene, uint32_t actor) {
     }
     const auto model = appearance_word(actor + 0x6b8), manager = animation_input::rd(actor_render.resources);
     scene.actor_tick(actor, model, manager, uint32_t(actor_pose.motion_start));
-    if (!scene.actor_inputs_ready(actor, model)) return;
+    if (scene.defer_actor_assets || !scene.actor_inputs_ready(actor, model)) return;
     const auto parts = model_parts_signature(model);
     if (!scene.actor_assets_needed(actor, model, 0, parts)) return;
     const char *cause = "asset capture refused";

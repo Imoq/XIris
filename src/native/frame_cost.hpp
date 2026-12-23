@@ -14,14 +14,21 @@ inline std::atomic<bool> frame_cost_wanted{false};   // set by the panel each fr
 class FrameCost {
 public:
     static constexpr unsigned every = 8, slots = 4, most = 16;   // most: submissions timed a frame (a frame with more is left out)
+    void set_every(unsigned n) { every_ = n ? n : every; }
+    bool ready() const { return timed_ != 0; }
+    void poll(uint64_t completed) {
+        if (completed == UINT64_MAX) return;
+        for (Slot &s : slots_)
+            if (s.fence && s.fence <= completed) read(s);
+    }
     // After a frame's Present: the next one starts.
-    void next_frame(ID3D12Device *dev, ID3D12CommandQueue *queue, uint64_t frame, uint64_t completed) {
+    void next_frame(ID3D12Device *dev, ID3D12CommandQueue *queue, uint64_t completed) {
         timing_ = begun_ = false;
         if (!frame_cost_wanted.load(std::memory_order_relaxed) || completed == UINT64_MAX) { frames_ = 0; return; }   // (UINT64_MAX: a lost card)
         ++frames_;
-        for (Slot &s : slots_)
-            if (s.fence && s.fence <= completed) read(s);
-        if (frame % every || failed_) return;
+        poll(completed);
+        if (++cadence_ < every_ || failed_) return;
+        cadence_ = 0;
         if (!heap_ && !make(dev, queue)) { failed_ = true; return; }
         slot_ = (slot_ + 1) % slots;
         if (slots_[slot_].fence) return;
@@ -100,7 +107,7 @@ private:
     const uint64_t *ticks_ = nullptr;
     Slot slots_[slots];
     UINT64 frequency_ = 0;
-    unsigned slot_ = 0, frames_ = 0, timed_ = 0;
+    unsigned cadence_ = 0, every_ = every, slot_ = 0, frames_ = 0, timed_ = 0;
     double sum_ = 0, waited_ = 0;
     bool timing_ = false, begun_ = false, failed_ = false;
 };

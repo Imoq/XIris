@@ -208,7 +208,7 @@ namespace xi12::native
 		void release_later(IUnknown *obj);
 
 		// present helpers
-		void present(ID3D12Resource *backbuffer, D3D12_RESOURCE_STATES &bb_state, VrProducer *producer = nullptr);
+		void present(ID3D12Resource *backbuffer, D3D12_RESOURCE_STATES &bb_state, VrProducer *producer = nullptr, bool display = true);
 		// Frame generation's Present (frame_presenter.hpp): the frame's work submitted, counted and held as present() does it,
 		// but the screen is the presenter's: `show` gets the fence value the frame's pictures are drawn by.
 		template <class Show> void present_shown(Show show)
@@ -294,7 +294,7 @@ namespace xi12::native
 		ID3D12RootSignature *screen_root_ = nullptr;
 		ID3D12PipelineState *screen_pso_ = nullptr;
 		UINT screen_srv_ = UINT_MAX, screen_rtv_ = UINT_MAX;   // present()'s own view of the frame, and of the swap chain's buffer
-		void frame_end();   // after a frame's Present: its waits counted, the frame counted on, the throttle
+		void frame_end(bool submitted = true, bool displayed = true);   // after a frame's Present: its waits counted, the frame counted on, the throttle
 		ID3D12Fence *fence_ = nullptr;
 		ID3D12InfoQueue *info_ = nullptr;
 		bool lost_ = false;   // the device is lost: logged once, and no more work is sent to it
@@ -444,6 +444,7 @@ namespace xi12::native
         uint64_t m4_texture_revision = 0;
         bool m4_track_texture = false;
 #endif
+		uint64_t ui_id = 0;   // image lifetime ID for UI surface recognition
 		uint64_t eye_ref = 0;   // submit serial in which a pending eye draw last referenced this image
 		ID3D12Resource *res = nullptr;
 		D3D12_RESOURCE_STATES state = D3D12_RESOURCE_STATE_COMMON;
@@ -708,6 +709,7 @@ namespace xi12::native
 	// Our own compute work (GPU skinning, eye visibility) bound another pipeline: the next draw binds its own again.
 	void invalidate_actor_pipeline(Device *d);
 	Renderer &renderer_of(Device *d);
+	bool draw_frame_of(const Device *d);
 	IDirect3DDevice8 *iface_of(Device *d);   // not AddRef'd
 	bool supports_4444(Device *d);
 	HRESULT create_device(Direct3D8 *d3d, UINT adapter, D3DDEVTYPE type, HWND focus, DWORD behavior,

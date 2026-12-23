@@ -40,7 +40,7 @@ class SunBodyPool {
     // (`actors`, OwnedActorRenderer::sun_casters) into the pool and `slot`'s table, the nearest to `eye` first. Nothing
     // (slot.bodies_pool 0) when the pool cannot be made, or the helper could not open it.
     void frame(Renderer &r, LookLink &link, OwnedActorRenderer &actors, const SceneRegistry &scene, const DirectX::XMFLOAT3 &eye,
-               look::Slot &slot);
+               look::Slot &slot, uint64_t picture);
     // A frame in which no body casts (the sun not traced, the switch off): the records kept kSunBodyKeepFrames go; the
     // pool stays for an instant return.
     void idle(uint64_t frame) { ledger_.idle(frame + 1); }

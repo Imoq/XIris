@@ -1,5 +1,6 @@
 // The look's live choices (src/native/look_settings.cpp): commands, the master switch, the file channel.
 #include "look_settings.hpp"
+#include "background_look.hpp"
 #include "vr/vr_settings.hpp"
 #include "panel/panel_rows.hpp"
 #include "helper_start_note.hpp"
@@ -19,6 +20,39 @@ int main() {
     unsigned checks = 0;
 #define CHECK(x) do { ++checks; if (!(x)) { std::printf("FAIL %d: %s\n", __LINE__, #x); return 1; } } while (0)
     CHECK(!xi12_look_command("look on"));   // no device yet
+    {
+        BackgroundLook pause;
+        auto saved = look_start();
+        saved.look = 1;
+        saved.dlss = DlssDlaa;
+        auto next = saved;
+        CHECK(!pause.choose(next, true, true) && next == saved);  // unconfigured
+        CHECK(look_apply_command(saved, "fps background 30") && look_apply_command(saved, "fps renderbg 1"));
+        next = saved;
+        CHECK(pause.choose(next, true, true) && pause.paused && !next.look);
+        auto plain = look_effective(next);
+        CHECK(!plain.dlss && !plain.helper && plain.render_background == 1 && plain.fps_background == 30);
+        CHECK(saved.look == 1 && saved.dlss == DlssDlaa);
+        CHECK(look_apply_command(saved, "fps background 15"));
+        saved.dlss = DlssOff;
+        next = saved;
+        CHECK(!pause.choose(next, true, true) && pause.paused && !next.look && next.fps_background == 15);
+        next = saved;
+        CHECK(pause.choose(next, false, true) && !pause.paused && next == saved);
+        CHECK(!pause.choose(next, true, false) && next == saved);  // VR or external clock
+        for (auto field : {&LookOptions::hdr, &LookOptions::framegen, &LookOptions::view,
+                           &LookOptions::ao_view, &LookOptions::traced_view, &LookOptions::lamps_balls,
+                           &LookOptions::lamps_heat, &LookOptions::material_check, &LookOptions::scenery_paint}) {
+            next = saved;
+            next.*field = field == &LookOptions::scenery_paint ? 0 : 1;
+            CHECK(!pause.choose(next, true, true) && next.look && !pause.paused);
+        }
+        next = saved;
+        CHECK(pause.choose(next, true, true) && pause.paused);
+        CHECK(look_apply_command(saved, "fps renderbg off"));
+        next = saved;
+        CHECK(pause.choose(next, true, true) && !pause.paused && next == saved);
+    }
 
     uint32_t w = 7;
     CHECK(look_parse_world("game", w) && w == 0);
@@ -301,17 +335,28 @@ int main() {
         CHECK(r.material_maps == 1.25f && told.empty());
         // The frame limit: the screen at start, live, in the values and the ini; the old test aid read where it is alone.
         LookOptions fl = look_start();
-        CHECK(fl.fps_limit == 1 && fl.fps_background == 0 && look_values(fl).find("\nfps_limit=1\nfps_background=0\n") != std::string::npos);
+        CHECK(fl.fps_limit == 1 && fl.fps_background == 0 && look_values(fl).find("\nfps_limit=1\nrender_fps=0\nrender_background=0\nfps_background=0\n") != std::string::npos);
         CHECK(look_apply_command(fl, "fps 60") && fl.fps_limit == 60 && look_same_picture(fl, look_start()) && !(fl == look_start()));
         CHECK(look_describe(fl).find("the frame rate held at 60") != std::string::npos);
         CHECK(look_apply_command(fl, "fps off") && fl.fps_limit == 0 && look_apply_command(fl, "fps screen") && fl.fps_limit == 1);
         CHECK(!look_apply_command(fl, "fps 19") && !look_apply_command(fl, "fps 1001") && !look_apply_command(fl, "fps fast") && fl.fps_limit == 1);
         CHECK(look_apply_command(fl, "fps background 30") && fl.fps_background == 30 && !look_apply_command(fl, "fps background screen"));
         CHECK(look_describe(fl).find("(30 behind other windows)") != std::string::npos);
-        ini = {{"native.fps_limit", "144"}, {"native.fps_background", "20"}};
+        CHECK(look_apply_command(fl, "fps render 15") && look_apply_command(fl, "fps renderbg 10"));
+        CHECK(fl.render_fps == 15 && fl.render_background == 10 && fl.fps_background == 30 && look_same_picture(fl, look_start()));
+        CHECK(!look_apply_command(fl, "fps render 4") && !look_apply_command(fl, "fps renderbg screen"));
+        CHECK(look_apply_command(fl, "fps render off") && fl.render_fps == 0 && fl.render_background == 10);
+        ini = {{"native.fps_limit", "144"}, {"native.fps_background", "20"}, {"native.render_fps", "30"}, {"native.render_background", "10"}};
         r = look_start();
         look_read_ini(r, get, complain);
-        CHECK(r.fps_limit == 144 && r.fps_background == 20 && told.empty());
+        CHECK(r.fps_limit == 144 && r.fps_background == 20 && r.render_fps == 30 && r.render_background == 10 && told.empty());
+        ini = {{"native.render_background", "1"}};
+        look_read_ini(r, get, complain);
+        CHECK(r.render_background == 1 && told.empty());
+        CHECK(look_apply_command(fl, "fps renderbg 1") && fl.render_background == 1);
+        CHECK(!look_apply_command(fl, "fps renderbg -1") && !look_apply_command(fl, "fps renderbg 1001"));
+        CHECK(look_apply_command(fl, "fps renderbg 0") && fl.render_background == 0);
+        CHECK(look_apply_command(fl, "fps renderbg off") && fl.render_background == 0);
         ini = {{"native.max_fps", "400"}};
         r = look_start();
         look_read_ini(r, get, complain);

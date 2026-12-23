@@ -20,12 +20,13 @@ void init(HWND window, const std::wstring &dll_folder);
 void shutdown();
 // Once a frame at Present, the interface `width` x `height` pixels (the back buffer): this frame's windows, or nullptr when
 // none shows (nothing is drawn or read then).
-ImDrawData *frame(unsigned width, unsigned height);
+ImDrawData *frame(unsigned width, unsigned height, bool draw = true);
 // "panel ..." (xi12_look_command, without "panel"): 1 when understood. Done at the next frame, whatever thread asks.
 //   ""  open or close         "hide"  close          "<page word>"  open on a page ("light", "lamps", "vr", ...)
 //   "find <words>"  open on the settings they find
 //   "on", "off" (or "graphics on|off"), "cel on|off", "pt on|off", "preset off|low|medium|high|ultra": that setting, kept
-//   "fps"  the FPS counter    "character <name>"     the character logged in (their saved settings)
+//   "fps" the FPS counter. "fps [background|render|renderbg] <rate>" sets the corresponding saved limit.
+//   "character <name>" the character logged in (their saved settings)
 //   "mouse-file"  keep the file that says whether the panel has the mouse (docs/PLUGINS.md: other add-ons use it)
 //   "addons <name version>|<name version>|..."  the add-ons loaded in the game (for Copy Report Info)
 //   "import <folder>"  the settings an older add-on saved there (settings.txt, characters\*.txt), where none are here yet

@@ -13,6 +13,7 @@
 #include "vr_pad.hpp"
 #include "pad_search.hpp"
 #include "game_time.hpp"
+#include "background_look.hpp"
 #include "game_fpu.hpp"
 #include "frame_presenter.hpp"
 #include "screen_hdr.hpp"
@@ -34,6 +35,8 @@
 #include "sm1.hpp"
 #include "effect_coordinates.hpp"
 #include "screen_visibility.hpp"
+#include "render_skip_hooks.hpp"
+#include "ui_surface.hpp"
 #include "scene_registry.hpp"
 #include "actor_scheduler.hpp"
 #include "scenery_renderer.hpp"
@@ -295,6 +298,7 @@ namespace xi12::native
 		{
 			if (torn_down_) return;
 			torn_down_ = true;
+			remove_render_skip(this);
 			shutdown_diagnostics::checkpoint("release-entry");
 			scene_wind_.stop();
 			shutdown_diagnostics::checkpoint("wind-stopped");
@@ -700,6 +704,8 @@ namespace xi12::native
 			r_.wait_idle();
 			stereo_.reset();
 			look_reset();
+			game_time_.force_draw();
+			render_skip_tick(this, true, false);
 			if(scenery_) { scenery_->reference.Reset(); scenery_->rendered_frame=UINT64_MAX; scenery_->snapshot_frame=UINT64_MAX; }
 #ifdef XI12_SCENE_DEBUG
 			if(scenery_) { scenery_->comparison.destroy(this); scenery_->comparison_depth.destroy(this); scenery_->pair_frame=UINT64_MAX; }
@@ -758,6 +764,17 @@ namespace xi12::native
 			replay_flush();   // (spells' haze steps held: distort_replay.inl)
 			draw_panel();
 			flush_ui();
+			if (skip_ui_ && game_time_.draw_frame()) {
+				if (game_time_.render_limited()) {
+					ui_surface_.finish_picture();
+					if (ui_surface_.confirmed && ui_surface_.confirmed != logged_ui_id_) {
+						logged_ui_id_ = ui_surface_.confirmed;
+						log("native: render skip ui confirmed id=%llu", ui_surface_.confirmed);
+					}
+				} else {
+					ui_surface_ = {};
+				}
+			}
 			Image *bb = backbuffer_->img;
 			confine_mouse();
 			VrProducer *producer = nullptr;
@@ -802,31 +819,49 @@ namespace xi12::native
 					presenter_.running() ? "on" : "off");
 			}
 			r_.headset_ahead = stereo_.mode && look_.vr_ahead;   // (the headset's allocator ring and throttle: native.vr_ahead)
+			const uint32_t rr = game_time_.render_rate();
+			const bool drew_picture = game_time_.draw_frame();
+			r_.frame_cost.set_every(rr && rr < 32 ? (std::max)(1u, rr / 4) : FrameCost::every);
 			{
 				HitchScope hitch(g_hitch.present);
 				if (presenter_.running()) framegen_present(bb, producer);
 				else {   // (frame generation just stopped)
 					framegen_between_wait(true);
 					if (r_.hdr && hdr_world_frame_ == r_.frame) r_.hdr_world = look_passes_.read(hdr_world_);   // (this frame's HDR world)
-					r_.present(bb->res, bb->state, producer);
+					if (drew_picture) ++pictures_;
+					r_.present(bb->res, bb->state, producer, drew_picture);
 				}
 			}
+			// Renderer frame IDs include upload-only ticks. Motion history follows pictures.
+			if (drew_picture) {
+				previous_picture_ = r_.frame - 1;
+				LARGE_INTEGER pic_now;
+				QueryPerformanceCounter(&pic_now);
+				picture_qpc_ = pic_now.QuadPart;
+			} else ++skipped_pictures_;
 			FrameLimit frame_limit;   // (game_time_.frame at the end of Present: the wait as close to the next frame as it can be)
 			frame_limit.shown = presenter_.running() ? 1 + framegen_made_frame_ : 1;   // frame generation: the limit counts what is shown
-			frame_limit.setting = look_.fps_limit; frame_limit.background = look_.fps_background;
-			frame_limit.vsync = r_.sync_interval != 0 || (presenter_.running() && presenter_.vsync());   // (frame generation on vblanks)
+			const bool generating = presenter_.running() || framegen_on(look_used_);
 			frame_limit.vr = stereo_.mode || stereo_.producer.configured();
-			frame_limit.in_world = environment_installed_ && environment_.light() && environment_.light()->player;
 			long frame_player = -1;   // the local player's entity index (smooth motion's cutscene stall help) and entity (cutscenes)
 			uintptr_t frame_entity = 0;
 			uint32_t player_index = 0;
 			if (environment_installed_ && (frame_entity = environment_.local_entity(&player_index)))
 				frame_player = long(player_index);
+			frame_limit.in_world = environment_installed_ && environment_.in_world(frame_entity);
 			invisible_step(frame_entity);
 			look_frame_end();
+			// Use the same settings revision for the next picture and the next
+			// update, including a panel change or a profile loaded at login.
+			frame_limit.setting = look_.fps_limit; frame_limit.background = look_.fps_background;
+			if (!generating && !look_.framegen) {
+				frame_limit.render_front = look_.render_fps;
+				frame_limit.render_background = look_.render_background;
+			}
+			frame_limit.vsync = r_.sync_interval != 0 || (presenter_.running() && presenter_.vsync());
 			hitch_frame_end(r_.frame - 1, r_.frame_times.get());   // (present counted the frame on)
 			if (environment_installed_)
-				environment_.end_frame();
+				environment_.end_frame(!scene_was_skipped(this));
 			stereo_eye_start_ = stereo_.eye_commands;
             vr_ui_backbuffer_ready_=false;
             ui_windows_.hide(vr_hud_hidden());
@@ -992,6 +1027,8 @@ namespace xi12::native
 			}
 			if (reflex_on_) nvidia_frame_start(r_.dev);   // (Reflex's wait, once a frame, before the next frame starts)
 			game_time_.frame(frame_limit, r_.hwnd, frame_player, frame_entity, look_.cutscene_speed);   // the limit's wait, then the next frame's tick
+			render_skip_tick(this, game_time_.draw_frame(), world_picture_ != nullptr);
+			if (scenery_) scenery_->registry.defer_actor_assets = !game_time_.draw_frame();
 #ifdef XI12_SCENE_DEBUG
 			{   // timing-trace.flag beside the DLL: the next 240 frames' change of the camera's view, one log line each (smooth motion's check)
 				static int trace_left = 0;
@@ -1016,6 +1053,7 @@ namespace xi12::native
 			return D3D_OK;
 		}
 
+		bool draw_frame() const { return game_time_.draw_frame(); }
 		const D3DMATRIX &view_transform() const { return xf_[0]; }
 		// A whole-image GPU copy: the body refraction pass and the same-frame inspection pair.
 		void copy_image(Image &source, Image &dest)
@@ -1052,7 +1090,7 @@ namespace xi12::native
             const bool covered=s.actor_color.body_coverage(s.registry,actor,main_displayed,stereo_.mode!=0);
             s.registry.actor_draw_seen(actor,covered);
             // The game's body draw would compute this actor's sky reflection matrix now; our copies use it in every view.
-            s.registry.actor_sky_transform(actor);
+            if(game_time_.draw_frame()) s.registry.actor_sky_transform(actor);
 
             if(!covered)return false;
             const auto result=ActorHandoff::scene_body_pose(self,actor,body,look,s.actor_color.body_model(),s.actor_color.body_triangles());
@@ -1186,6 +1224,7 @@ namespace xi12::native
             if(actor && s.pair_frame==r_.frame)
                 log("native: material pair deadline frame=%llu actor=%08x incoming_color=%08x owned_alpha=%u raw_color=%08x near=%.9g bits=%u",r_.frame,unsigned(actor),color,unsigned(owned_actor_alpha(actor)),*reinterpret_cast<const uint32_t *>(actor+0x660),*reinterpret_cast<const float *>(actor+0x664),*reinterpret_cast<const uint32_t *>(actor+0x734));
 #endif
+            if(!game_time_.draw_frame()) return;
             if(actor) s.registry.actor_draw_probe(actor);
             // This frame's head-look inputs and the place the game's draw puts the body, before our main-view draw
             // below and before the game's pose.
@@ -1635,7 +1674,7 @@ namespace xi12::native
 			look_glow_before(target);
 			D3D12_CPU_DESCRIPTOR_HANDLE before_rtv;
 			const bool traced_ring = look_before_target(target, before_rtv);
-			const bool traced_lays = traced_ring && traced_frame_ + 1 == r_.frame;
+			const bool traced_lays = traced_ring && traced_frame_ != UINT64_MAX && traced_frame_ == previous_picture_;
 			D3D12_CPU_DESCRIPTOR_HANDLE share[2]{};
 			const LookSunTargets &into = sun_targets_for(target);
 			const bool shared = !traced_lays && (target.view_id == 0 ? sun_body_main_ : eyes_body_view(target)) && into.drawable(r_.frame) &&
@@ -1722,6 +1761,7 @@ namespace xi12::native
 				const float direction[3]{l.Direction.x, l.Direction.y, l.Direction.z}, diffuse[3]{l.Diffuse.r, l.Diffuse.g, l.Diffuse.b};
 				r_.frame_times->light(direction, diffuse, light.ambient);
 			}
+			if (!game_time_.draw_frame()) return;
 			motion_capture();   // this frame's main camera
 			look_glow_view();   // ... and for the far glow cards
 			begin_scene_actor_snapshot(light);
@@ -2751,7 +2791,7 @@ namespace xi12::native
 			const auto note_exit=[&](unsigned bit,const char *why){ if(exit_epoch!=s.registry.epoch){exit_epoch=s.registry.epoch;exit_mask=0;} if(!(exit_mask&bit)){exit_mask|=bit;log("native: ride diag epoch=%llu owned picture skipped: %s",s.registry.epoch,why);} };
 			if(s.enabled && !light.player) note_exit(1,"no player in zone light");
 #endif
-			if(!s.enabled || !light.player || s.rendered_frame==r_.frame || !rt_ || !ds_ || rt_->subresource() || ds_->subresource()) return;
+			if(skip_picture() || !s.enabled || !light.player || s.rendered_frame==r_.frame || !rt_ || !ds_ || rt_->subresource() || ds_->subresource()) return;
 			prepare_owned_snapshot(light);   // also prepares the scene wind, once per frame
 #ifdef XI12_SCENE_DEBUG
 			if(s.registry.view_requested && !s.registry.view_ready) note_exit(2,"view selection not ready");
@@ -2907,6 +2947,10 @@ namespace xi12::native
             if(vr_ui_enabled_)log("native: VR backbuffer overlay draws=%llu, panel draws outside any window=%llu",vr_ui_overlay_draws_,vr_ui_outside_draws_);
 			log("native: UI batches enabled=%d quads=%llu batches=%llu", ui_batch_,
 				static_cast<unsigned long long>(ui_quads_), static_cast<unsigned long long>(ui_batches_));
+			if (look_.render_background || look_.render_fps)
+				log("native: render limits: pictures=%llu skipped=%llu current_cap=%u look_paused=%u",
+					static_cast<unsigned long long>(pictures_), static_cast<unsigned long long>(skipped_pictures_),
+					game_time_.render_rate(), unsigned(background_look_.paused));
 
 			log("native: frame %llu: %zu PSOs (%.0f ms creating), %llu shaders compiled (%.0f ms) + %llu from the cache; %llu submits, %llu readback waits; "
 				"upload ring full: %llu waits for older lists, %llu pieces from slices, %llu lists ended",
@@ -3136,6 +3180,10 @@ namespace xi12::native
 			const Image *bb = backbuffer_ ? backbuffer_->img : nullptr;
 			if (src->img->format != dst->img->format && !(src->img == bb || dst->img == bb))
 				return D3DERR_INVALIDCALL;
+			if (skip_ui_ && game_time_.render_limited() && dst->img != bb) {
+				ui_surface_.other_use(src->img->ui_id);
+				ui_surface_.other_use(dst->img->ui_id);
+			}
 			if (framegen_layers_live_ && (dst->img == bb || dst->img == framegen_menu_ || src->img == bb || src->img == framegen_menu_))
 				framegen_layers_off("a copy to or from the window after the game's copy");
 			RECT full = { 0, 0, static_cast<LONG>(src->width()), static_cast<LONG>(src->height()) };
@@ -3385,6 +3433,7 @@ namespace xi12::native
 			flush_ui();
 			if (!rt_)
 				return D3DERR_INVALIDCALL;
+			if (skip_picture()) return D3D_OK;
 			if (independent_view_target_ == &names_target_) { independent_view_target_ = nullptr; dirty_ |= DIRTY_RT | DIRTY_VP | DIRTY_VSCOMMON; }
 			if (framegen_layers_live_ && (flags & D3DCLEAR_TARGET) && (rt_->img == backbuffer_->img || rt_->img == framegen_menu_))
 				framegen_layers_off("the window cleared after the game's copy");
@@ -4041,6 +4090,7 @@ namespace xi12::native
 		}
 		HRESULT STDMETHODCALLTYPE DrawPrimitive(D3DPRIMITIVETYPE type, UINT start, UINT prims) override
 		{
+			if (skip_draw_request(type, prims)) return D3D_OK;
 			if (flame_copy_draws([&] { DrawPrimitive(type, start, prims); })) return D3D_OK;
 			sun_glow_note(prims);
 			if (sky_cube_draws([&] { DrawPrimitive(type, start, prims); }, stream_vertices(start, index_count(type, prims)), streams_[0].stride,
@@ -4095,6 +4145,7 @@ namespace xi12::native
 
 		HRESULT STDMETHODCALLTYPE DrawIndexedPrimitive(D3DPRIMITIVETYPE type, UINT min_vertex, UINT vertices, UINT start, UINT prims) override
 		{
+			if (skip_draw_request(type, prims)) return D3D_OK;
 			if (flame_copy_draws([&] { DrawIndexedPrimitive(type, min_vertex, vertices, start, prims); })) return D3D_OK;
 			sun_glow_note(prims);
 			if (sky_cube_draws([&] { DrawIndexedPrimitive(type, min_vertex, vertices, start, prims); }, stream_vertices(UINT(base_vertex_) + min_vertex, vertices),
@@ -4147,6 +4198,12 @@ namespace xi12::native
 
 		HRESULT STDMETHODCALLTYPE DrawPrimitiveUP(D3DPRIMITIVETYPE type, UINT prims, const void *data, UINT stride) override
 		{
+			if (skip_draw_request(type, prims, stride)) {
+				if (prims && data && stride) {
+					SetStreamSource(0, nullptr, 0);
+				}
+				return D3D_OK;
+			}
 			if (flame_copy_draws([&] { DrawPrimitiveUP(type, prims, data, stride); })) return D3D_OK;
 			sun_glow_note(prims);
 			if (sky_cube_draws([&] { DrawPrimitiveUP(type, prims, data, stride); }, static_cast<const uint8_t *>(data), stride, index_count(type, prims))) return D3D_OK;
@@ -4196,6 +4253,13 @@ namespace xi12::native
 		HRESULT STDMETHODCALLTYPE DrawIndexedPrimitiveUP(D3DPRIMITIVETYPE type, UINT min_index, UINT num_vertices, UINT prims, const void *idx,
 			D3DFORMAT ifmt, const void *data, UINT stride) override
 		{
+			if (skip_draw_request(type, prims, stride)) {
+				if (prims && data && stride && idx) {
+					SetStreamSource(0, nullptr, 0);
+					SetIndices(nullptr, 0);
+				}
+				return D3D_OK;
+			}
 			if (flame_copy_draws([&] { DrawIndexedPrimitiveUP(type, min_index, num_vertices, prims, idx, ifmt, data, stride); })) return D3D_OK;
 			sun_glow_note(prims);
 			if (sky_cube_draws([&] { DrawIndexedPrimitiveUP(type, min_index, num_vertices, prims, idx, ifmt, data, stride); },
@@ -4334,7 +4398,7 @@ namespace xi12::native
                 const uint32_t id = environment_.local_name(name);
                 xi12::panel::in_world(id, name);
             }
-            ImDrawData *d = xi12::panel::frame(backbuffer_->width(), backbuffer_->height());
+            ImDrawData *d = xi12::panel::frame(backbuffer_->width(), backbuffer_->height(), game_time_.draw_frame());
             if (!d) return;
             if (d->Textures)
                 for (ImTextureData *t : *d->Textures) if (t->Status != ImTextureStatus_OK) panel_texture(t);
@@ -4771,6 +4835,8 @@ namespace xi12::native
                 r_.list->SetPredication(answer->predicate,answer->offset,D3D12_PREDICATION_OP_EQUAL_ZERO);
             }
             draw();
+            if (skip_ui_ && game_time_.render_limited() && game_time_.draw_frame() && ui_surface_.overlay && rt_ == backbuffer_)
+                if (auto *src = image_of(tex_[0])) ui_surface_.backbuffer_draw(src->ui_id);
 #ifdef XI12_SCENE_DEBUG
             if(full_distortion_consumer_) {
                 if(independent_view_target_)++full_distortion_eye_commands_;
@@ -6446,7 +6512,7 @@ namespace xi12::native
 				return;
 			const float n = sqrtf(toward[0] * toward[0] + toward[1] * toward[1] + toward[2] * toward[2]);
 			if (-(way[0] * toward[0] + way[1] * toward[1] + way[2] * toward[2]) / (length * n) >= 0.99f)
-				moon_card_ = rs_[D3DRS_TEXTUREFACTOR], moon_card_frame_ = r_.frame;
+				moon_card_ = rs_[D3DRS_TEXTUREFACTOR], moon_card_frame_ = picture_frame();
 		}
 		void sun_glow_note(UINT prims)
 		{
@@ -6472,13 +6538,13 @@ namespace xi12::native
 				return;
 			const float n = sqrtf(toward[0] * toward[0] + toward[1] * toward[1] + toward[2] * toward[2]);
 			const float cosine = (way[0] * toward[0] + way[1] * toward[1] + way[2] * toward[2]) / (length * n);
-			if (cosine >= 0.97f) sun_glow_ = rs_[D3DRS_TEXTUREFACTOR], sun_glow_frame_ = r_.frame;
+			if (cosine >= 0.97f) sun_glow_ = rs_[D3DRS_TEXTUREFACTOR], sun_glow_frame_ = picture_frame();
 		}
 		// A glow's colour, TFACTOR's (the game draws it at twice the vertices' half) by its alpha (0x80 whole), with its
 		// brightest channel; 0 when not drawn within the last two frames.
 		float sky_glow_colour(uint32_t glow, uint64_t frame, float c[3]) const
 		{
-			if (frame == UINT64_MAX || r_.frame - frame > 2)
+			if (frame == UINT64_MAX || picture_frame() - frame > 2)
 				return 0.f;
 			const float a = (std::min)(1.f, float(glow >> 24) / 128.f);
 			c[0] = float((glow >> 16) & 255) / 255.f * a, c[1] = float((glow >> 8) & 255) / 255.f * a, c[2] = float(glow & 255) / 255.f * a;
@@ -6519,7 +6585,7 @@ namespace xi12::native
 			// band as warm as the game's own horizon is (its lowest ring, last frame's: this frame's are read as the dome
 			// draws, after this; look_sky_dawn).
 			float dawn = hours;
-			if (sky_rings_frame_ != UINT64_MAX && r_.frame - sky_rings_frame_ <= 2 && sky_ring_count_ >= 2)
+			if (sky_rings_frame_ != UINT64_MAX && picture_frame() - sky_rings_frame_ <= 2 && sky_ring_count_ >= 2)
 			{
 				unsigned low = 0;
 				for (unsigned i = 1; i < sky_ring_count_; ++i)
@@ -6543,7 +6609,7 @@ namespace xi12::native
 			// The glow as bright as the game draws its moon: its brightest channel and its alpha, 0x80 each whole (none when
 			// the game drew no moon card lately).
 			float moon_seen = 0.f;
-			if (moon_card_frame_ != UINT64_MAX && r_.frame - moon_card_frame_ <= 2)
+			if (moon_card_frame_ != UINT64_MAX && picture_frame() - moon_card_frame_ <= 2)
 			{
 				const uint32_t m = moon_card_, peak = (std::max)((m >> 16) & 255, (std::max)((m >> 8) & 255, m & 255));
 				moon_seen = (std::min)(1.f, float(peak) / 128.f * float(m >> 24) / 128.f);
@@ -6621,7 +6687,7 @@ namespace xi12::native
 				return;
 			if (world._11 != 1 || world._22 != 1 || world._33 != 1 || world._41 != 0 || world._42 != 0 || world._43 != 0)
 				return;
-			if (sky_rings_frame_ != r_.frame) { sky_rings_frame_ = r_.frame; sky_ring_count_ = 0; }
+			if (sky_rings_frame_ != picture_frame()) { sky_rings_frame_ = picture_frame(); sky_ring_count_ = 0; }
 			for (UINT i = 0; i < 2; ++i)   // (a strip's first two corners: its lower ring's and its upper ring's)
 			{
 				uint8_t corner[16];
@@ -6701,6 +6767,43 @@ namespace xi12::native
 		VrPad vr_pad_;
 		PadSearch pad_search_;
 		GameTime game_time_;
+		BackgroundLook background_look_;
+		uint64_t picture_frame() const { return r_.frame - skipped_pictures_; }
+		int64_t picture_qpc_ = 0;
+		uint64_t pictures_ = 0, previous_picture_ = UINT64_MAX, skipped_pictures_ = 0;
+		const bool skip_ui_ = cfg_int("native.render_skip_ui", 1) != 0;
+		UiSurface ui_surface_;
+		uint64_t next_ui_id_ = 0, logged_ui_id_ = 0;
+		uint64_t ui_image_id(Image *image) {
+			if (!image) return 0;
+			if (!image->ui_id) image->ui_id = ++next_ui_id_;
+			return image->ui_id;
+		}
+		// Inspect the original source before look_copy_draw can substitute the
+		// processed window image. Observe only flat, single-level intermediates.
+		bool skip_draw_request(D3DPRIMITIVETYPE type, UINT prims, UINT stride = 0) {
+			if (skip_ui_ && game_time_.render_limited() && rt_ && rt_ != backbuffer_ && world_picture_ && !stereo_.mode) {
+				auto *dst = rt_->img;
+				const bool quad = type == D3DPT_TRIANGLESTRIP && prims == 2 && stride == 28 && vs_ == 0x144 && !ps_;
+				if (dst != world_picture_ && !quad) ui_surface_.other_use(dst->ui_id);
+				if (ui_surface_.candidate || ui_surface_.confirmed || (quad && game_time_.draw_frame())) {
+					auto *src = image_of(tex_[0]);
+					if (src) ui_surface_.other_use(src->ui_id);
+					if (game_time_.draw_frame() && quad && dst != world_picture_ && dst->rt &&
+					    dst->levels == 1 && dst->faces == 1 && !dst->look_tracked) {
+						if (src == world_picture_ && !rs_[D3DRS_ZENABLE])
+							ui_surface_.world_copy(ui_image_id(dst));
+						else if (!src || !src->rt) ui_surface_.quad(dst->ui_id);
+					}
+				}
+			}
+			return skip_picture();
+		}
+		// Other offscreen targets, uploads and copies keep their normal paths.
+		bool skip_picture() const {
+			return !game_time_.draw_frame() && rt_ && (rt_ == backbuffer_ || rt_->img == world_picture_ ||
+				(skip_ui_ && world_picture_ && ui_surface_.matches(rt_->img->ui_id)));
+		}
 		// Your character's Invisible (invisible_step): its body, the frame the game last drew it (and that draw's colour)
 		// and the frame XIris drew it in the game's place; while Invisible, the frame and time its body was first missed.
 		struct {
@@ -6942,6 +7045,7 @@ namespace xi12::native
 
 
 	Renderer &renderer_of(Device *d) { return d->renderer(); }
+	bool draw_frame_of(const Device *d) { return d->draw_frame(); }
 	const D3DMATRIX &view_of(Device *d) { return d->view_transform(); }
 	IDirect3DDevice8 *iface_of(Device *d) { return d; }
 #ifdef XI12_SCENE_DEBUG
@@ -6985,6 +7089,13 @@ namespace xi12::native
 					? (answer == 2 ? "audit (the game's answers kept)" : "enabled") : "unavailable (the game's own test stays)");
 		}
         d->finish_scene_actors();
+        if (!cfg_int("native.render_skip_ui", 1)) log("native: render skip ui disabled (native.render_skip_ui = 0)");
+        const bool skip_scene = cfg_int("native.render_skip_scene", 1) != 0;
+        const bool skip_models = cfg_int("native.render_skip_models", 1) != 0;
+        if (skip_scene || skip_models) {
+            const auto base = uintptr_t(GetModuleHandleW(L"FFXiMain.dll"));
+            install_render_skip(d, ClientText::loaded(base), skip_scene, skip_models);
+        }
 		log("native: device ready");
 		return D3D_OK;
 	}

@@ -433,6 +433,7 @@ struct SceneRegistry {
     SceneMountLink mount_link{};
     uintptr_t empty_interaction_vtable = 0;
     bool schedule_actor_pose = false;
+    bool defer_actor_assets = false;   // game-only tick: keep actor updates, capture assets on the next picture
     bool actor_consumers = false, actor_eye_consumer = false;
     bool actor_gpu_skin = false;
     bool actor_background_consumer(const SceneObject &o) const;

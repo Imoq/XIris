@@ -6,6 +6,28 @@
 #include <cstdint>
 
 namespace xi12::native {
+// Decide once before the next game update. Carry fractional intervals across updates,
+// but discard missed pictures after a stall. A change of cap draws immediately.
+struct RenderClock {
+    uint32_t rate = 0;
+    double phase = 0;
+    bool was_in_front = true;
+    bool due(uint32_t fps, double seconds, bool in_front = true) {
+        const bool regained = in_front && !was_in_front;
+        was_in_front = in_front;
+        if (!fps || fps != rate || regained) {
+            rate = fps;
+            phase = 0;
+            return true;
+        }
+        phase += seconds * fps;
+        if (phase < 1 - 1e-7) return false;
+        phase -= std::floor(phase + 1e-7);
+        return true;
+    }
+    void reset() { phase = 0; }
+};
+
 // The frame limit as the settings and the moment give it.
 struct FrameLimit {
     uint32_t setting = 1;      // native.fps_limit: 0 off, 1 the screen, 20 to 1000 that rate
@@ -15,7 +37,11 @@ struct FrameLimit {
     // Frame generation: the frames that reach the screen for each the game draws (2 at 2x). The limit counts what is shown, so
     // the game is held at the rate / shown; with no limit set, at the screen's (made frames past it would never be seen).
     uint32_t shown = 1;
-    // Frames a second to hold; 0: no wait of ours.
+    uint32_t render_front = 0, render_background = 0;
+    uint32_t render_rate() const {
+        return !in_world || vr || shown > 1 ? 0 : in_front ? render_front : render_background;
+    }
+    // Game updates per second; 0: no wait of ours.
     double per_second() const {
         double rate = setting >= 20 ? double((std::min)(setting, 1000u)) : 0;
         // The screen: vsync holds it by itself, and in the headset the headset program does; else a little under the refresh
@@ -24,6 +50,8 @@ struct FrameLimit {
         // Frame generation on vblanks: the game held at the screen's own rate over the frames shown, so its frames never queue
         // up behind the screen (a frame waiting there is a frame of delay); a hair fast, a made frame is dropped now and then.
         if (shown > 1 && vsync && !vr && refresh && (setting == 1 || !rate)) rate = refresh;
+        // Skipped pictures have no blocking Present to pace the game under V-Sync.
+        if (render_rate() && vsync && refresh) rate = rate ? (std::min)(rate, double(refresh)) : refresh;
         if (!in_front && background) rate = rate ? (std::min)(rate, double(background)) : background;
         // Out of the world (title, character select, between zones) the game counts its waits for the servers in frames
         // (VanaCore: unlocked, FFXI-3001 three or four seconds after the map server's first packet). The timeout is kept to

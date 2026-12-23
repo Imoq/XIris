@@ -3,6 +3,8 @@
 // scripted tests). The master switch `look off` gives today's path whatever the other choices are.
 #include <cmath>
 #include <cstdint>
+#include <cstdlib>
+#include <cstring>
 #include <functional>
 #include <string>
 
@@ -342,6 +344,7 @@ struct LookOptions {
     // screen holds it; else a little under its refresh), or 20 to 1000 frames a second; and behind other windows (0 as in
     // front, else 5 to 1000). Out of the world the game is never run faster than 60.
     uint32_t fps_limit = 1, fps_background = 0;
+    uint32_t render_fps = 0, render_background = 0;
     uint32_t cutscene_speed = 1;   // cutscenes played this many times as fast (1 normal, to 6; game_time.cpp)
     // Frame generation (the helper; flat only): the frames made between each two the game draws, 0 off, 1 2x, 2 3x, 3 4x (no
     // more than the maker allows: fewer then), shown evenly between them, the interface laid over each; the frame limit holds
@@ -549,6 +552,8 @@ inline constexpr LookSetting kLookSettings[] = {
     look_number("material_maps", "traced maps", "native.material_maps", &LookOptions::material_maps, 0, 1.25f).capped(),
     look_switch("material_check", "traced mapscheck", nullptr, &LookOptions::material_check),
     look_choice("fps_limit", &LookOptions::fps_limit),   // off, screen or 20 to 1000 (and native.max_fps)
+    look_choice("render_fps", &LookOptions::render_fps),
+    look_choice("render_background", &LookOptions::render_background),
     look_choice("fps_background", &LookOptions::fps_background),   // "fps background off|5 to 1000"
     look_choice("cutscene_speed", &LookOptions::cutscene_speed),   // "cutscene off|2 to 6"
     look_choice("framegen", &LookOptions::framegen),   // off, 2x, 3x, 4x (a new try of the helper)
@@ -911,7 +916,16 @@ inline void look_move_light(float *ambient, float *sun, float darkness, const fl
 // the world picture's size for a mode that upscales: the window's times NVIDIA's ratio per axis (2/3, 0.58,
 // 1/2), rounded, at least 64. (5 120 x 2 160: Quality 3 413 x 1 440, Balanced 2 970 x 1 253, Performance 2 560 x 1 080.)
 void look_dlss_render_size(uint32_t mode, uint32_t window_w, uint32_t window_h, uint32_t &w, uint32_t &h);
-bool look_parse_fps(const char *text, uint32_t lowest, uint32_t &fps);   // "off", "screen" (the limit: lowest 20) or lowest..1000
+// One parser for the INI, native commands and the panel's chat commands.
+inline bool look_parse_fps(const char *text, uint32_t lowest, uint32_t &fps) {
+    if (!std::strcmp(text, "off") || (lowest == 1 && !std::strcmp(text, "0"))) { fps = 0; return true; }
+    if (lowest >= 20 && !std::strcmp(text, "screen")) { fps = 1; return true; }
+    char *end = nullptr;
+    const long rate = std::strtol(text, &end, 10);
+    if (!*text || *end || rate < long(lowest) || rate > 1000) return false;
+    fps = uint32_t(rate);
+    return true;
+}
 bool look_parse_world(const char *text, uint32_t &world);     // "game", "screen" or a percentage 25..200
 // The start values: the settings the look was tuned to, the world at the screen's size and the lamp balls (a check) off, so a player with no settings
 // file and no add-on gets that look. LookOptions{} stays each switch's own value with the look off (the

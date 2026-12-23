@@ -458,6 +458,24 @@ void import_from(const std::wstring &from) {
 // flips it, for a key bind), "preset off|low|medium|high|ultra" the Quality Preset (off: the Lighting choice's Off). Set as its row in the panel sets it, so it is kept for the character. False for
 // any other words.
 bool chat_setting(const std::string &words) {
+    // Bare "fps" still toggles the counter. Consume malformed subcommands too,
+    // so a typo broadcast to several clients cannot open all their panels.
+    if (words.compare(0, 4, "fps ") == 0 || words.compare(0, 4, "fps\t") == 0) {
+        std::istringstream in(words.substr(4));
+        std::string token, extra;
+        in >> token;
+        const char *key = "fps_limit";
+        uint32_t lowest = 20, rate = 0;
+        if (token == "background") { key = "fps_background"; lowest = 5; }
+        else if (token == "render") { key = "render_fps"; lowest = 5; }
+        else if (token == "renderbg") { key = "render_background"; lowest = 1; }
+        if (lowest != 20) in >> token;
+        if (!(in >> extra) && native::look_parse_fps(token.c_str(), lowest, rate))
+            set(key, std::to_string(rate));
+        else
+            xi12::log("native: panel: invalid fps setting (fps, fps background, fps render or fps renderbg)");
+        return true;
+    }
     char a[16]{}, b[16]{}, extra[2]{};
     const int n = std::sscanf(words.c_str(), "%15s %15s %1s", a, b, extra);
     const std::string name = n == 2 ? a : n == 1 ? "graphics" : "", word = n == 2 ? b : a;
@@ -1728,7 +1746,8 @@ void frame_times(bool bar) {
     }
     if (const char *by = frame_limit(values); *by) ImGui::TextUnformatted(tr(by));
 }
-void fps_window(bool overlay) {
+void update_fps() {
+    if (!ticks_per_second.QuadPart) QueryPerformanceFrequency(&ticks_per_second);
     LARGE_INTEGER t;
     QueryPerformanceCounter(&t);
     const double s = double(t.QuadPart) / ticks_per_second.QuadPart;
@@ -1740,10 +1759,12 @@ void fps_window(bool overlay) {
         int n = snprintf(line, sizeof line, "FPS %.0f", fps_frames / (s - fps_since));
         const std::string kind = value("state_shown");
         const double shown = num(values, "state_shown_fps");
-        if ((kind == "fg" || kind == "sw") && shown > 0) snprintf(line + n, sizeof line - n, "\n%s %.0f", kind == "fg" ? "FG" : "SW", shown);
+        if ((kind == "fg" || kind == "sw" || kind == "render") && shown > 0) snprintf(line + n, sizeof line - n, "\n%s %.0f", kind == "fg" ? "FG" : kind == "render" ? "Render" : "SW", shown);
         fps_text = line, fps_since = s, fps_frames = 0;
     }
-    if (!overlay || fps_text.empty()) return;
+}
+void fps_window() {
+    if (fps_text.empty()) return;
     ImGui::SetNextWindowPos(ImVec2(10, 10), ImGuiCond_FirstUseEver);
     ImGui::SetNextWindowBgAlpha(0.6f);
     if (ImGui::Begin("##xiris_fps", nullptr, CORNER | ImGuiWindowFlags_AlwaysAutoResize)) {
@@ -1809,7 +1830,7 @@ void in_world(uint32_t id, const char *name) {
     seen = id, told_early = false;
 }
 
-ImDrawData *frame(unsigned width, unsigned height) {
+ImDrawData *frame(unsigned width, unsigned height, bool draw) {
     std::vector<std::string> now_queue;
     { std::lock_guard<std::mutex> lock(queue_mutex); now_queue.swap(queue); }
     for (const auto &words : now_queue) run(words);
@@ -1831,6 +1852,9 @@ ImDrawData *frame(unsigned width, unsigned height) {
         set_typing(false);
         return nullptr;
     }
+    if (open || fps_on) update_fps();
+    else fps_since = -1;
+    if (!draw) return nullptr;
     if (!context) make_context();
     ImGui::SetCurrentContext(context);
     select_locale_font();
@@ -1845,8 +1869,7 @@ ImDrawData *frame(unsigned width, unsigned height) {
     keys_in();
     ImGui::NewFrame();
     if (labels) lamp_labels_window(width, height);
-    if (open || fps_on) fps_window(fps_on);
-    else fps_since = -1;
+    if (fps_on) fps_window();
     if (open) panel_window(now);
     if (!notice.empty()) notice_window(notice_said(notice));
     ImGui::Render();

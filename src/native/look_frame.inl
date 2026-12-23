@@ -49,7 +49,7 @@ void look_track(Image *img) {
 void look_forget(Image *img) {
     img->look_tracked=false;
     world_group_.erase(std::remove(world_group_.begin(),world_group_.end(),img),world_group_.end());
-    if (world_picture_==img) world_picture_=nullptr;
+    if (world_picture_==img) { world_picture_=nullptr; ui_surface_={}; }
     if (world_depth_==img) world_depth_=nullptr;
 }
 // Re-back one image (see Image::reback) and drop every binding cache that could still name its old resource.
@@ -132,7 +132,7 @@ Image *look_proxy_depth(bool tests) {
 // ---- the cut: the game's final copy, and its copy into the menu picture -------------------------------------------
 static void __fastcall look_copy(uintptr_t stream,void *,uintptr_t source,DWORD color,const void *from,const void *to) {
     auto *self=look_device_;
-    const bool on=self && self->look_used_.look;   // decided at Present; off: the game's copy, untouched
+    const bool on=self && self->game_time_.draw_frame() && (self->look_used_.look || self->game_time_.render_limited());   // learn the world target even with effects off
     if (on) { self->flush_ui(); self->final_copy_scope_=true; }
     reinterpret_cast<void(__thiscall *)(uintptr_t,uintptr_t,DWORD,const void *,const void *)>(look_copy_original_)(stream,source,color,from,to);
     if (on) { self->flush_ui(); self->final_copy_scope_=false; self->after_final_copy_=true; }
@@ -189,6 +189,7 @@ bool look_copy_draw(D3DPRIMITIVETYPE type,UINT prims,const void *data,UINT strid
         if (independent_view_target_==&names_target_) { independent_view_target_=nullptr; dirty_|=DIRTY_RT|DIRTY_VP|DIRTY_VSCOMMON; }
         if (src!=world_picture_) {
             if (world_picture_) log("native: look: the world picture changed (%ux%u -> %ux%u)",world_picture_->width,world_picture_->height,src->width,src->height);
+            ui_surface_={};
             world_picture_=src; world_depth_=nullptr; look_track(src); motion_fresh_="the world picture changed";
         }
         if ((diffuse&0xffffff)!=0x808080) ++look_tinted_copies_;
@@ -505,6 +506,13 @@ void look_frame_end() {
     // The headset's own DLSS goes in before the rules that follow from DLSS (the helper and motion with it).
     const bool vr=stereo_.mode || stereo_.producer.configured();
     LookOptions chosen=look_;
+    // Reuse Present's focus sample. The normal Look transition handles paired
+    // colour/depth resizing, helper lifetime and invalidating motion history.
+    const bool behind=window_place_==1 || window_place_==2;
+    if (background_look_.choose(chosen,behind,!vr && !presenter_.running() &&
+            !recording_ && !independent_view_target_ && !motion_stats_open_ && !game_time_.why()))
+        log("native: background look %s (requested look %u, dlss %u)",
+            background_look_.paused ? "paused" : "resumed",look_.look,look_.dlss);
     chosen.upscaler=upscaler_for(look_.upscaler);   // never automatic from here on: the one in use (look_helper.inl)
     chosen.framegen_by=framegen_maker_for(look_.framegen_by);   // (frame generation's maker, the same way)
     const unsigned features=r_.look_link.sun_features();
@@ -525,7 +533,7 @@ void look_frame_end() {
     if (vr && want.look && want.vr_spacewarp) { if (!want.helper) want.helper=HelperOn; want.motion=1; }
     look_off_reason_=nullptr;
     if (want.look && vr) { want.world=0; want.names_after=0; }
-    else if (want.look && !look_hooks_tried_) install_look_hooks();
+    else if (!vr && (want.look || look_.render_fps || look_.render_background) && !look_hooks_tried_) install_look_hooks();
     if (want.look && !vr && !look_off_reason_ && !look_copy_ready_) look_off_reason_=look_unavailable_;
     if (look_off_reason_) { want.look=0; want=look_effective(want); }
     if (!look_names_ready_ || names_failed_) want.names_after=0;
@@ -652,10 +660,11 @@ void look_frame_end() {
     name_anchors_before_.swap(name_anchors_); name_anchors_.clear(); plugin_names_.clear();
     helper_between_made_=false;   // (made at a frame's hand-off, shown at its Present: never carried to the next frame)
     motion_view_srv_={};
-    proxy_stale_=true; proxy_why_=0;
+    if (game_time_.draw_frame()) { proxy_stale_=true; proxy_why_=0; }
 }
 // Reset: the game recreates its pictures; ours follow the new window at the next use.
 void look_reset() {
+    ui_surface_={};
     for (Image *img:std::vector<Image *>(world_group_)) { img->reback(this,img->width,img->height); img->look_tracked=false; }
     world_group_.clear(); world_picture_=world_depth_=nullptr;
     if (look_fallback_) log("native: look: Reset; the earlier fallback (%s) is lifted",look_fallback_);

@@ -218,25 +218,29 @@ double GameTime::cutscene_speed(uintptr_t entity, uint32_t setting, bool in_worl
 }
 unsigned GameTime::routines_on() { return smooth_routines_on(); }
 
-void GameTime::wait(double per_second) {
+void GameTime::wait(double per_second, bool precise) {
     const auto interval = LONGLONG(double(frequency_.QuadPart) / per_second);
     LARGE_INTEGER now;
     QueryPerformanceCounter(&now);
     LONGLONG next = deadline_ ? deadline_ + interval : now.QuadPart;
     if (now.QuadPart > next) next = now.QuadPart;   // a late frame: the cadence starts again from now (no short frame to catch up)
-    // Half a millisecond: the timer wakes 1 ms early and the last 1 to 1.5 ms are spun. (The presenter's until() wakes
+    // In front the timer wakes 1 ms early and the last 1 to 1.5 ms are spun. (The presenter's until() wakes
     // 0.5 ms early; kept apart: either margin is a frame pace, and no test here measures a change to it.)
     const LONGLONG spin = frequency_.QuadPart / 2000;
     while (now.QuadPart < next) {
         const LONGLONG left = next - now.QuadPart;
-        if (left > spin * 3) {
+        if (!precise || left > spin * 3) {
+            bool armed = false;
             if (timer_) {
                 LARGE_INTEGER due;
-                due.QuadPart = -LONGLONG(double(left - spin * 2) * 1e7 / double(frequency_.QuadPart));
-                if (SetWaitableTimerEx(timer_, &due, 0, nullptr, nullptr, nullptr, 0)) WaitForSingleObject(timer_, 100);
-            } else Sleep(1);
+                due.QuadPart = -LONGLONG(double(left - (precise ? spin * 2 : 0)) * 1e7 / double(frequency_.QuadPart));
+                armed = SetWaitableTimerEx(timer_, &due, 0, nullptr, nullptr, nullptr, 0) != FALSE;
+            }
+            if (armed) WaitForSingleObject(timer_, 100);
+            else Sleep(precise ? 1 : (std::max)(1UL, DWORD(double(left) * 1000 / frequency_.QuadPart)));
         } else YieldProcessor();
         QueryPerformanceCounter(&now);
+        if (!precise && next - now.QuadPart <= spin) break;
     }
     deadline_ = next;
 }
@@ -268,14 +272,16 @@ void GameTime::frame(FrameLimit limit, HWND window, long player, uintptr_t entit
         }
     }
     limit.refresh = refresh_;
-    limit.in_front = GetForegroundWindow() == window;
+    limit.in_front = !IsIconic(window) && GetForegroundWindow() == window;
+    startup_.apply(limit, ms, entity != 0);
     const double rate = other_tool_ ? 0 : limit.per_second();
     interval_ = rate > 0 ? 1 / rate : 0;
-    if (rate > 0) wait(rate); else deadline_ = 0;
+    if (rate > 0) wait(rate, limit.in_front); else deadline_ = 0;
     LARGE_INTEGER now;
     QueryPerformanceCounter(&now);
     const double seconds = double(now.QuadPart - last_.QuadPart) / double(frequency_.QuadPart);
     last_ = now;
+    draw_ = render_.due(other_tool_ ? 0 : limit.render_rate(), seconds, limit.in_front);
     const double whole = step_.next(seconds, other_tool_ ? 1 : cutscene_speed(entity, cutscene, limit.in_world));
     smooth_frame(step_.smooth, whole, step_.carry_before, step_.real, !other_tool_, player);
     g_move_block[kMoveTicks] = float(smooth_move_real() ? step_.real : whole);   // (your own movement: never sped up)

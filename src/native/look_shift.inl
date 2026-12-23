@@ -53,7 +53,9 @@ void look_shift_frame(const LookOptions &want, uint64_t output) {
             window=output ? output : uint64_t(backbuffer_->width())*backbuffer_->height();
         if (want.jitter) {
             jitter_phases_=look_jitter_phases(window,world,want.upscaler==UpscalerFsr ? 8u : 32u);   // (AMD's rule, NVIDIA's)
-            look_jitter_offset(want.jitter,jitter_counter_++,jitter_phases_,jitter_now_[0],jitter_now_[1]);
+            // Choose the next sample after a picture, retaining it through game-only updates.
+            if (!jitter_counter_ || game_time_.draw_frame()) ++jitter_counter_;
+            look_jitter_offset(want.jitter,jitter_counter_-1,jitter_phases_,jitter_now_[0],jitter_now_[1]);
         }
         if (want.mip_bias) mip_bias_now_=look_mip_bias(world,window);
     }

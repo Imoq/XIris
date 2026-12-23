@@ -65,6 +65,10 @@ check(line(w, OWN) == 'panel character Yuki', 'another character is said within 
 -- //xiris and //xiris <tab>: passed on in small letters.
 w.events['addon command']('PT')
 check(line(w, OWN) == 'panel pt', '//xiris PT')
+w.events['addon command']('FPS', 'Background', '15')
+check(line(w, OWN) == 'panel fps background 15', 'keep background FPS arguments for a Windower broadcast')
+w.events['addon command']('fps', 'renderbg', '1')
+check(line(w, OWN) == 'panel fps renderbg 1', 'set background picture limit independently')
 w.events['addon command']()
 check(line(w, OWN, 'rejected') == 'panel' and #w.chat == 0, '//xiris')
 -- A renderer from before the panel was its own refuses "panel": said in the chat, once.

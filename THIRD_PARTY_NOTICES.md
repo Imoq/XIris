@@ -95,6 +95,8 @@ setter from atom0s's fps add-on for Ashita (GPL-3.0-or-later), and the cutscene 
 
 | Who | What |
 |---|---|
+| [bpellin](https://github.com/bpellin) | The XIris implementation of [independent limits, scheduling, history and counters](https://github.com/bpellin/XIris/commit/d4cef57bd37323455c0193fd032bef180cd1a21e), [skipped work and UI handling](https://github.com/bpellin/XIris/commit/9cf2802a370636d5e1ee29b401c181036d5c201c) and [scene and model skipping](https://github.com/bpellin/XIris/commit/35a0fa1f3edca4d72bbdaa6c2c9a4db2dbb34ac8), including settings and tests |
+| [Imoq](https://github.com/Imoq) | Multiclient design and in-game trials, integration of bpellin's renderer with [the earlier background graphics and login work](https://github.com/Imoq/XIris/commit/26288894239c84f0461d813a022178be9653dcdb), zoning behavior, panel and chat controls. OpenAI's ChatGPT (Teo, using Codex) provided substantial help with implementation, tests, performance analysis and documentation. |
 | [AssortedGoods](https://github.com/AssortedGoods) | Cel Shading: the outlines and flat tones, sent as a patch in [issue #4](https://github.com/KraturLabs/XIris/issues/4) |
 | [benjaminrclayton](https://github.com/benjaminrclayton) | [Outlines for plugins](docs/PLUGINS.md): the interface (its record, and a list handed over each frame), from [pull request #137](https://github.com/KraturLabs/XIris/pull/137) for HeadsUp |
 
@@ -117,6 +119,7 @@ settings panel and say which character is logged in. None of their code is in XI
 | [VanaCore](https://github.com/CatsAndBoats/VanaCore) | Vekien | Its findings that frame generation's frames shown from the game's own queue reach the screen late and in pairs, and that the game must stay at 60 frames a second outside the world; the darker nights' ratios; the floors' shine rules; the screen streaks | GPL-3.0-or-later |
 | [XI on Anything](https://github.com/rubymatrix/xi-on-anything) | Joshua Tyree | The screen streaks, and the lamp halos worked out without rays | MIT |
 | [RTX Remix](https://github.com/NVIDIAGameWorks/dxvk-remix) | NVIDIA | Its shadow terminator softening and its values, on the sun-lit scenery | MIT and zlib |
+| [FrameTamer](https://github.com/AlgarDude/FrameTamer/tree/windower-v1.02) | AlgarDude | Separate update and draw rates, the [two scene and model lookup signatures](https://github.com/AlgarDude/FrameTamer/blob/windower-v1.02/src/limiter.cpp#L268-L281) and the techniques of [passing a zero draw flag](https://github.com/AlgarDude/FrameTamer/blob/windower-v1.02/src/limiter.cpp#L144-L147) and [returning zero vertex and index counts](https://github.com/AlgarDude/FrameTamer/blob/windower-v1.02/src/limiter.cpp#L180-L190) on skipped pictures. Implemented in XIris by bpellin. | [GPL-3.0](https://github.com/AlgarDude/FrameTamer/blob/windower-v1.02/LICENSE) |
 
 ### Published methods
 

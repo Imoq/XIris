@@ -1,6 +1,7 @@
 // Isolated native ABI checks. Maps an unpacked client as DATA, never runs its entry point,
 // imports, factory, game loop or network. Executes only the verified arithmetic routines.
 #include "client_discovery.hpp"
+#include "render_skip_hooks.hpp"
 #include "native_owned_memory.hpp"
 #include "game_smooth.hpp"
 #include "game_time.hpp"
@@ -65,6 +66,101 @@ template<class Frame> Shoved shoved(uintptr_t routine,bool timed,Frame frame) {
 }
 int main(int argc,char **argv) {
  unsigned checks=0;
+ if(argc==2 && !strcmp(argv[1],"--render-skip")) {
+  // Synthetic x86 functions with observable side effects. No game or D3D device required.
+  auto *code=static_cast<uint8_t *>(VirtualAlloc(nullptr,4096,MEM_RESERVE|MEM_COMMIT,PAGE_EXECUTE_READWRITE));
+  CHECK(code);
+  ClientText t{uintptr_t(code),4096};
+  auto *scene=code+64,*model=code+256;
+  const uint8_t caller[]={0xff,0x74,0x24,4,0xe8,55,0,0,0,0xc2,4,0};
+  memcpy(code,caller,sizeof caller);
+  const uint8_t head[]={0xf6,0x41,4,4,0x74,0x19,0x8b,0x44,0x24,4,0xc6,5,0,0,0,0,1,0x89,1};
+  memset(scene,0x90,31);
+  memcpy(scene,head,sizeof head);
+  auto flag=uintptr_t(code+128);
+  memcpy(scene+12,&flag,4);
+  scene[31]=0xc2;scene[32]=4;
+  const uint8_t body[]={0x83,0xec,0x50,0x53,0x55,0x56,0x57,0x8b,0xd9,0x6a,0,0x89,0x1c,0x24,
+   0x8b,0x44,0x24,0x78,0xc7,0,0,0,0,0,0x8b,0x4c,0x24,0x7c,0xc7,1,0,0,0,0,
+   0x83,0xc4,4,0xb8,7,0,0,0,0x5f,0x5e,0x5d,0x5b,0x83,0xc4,0x50,0xc2,0x18,0};
+  memcpy(model,body,sizeof body);
+  CHECK(discover_scene_draw(t).call==uintptr_t(code+4));
+  CHECK(discover_model_draw(t)==uintptr_t(model));
+  code[4]=0x90;CHECK(!discover_scene_draw(t).call);code[4]=0xe8;
+  code[16]=0xe8;code[17]=43;CHECK(!discover_scene_draw(t).call);code[16]=0x90;
+  scene[32]=8;CHECK(!discover_scene_draw(t).call);scene[32]=4;
+  memcpy(code+512,head,sizeof head);CHECK(!discover_scene_draw(t).call);code[512]=0;
+  memcpy(code+512,body,sizeof body);CHECK(!discover_model_draw(t));memset(code+512,0,sizeof body);
+  model[30]=1;CHECK(!discover_model_draw(t));model[30]=0;
+  model[sizeof body-2]=4;CHECK(!discover_model_draw(t));model[sizeof body-2]=0x18;
+  // Synthetic interleaved output-zeroing entry and distant epilogue as data only.
+  // The return must fit completely in the scan window.
+  std::vector<uint8_t> observed(8193,0x90);
+  const uint8_t prologue[]={0x83,0xec,0x50,0x53,0x55,0x56,0x57,0x8b,0xd9,0x6a,0,0x89};
+  const uint8_t stores[]={
+   0x8b,0x44,0x24,0x78,0x8a,0x91,0x21,9,0,0,0x8b,0x4c,0x24,0x7c,
+   0xc7,0,0,0,0,0,0x88,0x54,0x24,0x17,0xc7,1,0,0,0,0};
+  const uint8_t tail[]={0x5f,0x5e,0x5d,0x5b,0x83,0xc4,0x50,0xc2,0x18,0};
+  constexpr size_t restore=0x14c0-7;
+  memcpy(observed.data(),prologue,sizeof prologue);
+  memcpy(observed.data()+0x24,stores,sizeof stores);
+  memcpy(observed.data()+restore,tail,sizeof tail);
+  ClientText sample{uintptr_t(observed.data()),observed.size()};
+  CHECK(discover_model_draw(sample)==sample.start);
+  for(size_t offset : {0x27,0x28,0x31,0x33,0x34,0x38,0x3d,0x3e,0x14b9,0x14ba,0x14bb,0x14bc,0x14c1}) {
+   observed[offset]^=1;
+   CHECK(!discover_model_draw(sample));
+   observed[offset]^=1;
+  }
+  observed[restore]=0x90;
+  CHECK(!discover_model_draw(sample));
+  memset(observed.data()+restore,0x90,sizeof tail);
+  memcpy(observed.data()+8192-sizeof tail,tail,sizeof tail);
+  CHECK(discover_model_draw(sample)==sample.start);
+  memset(observed.data()+8192-sizeof tail,0x90,sizeof tail);
+  memcpy(observed.data()+8193-sizeof tail,tail,sizeof tail);
+  CHECK(!discover_model_draw(sample));
+  // A different return size and a raw C2 18 00 elsewhere must never enable the hook.
+  model[sizeof body-2]=4;
+  model[512]=0xc2;model[513]=0x18;model[514]=0;
+  CHECK(!discover_model_draw(t));
+  model[512]=model[513]=0;
+  memcpy(model,body,sizeof body);
+  // The signature can occupy the last twelve bytes of the text section.
+  CHECK(!discover_model_draw(ClientText{uintptr_t(model),12}));
+  CHECK(!memcmp(model,body,sizeof body));
+  FlushInstructionCache(GetCurrentProcess(),code,4096);
+  auto *device=reinterpret_cast<Device *>(code);
+  auto draw=reinterpret_cast<void (__fastcall *)(void *,void *,int)>(code);
+  auto mesh=reinterpret_cast<int (__fastcall *)(void *,void *,unsigned,unsigned,unsigned,unsigned,unsigned *,unsigned *)>(model);
+  unsigned object[]={99,4},v=1,i=2;
+  install_render_skip(device,t,true,true);
+  render_skip_tick(device,false,false);
+  draw(object,nullptr,3);CHECK(object[0]==3 && !scene_was_skipped(device));
+  render_skip_tick(device,false,true);
+  draw(object,nullptr,3);CHECK(object[0]==0 && scene_was_skipped(device));
+  CHECK(mesh(object,nullptr,0,0,0,0,&v,&i)==0 && !v && !i);
+  render_skip_tick(device,true,true);
+  draw(object,nullptr,5);CHECK(object[0]==5 && !scene_was_skipped(device));
+  CHECK(mesh(object,nullptr,0,0,0,0,&v,&i)==7);
+  remove_render_skip(device);
+  CHECK(!memcmp(code,caller,sizeof caller) && !memcmp(model,body,sizeof body));
+  install_render_skip(device,t,false,true);
+  render_skip_tick(device,false,true);
+  draw(object,nullptr,6);CHECK(object[0]==6 && mesh(object,nullptr,0,0,0,0,&v,&i)==0);
+  remove_render_skip(device);
+  // An unsupported model must not disable the independently verified scene path.
+  model[30]=1;
+  install_render_skip(device,t,true,true);
+  render_skip_tick(device,false,true);
+  draw(object,nullptr,9);CHECK(object[0]==0 && scene_was_skipped(device));
+  CHECK(mesh(object,nullptr,0,0,0,0,&v,&i)==7);
+  remove_render_skip(device);
+  CHECK(!memcmp(code,caller,sizeof caller) && model[30]==1);
+  VirtualFree(code,0,MEM_RELEASE);
+  printf("render skip: %u checks passed\n",checks);
+  return 0;
+ }
  CHECK(argc==2 || argc==3);
  const bool force_bad=argc==3 && !strcmp(argv[2],"--misaligned-halo");CHECK(argc==2 || force_bad);
  std::ifstream f(argv[1],std::ios::binary);CHECK(bool(f));
@@ -77,6 +173,9 @@ int main(int argc,char **argv) {
  auto sec=IMAGE_FIRST_SECTION(nt);
  for(unsigned i=0;i<nt->FileHeader.NumberOfSections;++i)if(sec[i].SizeOfRawData)memcpy(mem+sec[i].VirtualAddress,raw.data()+sec[i].PointerToRawData,sec[i].SizeOfRawData);
  auto text=ClientText::loaded(uintptr_t(mem));
+ const auto scene_site=discover_scene_draw(text);
+ CHECK(scene_site.entry && text.branch(scene_site.call)==scene_site.entry);
+ CHECK(discover_model_draw(text));
  uintptr_t scalar=0,simd=0;
  for(auto p=text.rdata_start;p+0x84<=text.rdata_start+text.rdata_size;p+=4) {
   const auto method=*reinterpret_cast<const uintptr_t *>(p+0x50);

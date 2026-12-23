@@ -1120,11 +1120,17 @@ namespace xi12::native
 		state = to;
 	}
 
-	void Renderer::present(ID3D12Resource *backbuffer, D3D12_RESOURCE_STATES &bb_state, VrProducer *producer)
+	void Renderer::present(ID3D12Resource *backbuffer, D3D12_RESOURCE_STATES &bb_state, VrProducer *producer, bool display)
 	{
+		if (!display && !open_) {
+			if (frame_times) frame_times->submitted(frame, stats_readback_waits, stats_readback_us, stats_submits);
+			retire();
+			frame_end(false, false);
+			return;
+		}
 		ensure_open();
 		ID3D12Resource *target = nullptr;
-		if (swap && SUCCEEDED(swap->GetBuffer(swap->GetCurrentBackBufferIndex(), IID_PPV_ARGS(&target))) && target) {   // (none: a lost card)
+		if (display && swap && SUCCEEDED(swap->GetBuffer(swap->GetCurrentBackBufferIndex(), IID_PPV_ARGS(&target))) && target) {   // (none: a lost card)
 			D3D12_RESOURCE_STATES target_state = D3D12_RESOURCE_STATE_PRESENT;
 			if (hdr) {   // (screen_hdr.cpp)
 				transition(backbuffer, bb_state, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
@@ -1147,11 +1153,13 @@ namespace xi12::native
 			frame_times->gpu_mark(last, FrameTimes::FrameEnd);
 			frame_times->gpu_resolve(last, fence_->GetCompletedValue(), fence_value + 1);
 		}
-		if (frame_cost.timing()) frame_cost.finish(last_list(), fence_value + 1);
+		if (display && frame_cost.timing()) frame_cost.finish(last_list(), fence_value + 1);
 		submit();
 		if (producer)
 			producer->publish_copy();
 		if (frame_times) frame_times->submitted(frame, stats_readback_waits, stats_readback_us, stats_submits);
+		// Resource uploads, queries and fence retirement still run on game-only ticks.
+		if (!display) { frame_end(true, false); return; }
 		// Not on a lost device either: an overlay hooked into Present would still send it work each frame, and the driver
 		// keeps that (about 450 KB a frame, issue 294).
 		const HRESULT hr = swap && !lost_ ? swap->Present(sync_interval, (sync_interval == 0 && tearing) ? DXGI_PRESENT_ALLOW_TEARING : 0)
@@ -1163,7 +1171,7 @@ namespace xi12::native
 		frame_end();
 	}
 
-	void Renderer::frame_end()
+	void Renderer::frame_end(bool submitted, bool displayed)
 	{
 		if (const uint64_t waits = stats_readback_waits - frame_waits_before) {
 			const double us = stats_readback_us - frame_wait_us_before;
@@ -1174,7 +1182,9 @@ namespace xi12::native
 		drain_debug_messages();
 		++frame;   // (the frame limit: game_time.cpp, at the end of the device's Present)
 		if (frame_times) frame_times->gpu_frame(frame);
-		frame_cost.next_frame(dev, queue, frame, fence_->GetCompletedValue());
+		if (displayed) frame_cost.next_frame(dev, queue, fence_->GetCompletedValue());
+		else if (frame_cost_wanted.load(std::memory_order_relaxed)) frame_cost.poll(fence_->GetCompletedValue());
+		if (!submitted) return;
 		// Keep the CPU at most two frames ahead of the GPU: two submissions back, plus the extra submission of each
 		// hand-off to the look helper in those two frames (none with the helper off: today's wait).
 		const uint64_t extra = handoffs_ + handoffs_last_;
