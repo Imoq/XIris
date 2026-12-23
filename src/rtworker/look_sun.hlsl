@@ -1052,6 +1052,7 @@ void shafts(uint3 id : SV_DispatchThreadID) {
     float3 halo = 0;
     if (halos > 0) {
         for (uint i = 0; i < lamp_set.x; ++i) {
+            if (lamp_kind(i) == 0) continue;   // (one of the game's lights with nothing to see at it: lamp_seen.hpp)
             const float3 to = lamp_at[i].xyz - eye;
             const float along = dot(to, way), across = dot(to, to) - along * along;
             const float reach = min(lamp_at[i].w, kHaloReach), r2 = reach * reach;

@@ -41,6 +41,7 @@
 #include "owned_actor_renderer.hpp"
 #include "character_eye_visibility.hpp"
 #include "lamps.hpp"
+#include "lamp_seen.hpp"
 #include "upload_read.hpp"
 #include "kReplayVsFan.h"    // (spells' haze steps: distort_replay.hlsl, compiled by fxc at build time)
 #include "kReplayVsCopy.h"
