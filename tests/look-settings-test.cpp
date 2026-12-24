@@ -1163,7 +1163,7 @@ int main() {
         LookOptions p;
         CHECK(look_apply_command(p, "vsync on") && p.vsync == 1 && look_apply_command(p, "vsync toggle") && p.vsync == 0);
         CHECK(look_apply_command(p, "gameshadows on") && p.game_shadows == 1 && look_apply_command(p, "gameshadows off") && p.game_shadows == 0);
-        // Full detail at every distance: live, a player setting the master leaves alone, not a new picture for motion.
+        // Full detail at every distance: live, with any lighting but not with the master off, not a new picture for motion.
         CHECK(look_apply_command(p, "detail on") && p.detail == 1 && look_apply_command(p, "detail toggle") && p.detail == 0);
         for (auto bad : {"detail high", "detail on 2"}) { LookOptions before = p; CHECK(!look_apply_command(p, bad) && p == before); }
         { LookOptions d = p; d.detail = 1; CHECK(look_same_picture(p, d) && !(p == d) && look_describe(d).find("full detail") != std::string::npos); }
@@ -1179,7 +1179,8 @@ int main() {
         }
         p.vsync = 1, p.game_shadows = 1, p.detail = 1, p.look = 0;
         const LookOptions e = look_effective(p);
-        CHECK(e.vsync == 1 && e.game_shadows == 1 && e.detail == 1);
+        CHECK(e.vsync == 1 && e.game_shadows == 1 && e.detail == 0 && p.detail == 1);   // (full detail waits, its choice kept)
+        { LookOptions on = p; on.look = 1; on.sun = 0; CHECK(look_effective(on).detail == 1); }   // (Lighting Off keeps it)
         LookOptions q = p; q.vsync = 0;
         CHECK(look_same_picture(p, q) && !(p == q));
         CHECK(look_describe(p).find("Vsync on") != std::string::npos && look_describe(p).find("character shadows on") != std::string::npos);
@@ -1576,7 +1577,7 @@ int main() {
         CHECK(look_values(w).find("\nhdr=1\nhdr_white=80\n") != std::string::npos);
         CHECK(look_describe(w).find("HDR on an HDR screen (paper white 80 nits, peak the screen's own, sunlight 200 %, sky 100 %)") != std::string::npos);
         LookOptions off = w; off.look = 0;
-        CHECK(look_effective(off).hdr == 1 && look_effective(off).hdr_white == 80.f);
+        CHECK(look_effective(off).hdr == 0 && off.hdr == 1 && look_effective(w).hdr == 1);   // (it waits with the master off, its choice kept)
         CHECK(look_apply_command(w, "hdr off") && w.hdr == 0 && look_describe(w).find("HDR") == std::string::npos);
         LookOptions read = LookOptions{};
         look_read_ini(read, [](const char *key) -> std::string {

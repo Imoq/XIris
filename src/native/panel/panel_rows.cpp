@@ -198,7 +198,7 @@ std::vector<Row> top(const C &c) {
         it.off = it.value > 0 && (unavailable || (it.value >= 2 && c.is("state_rt", "maps")) || (it.value == 1 && kinds && !(kinds & look::SunMaps)));
     return {
         toggle("look", "XIris Graphics", "Enables XIris's visual enhancements. Turn off to compare with the original game; "
-            "V-Sync, FPS limits, cutscene speed, HDR and Maximum LOD remain available."),
+            "V-Sync, FPS limits and cutscene speed remain available."),
         mode,
         state(c.chosen > c.mode ? "Ray Tracing is not supported by this GPU. Using Shadow Maps instead; your selected mode is saved."
             : c.chosen < c.mode ? "Using Ray Tracing because Shadow Maps are unavailable." : ""),
@@ -638,7 +638,7 @@ std::vector<Row> experimental(const C &c) {
         toggle("dlss5_lights", "Preserve Bright Lights", "Preserves the original XIris appearance of flames, glows and the bright centers of spells.").off(nr_mix_off).vr_why("Unavailable in VR.").any_card(),
         toggle("dlss5_compare", "Split-Screen Comparison", "Shows the left half of the image without DLSS 5 for direct "
             "comparison. This setting is not saved.").off(nr_off).check().vr_why("Unavailable in VR.").any_card(),
-        // HDR: any card, any lighting, and with XIris graphics off too (rows() greys none of it for those).
+        // HDR: any card and any lighting (rows() greys it only with XIris Graphics off).
         toggle("hdr", "HDR (Trial)", "Enables high dynamic range on HDR displays, allowing bright highlights to stand out while "
             "menus and chat stay comfortable to read. Requires HDR to be enabled in Windows.").any_card(),
         state(c.is("state_hdr", "sdr screen") ? "HDR is disabled in Windows for this display. Using SDR instead."
@@ -1003,9 +1003,9 @@ std::vector<std::vector<Row>> all_rows(const Values &v) {
         const bool soft = r.key == "sun_soft" || r.key == "sun_size";
         const bool missing = features && ((soft && !(features & look::SunSoft))
             || (air && !(features & (maps ? look::MapShafts : look::RayShafts))));
-        const bool hdr = r.key.rfind("hdr", 0) == 0;   // (HDR works with XIris graphics off too)
+        const bool hdr = r.key.rfind("hdr", 0) == 0;   // (HDR works with any lighting, not with XIris Graphics off)
         const bool look = r.key.rfind("sky_", 0) == 0 || r.key == "lamps_far" || r.key == "draw_light";   // (any card, but Lighting Off has the game's own)
-        const bool graphics_off = c.is("look", "0") && !hdr && (lighting_own || needs_own || look || from == "effects");
+        const bool graphics_off = c.is("look", "0") && (lighting_own || needs_own || look || hdr || from == "effects" || r.key == "detail");
         const bool away = from == "vr" && !c.vr, rays = needs_rays(r, from);
         const bool reflections = r.key == "traced_shine" || r.key == "traced_rough" ||
                                  r.key == "traced_water";
