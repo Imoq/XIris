@@ -391,7 +391,7 @@ int main() {
             CHECK(find(every(off), "sun_tilt").needs == "Requires XIris lighting. Select a lighting mode in the top bar.");
             off = v, off["look"] = "0";
             CHECK(find(every(off), "sun_tilt").needs == "Requires XIris Graphics" && !usable(rows("display", off)).empty());
-            CHECK(find(every(off), "detail").needs == "Requires XIris Graphics" && !find(every(off), "vsync").off && !find(every(off), "hdr").off);   // (Maximum LOD waits; these stay)
+            CHECK(find(every(off), "detail").needs == "Requires XIris Graphics" && find(every(off), "hdr").needs == "Requires XIris Graphics" && !find(every(off), "vsync").off);   // (V-Sync stays)
             for (const Row &r : every(off)) CHECK(r.off ? !r.needs.empty() : r.needs.empty());
             off = v, off["dlss"] = "2";
             CHECK(find(every(off), "world").needs.find("Render Scale is controlled") == 0 && find(every(v), "world").needs.empty());

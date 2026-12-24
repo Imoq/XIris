@@ -408,10 +408,11 @@ bool begin_names_layer() {
 // looked at again when the window moves to another or Windows' displays change (checked twice a second at 60: cheap).
 ScreenWatch screen_watch_;
 ScreenHdr screen_hdr_{};
-uint32_t hdr_asked_=0;
+bool hdr_asked_=false;
 uint64_t hdr_world_frame_=UINT64_MAX;   // the frame the window pass last wrote the HDR world
 LookPasses::Picture hdr_world_;          // its picture (the window's size; 88 MB at 5120 x 2160)
 bool hdr_refused_=false;   // a switch to HDR10 failed: not tried again until the screen or the setting changes
+bool hdr_chosen() const { return look_.look && look_.hdr; }   // (XIris Graphics off: the game's own picture, SDR)
 void hdr_frame() {
     if (r_.frame%30==1 && screen_watch_.changed(r_.hwnd)) {
         screen_hdr_=screen_watch_.now(r_.hwnd);
@@ -419,7 +420,7 @@ void hdr_frame() {
         log("native: HDR: the window's screen %s (its brightest %.0f nits, Windows' SDR content brightness %.0f nits)",
             !screen_hdr_.found ? "was not found" : screen_hdr_.on ? "shows HDR" : "shows SDR",screen_hdr_.peak,screen_hdr_.white);
     }
-    if (look_.hdr!=hdr_asked_) { hdr_asked_=look_.hdr; hdr_refused_=false; }
+    if (hdr_chosen()!=hdr_asked_) { hdr_asked_=hdr_chosen(); hdr_refused_=false; }
     if (!r_.hdr || !helper_hdr_) {   // (no HDR world: its pictures go)
         look_passes_.drop(hdr_world_);
         framegen_worlds_drop();
@@ -427,7 +428,7 @@ void hdr_frame() {
     r_.hdr_peak=look_.hdr_peak>0 ? look_.hdr_peak : screen_hdr_.peak>0 ? screen_hdr_.peak : 1000.f;
     // shortcut: Windows' SDR content brightness is read when the screen changes, not when its slider moves; re-read it if players ask.
     r_.hdr_white=look_.hdr_white>0 ? (std::max)(look_.hdr_white,80.f) : screen_hdr_.white>0 ? screen_hdr_.white : 203.f;
-    const bool want=look_.hdr && screen_hdr_.on && !hdr_refused_;
+    const bool want=hdr_chosen() && screen_hdr_.on && !hdr_refused_;
     if (want==r_.hdr) return;
     if (presenter_.running()) {   // (frame generation starts again at the next Present, on the new buffers)
         log("native: frame generation paused for the screen's format after %llu frames shown, %llu of them made",
@@ -437,7 +438,7 @@ void hdr_frame() {
     hdr_refused_=!r_.set_hdr(want) && want;
 }
 const char *hdr_state() const {
-    return r_.hdr ? "on" : !look_.hdr ? "off" : !screen_hdr_.on ? "sdr screen" : "failed";
+    return r_.hdr ? "on" : !hdr_chosen() ? "off" : !screen_hdr_.on ? "sdr screen" : "failed";
 }
 // An Invisible body's layer (Device::draw_actor_faded over the light): the window's size, cleared at the body's first
 // draw of the frame; the window pass frosts the picture under it, then lays it over, under the names.

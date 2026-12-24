@@ -109,7 +109,7 @@ Off also turns Path Tracing off=オフにするとパストレーシングも無
 
 # ---- Tab: Display ----
 XIris Graphics=XIris グラフィック有効化
-Enables XIris's visual enhancements. Turn off to compare with the original game; V-Sync, FPS limits, cutscene speed and HDR remain available.=XIris の映像強化を有効にします。オフにするとゲーム本来の映像と比較できます。垂直同期、FPS 制限、カットシーン速度、HDR はオフのままでも使用できます。
+Enables XIris's visual enhancements. Turn off to compare with the original game; V-Sync, FPS limits and cutscene speed remain available.=XIris の映像強化を有効にします。オフにするとゲーム本来の映像と比較できます。垂直同期、FPS 制限、カットシーン速度はオフのままでも使用できます。
 Quality Preset=品質プリセット
 Off (Game's Lighting)=オフ（元のライティング）
 Low=低

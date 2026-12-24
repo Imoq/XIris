@@ -1577,7 +1577,7 @@ int main() {
         CHECK(look_values(w).find("\nhdr=1\nhdr_white=80\n") != std::string::npos);
         CHECK(look_describe(w).find("HDR on an HDR screen (paper white 80 nits, peak the screen's own, sunlight 200 %, sky 100 %)") != std::string::npos);
         LookOptions off = w; off.look = 0;
-        CHECK(look_effective(off).hdr == 1 && look_effective(off).hdr_white == 80.f);
+        CHECK(look_effective(off).hdr == 0 && off.hdr == 1 && look_effective(w).hdr == 1);   // (it waits with the master off, its choice kept)
         CHECK(look_apply_command(w, "hdr off") && w.hdr == 0 && look_describe(w).find("HDR") == std::string::npos);
         LookOptions read = LookOptions{};
         look_read_ini(read, [](const char *key) -> std::string {

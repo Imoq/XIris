@@ -103,7 +103,7 @@ std::string report_text(const std::string &version, const std::string &system, c
     s += "Launcher: " + (game.launcher.empty() ? std::string("none found") : game.launcher) + "\n";
     s += "System: " + system + "\n";
     s += "Graphics card: " + get("state_card") + "\n";
-    s += "Picture: window " + get("state_window") + ", world " + get("state_world") + ", HDR " + (num(v, "hdr") ? "on" : "off") +
+    s += "Picture: window " + get("state_window") + ", world " + get("state_world") + ", HDR " + (num(v, "hdr") && num(v, "look") ? "on" : "off") +
          (num(v, "state_vr") ? ", in the headset" : "") + "\n";
     s += std::string("Lighting: ") + (num(v, "look") ? LIGHT[std::clamp(lighting(v), 0, 3)] : "XIris Graphics off") +
          ", preset " + PRESET[preset >= 1 && preset <= 4 ? preset : 0] + "\n";

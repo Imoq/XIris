@@ -109,7 +109,7 @@ Off also turns Path Tracing off=关闭此项也会同时关闭路径追踪
 
 # ---- Tab: Display ----
 XIris Graphics=启用 XIris 图形增强
-Enables XIris's visual enhancements. Turn off to compare with the original game; V-Sync, FPS limits, cutscene speed and HDR remain available.=启用 XIris 的画面增强。关闭后可与原版游戏对比；垂直同步、帧率限制、过场动画倍速和 HDR 仍然可用。
+Enables XIris's visual enhancements. Turn off to compare with the original game; V-Sync, FPS limits and cutscene speed remain available.=启用 XIris 的画面增强。关闭后可与原版游戏对比；垂直同步、帧率限制和过场动画倍速仍然可用。
 Quality Preset=画质预设
 Off (Game's Lighting)=关闭（游戏原版光照）
 Low=低
