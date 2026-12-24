@@ -493,13 +493,10 @@ void look_frame_end() {
         look_live_since_=0;
         log("native: look: %s",look_describe(look_).c_str());
     }
-    // Player settings outside the look, live: vsync from the next Present, the game's character shadows, full
-    // detail (the game's code here at Present; our scenery's choice from the next frame on, the same frame as the game's).
+    // Player settings outside the look, live: vsync from the next Present, the game's character shadows.
     // (In the headset the headset paces the frames: the mirror window waiting for the monitor would only hold the eyes back.)
     r_.sync_interval=look_.vsync && !stereo_.mode && !stereo_.producer.configured() ? 1 : 0;
     hdr_frame();
-    if ((look_.detail!=0)!=detail_asked_) set_scenery_detail(look_.detail!=0);
-    if (scenery_) scenery_->registry.full_detail=look_.detail!=0;
     // VR eyes configured: the look is drawn in the headset's eyes (look_eyes.inl), never through the flat cut (the eye
     // recipes own the game's final copy); the flat window's own parts (its size, the names after its copy) stay off.
     // The headset's own DLSS goes in before the rules that follow from DLSS (the helper and motion with it).
@@ -528,6 +525,9 @@ void look_frame_end() {
     else if (want.look && !look_hooks_tried_) install_look_hooks();
     if (want.look && !vr && !look_off_reason_ && !look_copy_ready_) look_off_reason_=look_unavailable_;
     if (look_off_reason_) { want.look=0; want=look_effective(want); }
+    // Full detail (the game's code here at Present; our scenery's choice from the next frame on, the same frame as the game's).
+    if ((want.detail!=0)!=detail_asked_) set_scenery_detail(want.detail!=0);
+    if (scenery_) scenery_->registry.full_detail=want.detail!=0;
     if (!look_names_ready_ || names_failed_) want.names_after=0;
     // The size fallback: the world at the game's size, so an upscale mode becomes DLAA (its size is the world's).
     if (look_fallback_) { want.world=0; if (look_dlss_upscales(want.dlss)) want.dlss=DlssDlaa; }

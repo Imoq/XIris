@@ -37,7 +37,7 @@ character, as a click in the panel is, and reaches only the game it is typed in:
 
 | Command | Setting |
 | --- | --- |
-| `/xiris off`, `/xiris on` (or `/xiris graphics off`, `on`) | XIris Graphics. Off shows the game's own picture: everything XIris adds waits, except V-Sync, HDR, Max FPS, Background FPS, Cutscene Speed, Maximum LOD and Ambient Light |
+| `/xiris off`, `/xiris on` (or `/xiris graphics off`, `on`) | XIris Graphics. Off shows the game's own picture: everything XIris adds waits, except V-Sync, HDR, Max FPS, Background FPS, Cutscene Speed and Ambient Light |
 | `/xiris preset off`, `low`, `medium`, `high`, `ultra` | Quality Preset. `off` sets Lighting to Off (the game's own lighting); the preset picked before stays under it |
 | `/xiris pt off`, `/xiris pt on` | Lighting: `on` picks Path Tracing, `off` goes back to Ray Tracing. Where path tracing cannot run, the panel's top says what it needs |
 | `/xiris cel off`, `/xiris cel on` | Cel Shading |

@@ -198,7 +198,7 @@ std::vector<Row> top(const C &c) {
         it.off = it.value > 0 && (unavailable || (it.value >= 2 && c.is("state_rt", "maps")) || (it.value == 1 && kinds && !(kinds & look::SunMaps)));
     return {
         toggle("look", "XIris Graphics", "Enables XIris's visual enhancements. Turn off to compare with the original game; "
-            "V-Sync, FPS limits, cutscene speed, HDR and Maximum LOD remain available."),
+            "V-Sync, FPS limits, cutscene speed and HDR remain available."),
         mode,
         state(c.chosen > c.mode ? "Ray Tracing is not supported by this GPU. Using Shadow Maps instead; your selected mode is saved."
             : c.chosen < c.mode ? "Using Ray Tracing because Shadow Maps are unavailable." : ""),
@@ -1005,7 +1005,7 @@ std::vector<std::vector<Row>> all_rows(const Values &v) {
             || (air && !(features & (maps ? look::MapShafts : look::RayShafts))));
         const bool hdr = r.key.rfind("hdr", 0) == 0;   // (HDR works with XIris graphics off too)
         const bool look = r.key.rfind("sky_", 0) == 0 || r.key == "lamps_far" || r.key == "draw_light";   // (any card, but Lighting Off has the game's own)
-        const bool graphics_off = c.is("look", "0") && !hdr && (lighting_own || needs_own || look || from == "effects");
+        const bool graphics_off = c.is("look", "0") && !hdr && (lighting_own || needs_own || look || from == "effects" || r.key == "detail");
         const bool away = from == "vr" && !c.vr, rays = needs_rays(r, from);
         const bool reflections = r.key == "traced_shine" || r.key == "traced_rough" ||
                                  r.key == "traced_water";
