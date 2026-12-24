@@ -91,6 +91,7 @@ The [installation guide](docs/INSTALL.md) covers loading the addon automatically
 ### If something goes wrong
 
 - **Zones stay black, or the game crashes when changing zones:** the game may be limited to 2 GB of memory. This mostly affects Windower. See [4 GB support](docs/TROUBLESHOOTING.md#4-gb-support) for the fix.
+- **The game crashes at random:** update your graphics driver, BIOS and chipset drivers. See [Random crashes](docs/TROUBLESHOOTING.md#random-crashes).
 - **Your antivirus flags XIris:** see [how to check your download](docs/TROUBLESHOOTING.md#antivirus-warnings).
 - **Anything else:** see [Troubleshooting](docs/TROUBLESHOOTING.md) and [Known limits](https://github.com/KraturLabs/XIris/issues/62), ask on [Discord](https://discord.gg/BWa8JWFbDD), or [report an issue](https://github.com/KraturLabs/XIris/issues).
 

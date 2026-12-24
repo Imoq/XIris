@@ -28,6 +28,16 @@ To fix it:
 
 A PlayOnline update can put an unmarked copy back. If the warning returns after one, do it again.
 
+## Random crashes
+
+If the game closes at random:
+
+1. **Update your graphics driver** to the latest version from NVIDIA, AMD or Intel.
+2. **Update your BIOS and chipset drivers** from your PC or motherboard maker's support page. This matters most with
+   Intel's 13th and 14th gen desktop processors (such as the i5-13600K or i9-14900K), which have a known fault that can
+   make games crash.
+3. **Turn off any overclock,** including XMP or EXPO memory profiles, to see if the crashes stop.
+
 ## HD texture packs
 
 FFXI keeps its textures and models in one block of 192 MB and crashes when an HD pack fills it. XIris has the game take
