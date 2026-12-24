@@ -29,6 +29,8 @@ These work without enhanced lighting, a ray-tracing graphics card or the setting
 
 ## Optional graphics
 
+With Ray Tracing or Path Tracing, a tree behind the camera can still cast a shadow in front of you, and a lantern out of view can still light the street. XIris works from the game's own scene, [not just what's on screen](docs/GRAPHICS.md#why-xiris-uses-its-own-renderer).
+
 Open the settings panel with `/xiris` in Ashita or `//xiris` in Windower. Switch **XIris Graphics** off at any time to compare with the game's original look.
 
 ### Lighting
@@ -46,13 +48,14 @@ Open the settings panel with `/xiris` in Ashita or `//xiris` in Windower. Switch
 
 - **[Lamps, windows and crystals](docs/GRAPHICS.md#environmental-lighting)** light the streets and rooms around them.
 - **[Spells, abilities and glowing weapons](docs/GRAPHICS.md#effect-lighting)** cast colored light. This works, but is still being refined.
+- **[Day and night](docs/GRAPHICS.md#day-night-and-caves)** bring smooth sunrises and sunsets, shadows that move with the time of day, and adjustable night darkness.
 - **[Light shafts, god rays, mist and fog](docs/GRAPHICS.md#atmosphere)** follow the time of day and the weather.
 - **[Reflections](docs/GRAPHICS.md#reflections-and-materials)** on shiny armor and selected scenery, and on [water](docs/GRAPHICS.md#water) in supported areas.
 - **[NVIDIA DLSS and AMD FSR](docs/GRAPHICS.md#upscaling-and-anti-aliasing)** for smoother edges or more performance. FSR works on any Direct3D 12 card.
 - **[Frame generation](docs/GRAPHICS.md#frame-generation)** from NVIDIA on RTX 40 and 50 cards, or from AMD on any Direct3D 12 card.
 - **[HDR](docs/GRAPHICS.md#hdr) (Trial)** and **[DLSS 5](docs/GRAPHICS.md#dlss-5) (Trial).** DLSS 5 needs an RTX 50 card and a file from NVIDIA that XIris doesn't include.
 
-The panel also has picture adjustment, cel shading, foreground and background FPS limits, faster cutscenes and a frame time breakdown. Settings are saved for each character. See [Settings](docs/SETTINGS.md) for all of them.
+The panel also has picture adjustment, cel shading, foreground and background FPS limits, faster cutscenes and a frame time breakdown. The panel is searchable, lets you pin your favorite settings to a Home page, and can share your look with a code. Settings are saved for each character. See [Settings](docs/SETTINGS.md) for all of them.
 
 ## Requirements
 
