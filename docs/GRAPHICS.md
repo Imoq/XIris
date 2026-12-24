@@ -53,7 +53,7 @@ bouncing between surfaces is estimated.
   equipment.
 - **Ray-traced lamps:** see [Environmental lighting](#environmental-lighting).
 
-It needs a card with DirectX Raytracing Tier 1.1.
+It needs a card with DirectX Raytracing Tier 1.1: GeForce RTX 20 series, Radeon RX 6000 series, Intel Arc, or newer.
 
 ### Path Tracing
 

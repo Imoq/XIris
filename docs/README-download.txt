@@ -8,14 +8,15 @@ any you have first.
 1. Close FFXI.
 2. Copy d3d8.dll and the xiris folder into the folder containing pol.exe or
    your usual game loader (such as xiloader.exe).
-3. Launch the game as usual.
+3. Copy the settings addon for your launcher:
+     Ashita:    copy addons\xiris into Ashita's addons folder
+     Windower:  copy windower\xiris into Windower's addons folder
+4. Launch the game as usual and log in.
+5. Load the addon and open the settings panel:
+     Ashita:    /addon load xiris   then  /xiris
+     Windower:  //lua load xiris    then  //xiris
 
-SETTINGS ADDON (optional)
-
-  Ashita:    copy addons\xiris into Ashita's addons folder,
-             then type  /addon load xiris   and  /xiris
-  Windower:  copy windower\xiris into Windower's addons folder,
-             then type  //lua load xiris    and  //xiris
+XIris runs without the addon too, but you need it to open the settings panel.
 
 UPDATE
 

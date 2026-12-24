@@ -37,8 +37,8 @@ Open the settings panel with `/xiris` in Ashita or `//xiris` in Windower. Switch
 | --- | --- | --- |
 | [Off](docs/GRAPHICS.md#off) | FFXI's original lighting and shadows. The default. | Any Direct3D 12 card |
 | [Shadow Maps](docs/GRAPHICS.md#shadow-maps) | Sun and moon shadows from scenery and characters. | Any Direct3D 12 card |
-| [Ray Tracing](docs/GRAPHICS.md#ray-tracing) | More accurate shadows, bounced light, ambient occlusion, and lamps that light their surroundings. | Ray tracing |
-| [Path Tracing](docs/GRAPHICS.md#path-tracing) | Follows light bounce by bounce for more detailed lighting and optional surface reflections. The most demanding mode. | Ray tracing and an upscaler (DLSS or FSR) |
+| [Ray Tracing](docs/GRAPHICS.md#ray-tracing) | More accurate shadows, bounced light, ambient occlusion, and lamps that light their surroundings. | A card with [DirectX Raytracing Tier 1.1](#requirements) |
+| [Path Tracing](docs/GRAPHICS.md#path-tracing) | Follows light bounce by bounce for more detailed lighting and optional surface reflections. The most demanding mode. | The same, plus an upscaler (DLSS or FSR) |
 
 **Quality Preset** (Low, Medium, High or Ultra) sets how much the chosen lighting costs, and you can adjust each feature yourself.
 
@@ -58,7 +58,7 @@ The panel also has picture adjustment, cel shading, foreground and background FP
 
 - Windows 10 or 11 and a Direct3D 12-compatible graphics card, or Linux with Proton ([guide](docs/LINUX.md)). Windows 10 should work, but we have not tested it ourselves.
 - [Ashita v4](https://www.ashitaxi.com/) or [Windower 4](https://www.windower.net/). Windower support is newer and less extensively tested.
-- For Ray Tracing and Path Tracing: a card with DirectX Raytracing Tier 1.1.
+- For Ray Tracing and Path Tracing: a card with DirectX Raytracing Tier 1.1. That means GeForce RTX 20 series, Radeon RX 6000 series, Intel Arc, or newer.
 - For DLSS and NVIDIA Frame Generation: a compatible NVIDIA card.
 
 **What we test on:** mainly an NVIDIA RTX 5090. Players also run XIris on AMD Radeon cards, but we can't check most AMD fixes ourselves. Intel cards have not been tested. [More about testing](docs/GRAPHICS.md#what-has-been-tested).
@@ -71,16 +71,15 @@ The panel also has picture adjustment, cel shading, foreground and background FP
 
 1. Close FFXI, then download and extract the latest `XIris-<version>.zip` from [Releases](https://github.com/KraturLabs/XIris/releases/latest).
 2. Copy `d3d8.dll` and the `xiris` folder into the folder containing `pol.exe` or your usual game loader, such as `xiloader.exe`.
-3. Launch the game as usual.
+3. Copy the settings addon for your launcher:
+   - **Ashita:** copy `addons\xiris` into Ashita's `addons` folder.
+   - **Windower:** copy `windower\xiris` into Windower's `addons` folder.
+4. Launch the game as usual and log in.
+5. Load the addon and open the settings panel:
+   - **Ashita:** `/addon load xiris`, then `/xiris`
+   - **Windower:** `//lua load xiris`, then `//xiris`
 
-To change settings in the game, add the settings addon:
-
-| | Ashita | Windower |
-| --- | --- | --- |
-| Copy from the archive | `addons\xiris` | `windower\xiris` |
-| Copy into | Ashita's `addons` folder | Windower's `addons` folder |
-| Load in-game | `/addon load xiris` | `//lua load xiris` |
-| Open settings | `/xiris` | `//xiris` |
+XIris runs without the addon too, but you need it to open the settings panel.
 
 **To update,** close the game and copy the new files over the old ones. Your settings are kept.
 

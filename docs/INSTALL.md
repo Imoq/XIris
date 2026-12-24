@@ -14,7 +14,10 @@ On Linux, see [XIris on Linux](LINUX.md) as well.
 1. Close FFXI and extract the [release archive](https://github.com/KraturLabs/XIris/releases/latest).
 2. Copy `d3d8.dll` and the `xiris` folder into the folder containing `pol.exe` or your usual game loader, such as
    `xiloader.exe`.
-3. Launch the game as usual.
+3. Copy the settings addon for your launcher. For Ashita, copy `addons\xiris` into Ashita's `addons` folder. For Windower,
+   copy `windower\xiris` into Windower's `addons` folder.
+4. Launch the game as usual and log in.
+5. Load the addon and open the panel, as [below](#the-settings-addon).
 
 The `xiris` folder holds XIris's helper, NVIDIA's and AMD's upscaling and frame generation files, the scenery material
 tables and XIris's shaders already compiled (`xiris\cache\shader-cache.bin`), so the first zones do not freeze while they
@@ -24,6 +27,8 @@ Everything XIris keeps for itself is in that folder. Beside `d3d8.dll` it only w
 `xiris-helper.log`.
 
 ## The settings addon
+
+XIris runs without it, but you need it to open the settings panel.
 
 | | Ashita | Windower |
 | --- | --- | --- |
