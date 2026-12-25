@@ -4768,7 +4768,7 @@ FILE *helper_log() {
             slash = length && length < MAX_PATH ? wcsrchr(path, L'\\') : nullptr;
         }
         FILE *f = nullptr;
-        if (slash && swprintf_s(slash + 1, MAX_PATH - (slash + 1 - path), L"xiris-helper%ls.log", number) > 0)
+        if (slash && _snwprintf_s(slash + 1, MAX_PATH - (slash + 1 - path), _TRUNCATE, L"xiris-helper%ls.log", number) > 0)
             f = _wfsopen(path, L"a", _SH_DENYWR);
         if (f) {
             trim_log(f, path);
