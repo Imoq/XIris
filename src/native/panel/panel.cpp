@@ -280,9 +280,21 @@ void remember(const std::string &key) {
 }
 // A pick in a list or of a mode: sent when it changes the value; the value in use is only remembered (sending a DLSS mode
 // again would make DLSS anew). A preset is set either way: Off in use is the sun's switch, not a preset to remember.
-void pick(const std::string &key, double v) { if (num(values, key) != v || key == "preset") set(key, text(v)); else remember(key); }
+void pick(const std::string &key, double v) {
+    if (key == "fps_background") {
+        // Even when one limit already matches, remember both together so a new global default cannot split the pair.
+        for (const auto &[k, x] : background_keys(int(v))) {
+            if (value(k) != x) set(k, x, false);
+            saved[k] = x;
+        }
+        write_saved();
+    } else if (num(values, key) != v || key == "preset") set(key, text(v));
+    else remember(key);
+}
+void reset(const std::vector<std::string> &keys);
 // One setting back to its start value, and no longer saved; the headset's own are left as they are.
 void to_default(const std::string &key) {
+    if (key == "fps_background") { reset({ key, "render_background" }); return; }
     if (key == "panel_lang") { set("panel_lang", "0"); return; }
     if (headset(key) || headset_actions(key)) return;
     auto d = values.find("default_" + key);
@@ -799,6 +811,10 @@ std::string shown(const Row &r, const std::string &v) {
 }
 // A setting's start value as its row shows it.
 std::string start_shown(const Row &r) {
+    if (r.key == "fps_background") {
+        const int choice = background_choice(values, true);
+        return choice < 0 ? r.none : shown(r, text(choice));
+    }
     return shown(r, local(r.key) ? local_start(r.key) : r.key == "panel_lang" ? "0" : value("default_" + r.key));
 }
 // What the renderer says the game itself lacks, in the panel's language: whole, or around the program's name.
@@ -1042,7 +1058,7 @@ void row(const Row &r, const std::vector<Row> &page_rows, int where = -1, bool a
     const float edge = at.x + wide - mark - style.ItemInnerSpacing.x;   // where the controls end
     ImVec2 next(at.x, at.y + high + style.ItemSpacing.y);
     const float space = ImGui::GetTextLineHeight() * 1.2f;
-    const double current = num(values, r.key);
+    const double current = r.key == "fps_background" ? background_choice(values) : num(values, r.key);
     if (title) {
         const std::string changes = put_back(page_rows, r.resets);
         const float to = edge - (r.head ? high * 1.6f + style.ItemSpacing.x : 0);

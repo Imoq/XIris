@@ -67,6 +67,9 @@ std::vector<Found> search(const std::string &words, const std::vector<std::vecto
 // The lighting chosen at the top: 0 Off, 1 Shadow Maps, 2 Ray Tracing, 3 Path Tracing; and the switches that choice sets.
 int lighting(const Values &v);
 std::vector<std::pair<std::string, std::string>> lighting_keys(int mode);
+// Background FPS pairs two limits. A value outside the menu has no selection (Custom).
+int background_choice(const Values &v, bool start = false);
+std::vector<std::pair<std::string, std::string>> background_keys(int choice);
 bool changed(const Values &v, const std::string &key);   // a remembered setting away from its default (default_<key>)
 // What resetting these settings sets: each one changed, with its default (default_<key>). DLSS 5 Preset is not among them:
 // it would move the dials under DLSS 5 again, and follows them back.

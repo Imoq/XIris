@@ -396,7 +396,8 @@ look::Lamp frame_lamps_[look::max_lamps]{};
 LampPoints frame_lamp_lookup_;   // (where the GAME has each one: its own lighting leaves them out by this; own_lamp, sun_lamp_points)
 // Since the last 600-frame line: the most lamps within range in a frame, and the frames that had more than were lit.
 uint32_t lamps_in_range_most_=0,lamps_lit_then_=0,lamps_over_frames_=0;
-// Each of them: 0 the game's light where the game has it, 1 the game's light lit from the lamp you see,
+// Each of them: 0 the game's light where the game has it, 1 the game's light lit from the lamp you see (with Light Halos
+// on, 0 is a light with nothing to see at it, which has no halo, and 1 any other: lights_seen below),
 // 2 a light of our own for a lamp the game gave none. And the lamps' flames behind those two rules:
 // since the last 600-frame line, the fewest and most of each in a frame.
 uint8_t frame_lamp_kinds_[look::max_lamps]{};
@@ -434,6 +435,13 @@ struct LampLight {
 std::unordered_map<uint64_t,float> kind_gain_;
 std::unordered_map<uint64_t,float> kind_lit_;   // ... times that light's `level`
 struct AddedLamp { uint32_t flame=0,twin=0; };
+// Which of the game's lights have something to see at them (lamp_seen.hpp), by their key, each worked out once and again when
+// it moves; all anew when the zone's lights or pictures change (`lights_seen_inputs_`).
+struct LightSeen { DirectX::XMFLOAT3 at{}; bool seen=true; };
+std::unordered_map<uint32_t,LightSeen> lights_seen_;
+std::vector<SeenPicture> seen_pictures_;
+std::vector<DirectX::XMFLOAT3> seen_lights_;
+uint64_t lights_seen_inputs_=0;
 std::unordered_map<uint32_t,LampLight> zone_lights_;
 std::unordered_set<uint64_t> lamp_kinds_;                // the kinds that are a light source's (once one, it stays one in this zone)
 std::vector<uint8_t> flame_by_;
@@ -1042,7 +1050,7 @@ void look_lamps_frame(bool own,bool surface) {
         const double passed=lamp_eased_at_.QuadPart ? double(now.QuadPart-lamp_eased_at_.QuadPart)/double(rate.QuadPart) : 1.0;
         lamp_eased_at_=now;
         const float ease=1.f-expf(-float((std::min)((std::max)(passed,0.0),1.0))/0.3f);
-        struct Near { float score; look::Lamp lamp; DirectX::XMFLOAT3 point; uint8_t kind; char what[32]{}; };   // point: where the game has it; what: its label's name (Lights Only)
+        struct Near { float score; look::Lamp lamp; DirectX::XMFLOAT3 point; uint8_t kind; char what[32]{}; uint32_t key=UINT32_MAX; };   // point: where the game has it; key: the game's light; what: its label's name (Lights Only)
         static thread_local std::vector<Near> nearest;   // (`near` is a macro of windows.h)
         nearest.clear();
         frame_lamps_dimmed_=0;
@@ -1088,6 +1096,7 @@ void look_lamps_frame(bool own,bool surface) {
             nearest.push_back({0.f,{{l.Position.x,l.Position.y,l.Position.z},l.Range,{l.Diffuse.r*power,l.Diffuse.g*power,l.Diffuse.b*power},0.f},
                 {l.Position.x,l.Position.y,l.Position.z},0});
             snprintf(nearest.back().what,sizeof nearest.back().what,"game light");
+            nearest.back().key=key;
         };
         scenery_->registry.each_local_light([&](uint32_t key,const D3DLIGHT8 &seen) {
             if ((key>>16)<2 && (key&0xFFFF)<=256) taken[key>>16][key&0xFFFF]=true;
@@ -1930,7 +1939,7 @@ void look_lamps_frame(bool own,bool surface) {
                     Near &e=nearest[open[own_light]];
                     const float now=(std::max)(e.lamp.colour[0],(std::max)(e.lamp.colour[1],e.lamp.colour[2]));
                     if (now>0) for (int c=0;c<3;++c) lit.lamp.colour[c]=e.lamp.colour[c]*l.power/now;
-                    lit.point=e.point; lit.kind=e.kind; e=lit;
+                    lit.point=e.point; lit.kind=e.kind; lit.key=e.key; e=lit;
                     snprintf(e.what,sizeof e.what,"%s",model.kind);
                     open.erase(open.begin()+own_light);
                 } else if (l.power>1e-4f) { nearest.push_back(lit); snprintf(nearest.back().what,sizeof nearest.back().what,"%s",model.kind); ++added; }
@@ -2011,6 +2020,32 @@ void look_lamps_frame(bool own,bool surface) {
             for (const PieceLamp &l:piece_lamps_) places.push_back(l.at);
             for (const ModelAlone &l:models_alone_) places.push_back(l.at);
             scenery_->registry.set_model_lamp_places(places);
+        }
+        // Light Halos: the game's lights with nothing to see at them are kind 0 and have none (look_sun.hlsl), its others kind 1.
+        // Until the zone's pictures are known, every light has its halo.
+        if (own && look_used_.halos>0) {
+            const bool known=registry && registry->flames_confirmed();
+            uint64_t inputs=1469598103934665603ull;
+            for (const uint64_t v:{uint64_t(known),uint64_t(known ? registry->flames_version() : 0),uint64_t(zone_lights_.size()),uint64_t(lamp_zone_+1),
+                uint64_t(bounce_lamp_epoch_)}) inputs=(inputs^v)*1099511628211ull;
+            if (lights_seen_inputs_!=inputs) {
+                lights_seen_inputs_=inputs;
+                lights_seen_.clear(); seen_pictures_.clear(); seen_lights_.clear();
+                if (known) {
+                    for (const LampFlame &f:registry->flames()) {
+                        if (seen_haze(f.shown)) continue;
+                        seen_pictures_.push_back({f.at,f.lamp ? SeenAs::Lamp : f.glow_kind>=0 || f.glow==GlowCrystal || f.glow==GlowWindow ? SeenAs::Glow : SeenAs::Other});
+                    }
+                    for (const LampPlace &p:lamp_places_in(lamp_zone_)) if (p.strength || !p.alone()) seen_pictures_.push_back({{p.x*.1f,p.y*.1f,p.z*.1f},SeenAs::Lamp});
+                    for (const auto &[key,z]:zone_lights_) if (z.scenery) seen_lights_.push_back(z.at);
+                }
+            }
+            for (Near &e:nearest) {
+                if (e.key==UINT32_MAX) continue;
+                const auto [i,fresh]=lights_seen_.try_emplace(e.key);
+                if (fresh || d2(i->second.at,e.point)>0.05f*0.05f) i->second={e.point,!known || light_seen(e.point,seen_lights_,seen_pictures_)};
+                e.kind=i->second.seen ? 1 : 0;
+            }
         }
         // Crystal NPCs (lamps_crystals), by their look's model (the server's, the same on every client): Home Points (51;
         // also the beastmen strongholds' Huge Crystals), Ethereal Ingresses (2492), Waypoints (2420) and Veridical

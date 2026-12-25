@@ -111,7 +111,7 @@ int main() {
              { "shadows", "light" }, { "quality", "light" }, { "effects", "effects" }, { "diagnostics", "checks" }, { "vr", "vr" }, { "brightness", "light" } })
         CHECK(page_of(word) >= 0 && pages()[size_t(page_of(word))].word == page);
     CHECK(page_of("nothing") == -1);
-    // Every setting that is kept for a character stands on one page, once, and each of its labels is drawn once there.
+    // Every visible per-character setting stands on one page, once, and each of its labels is drawn once there.
     {
         const Values v = { { "ready", "1" } };
         std::map<std::string, int> times;
@@ -119,11 +119,13 @@ int main() {
         for (const auto &[k, n] : times) CHECK(n == 1);
         for (const std::string &k : order()) {
             const bool top = k == "look" || k == "preset" || k == "sun" || k == "sun_maps" || k == "traced";   // (the line over the pages)
-            const bool hidden = k.rfind("sky_", 0) == 0;   // (the living sky's: not finished)
+            // The living sky is unfinished. Background FPS owns render_background, and render_fps is chat/ini only.
+            const bool hidden = k.rfind("sky_", 0) == 0 || k == "render_background" || k == "render_fps";
             if (times[k] != (top || hidden ? 0 : 1)) { std::printf("FAIL %d: %s is on %d pages\n", __LINE__, k.c_str(), times[k]); return 1; }
             ++checks;
         }
     }
+    CHECK(remembered("render_fps") && remembered("render_background") && !shared("render_fps") && !shared("render_background"));
     CHECK(local("show_fps") && remembered("show_fps") && !remembered("headset_level") && command("nothing", "1").empty());
     CHECK(headset("headset_level") && headset_line("headset_level", "1") == "level 1" && headset_actions("headset_recenter"));
     CHECK(headset("headset_zoom") && headset_line("headset_zoom", "0") == "zoom 0");
@@ -391,6 +393,7 @@ int main() {
             CHECK(find(every(off), "sun_tilt").needs == "Requires XIris lighting. Select a lighting mode in the top bar.");
             off = v, off["look"] = "0";
             CHECK(find(every(off), "sun_tilt").needs == "Requires XIris Graphics" && !usable(rows("display", off)).empty());
+            CHECK(find(every(off), "detail").needs == "Requires XIris Graphics" && find(every(off), "hdr").needs == "Requires XIris Graphics" && !find(every(off), "vsync").off);   // (V-Sync stays)
             for (const Row &r : every(off)) CHECK(r.off ? !r.needs.empty() : r.needs.empty());
             off = v, off["dlss"] = "2";
             CHECK(find(every(off), "world").needs.find("Render Scale is controlled") == 0 && find(every(v), "world").needs.empty());
@@ -408,13 +411,6 @@ int main() {
             CHECK(!bounces.empty() && bounces[0] == "traced_bounces" && names("").empty() && names("   ").empty() && names("zzzz").empty());
             CHECK(search("water", all_rows(v))[0].page == page_of("surfaces"));
             // ... and by the name a setting had before.
-            for (const auto &[old, key] : std::map<std::string, std::string>{
-                    {"Max FPS", "fps_limit"}, {"Background FPS", "fps_background"},
-                {"Background Engine FPS", "fps_background"}, {"Foreground Engine FPS", "fps_limit"},
-                    {"Background Render FPS", "render_background"}, {"Foreground Render FPS", "render_fps"}}) {
-                const auto results = names(old.c_str());
-                CHECK(!results.empty() && results.front() == key);
-            }
             for (const auto &[old, key] : std::map<std::string, std::string>{ { "Brightness (Paper White)", "hdr_white" }, { "Sun & Moon Path Tilt", "sun_tilt" },
                      { "Sun & Moon Size", "sun_size" }, { "Baked Shading", "paint_shade" }, { "Lamp GI Intensity", "bounce_lamp_strength" }, { "lamp size", "lamp_size" },
                      { "Crystals Give Light", "lamps_crystals" }, { "Flame-First Lamps", "lamps_flames" },
@@ -598,36 +594,46 @@ int main() {
             for (const Row &r : rows(page, with)) there |= r.kind == Kind::State && r.label.find(text) != std::string::npos;
             return there;
         };
-        Values rates = {{"state_timing", "on"}, {"state_smooth", "53 of 53"}, {"fps_limit", "60"},
-                        {"fps_background", "15"}, {"render_fps", "0"}, {"render_background", "1"}};
+        // The panel pairs the background limits. No dropdown index goes into a character file or renderer command.
+        Values rates = { { "state_timing", "on" }, { "state_smooth", "53 of 53" }, { "fps_limit", "60" },
+                         { "fps_background", "15" }, { "render_fps", "20" }, { "render_background", "1" } };
         const auto display_rows = rows("display", rates);
-        std::vector<std::string> rate_keys;
-        for (const auto &r : display_rows)
-            if (r.key == "fps_limit" || r.key == "fps_background" || r.key == "render_fps" || r.key == "render_background")
-                rate_keys.push_back(r.key);
-        CHECK(rate_keys == (std::vector<std::string>{"fps_limit", "render_fps", "fps_background", "render_background"}));
-        CHECK(find(display_rows, "render_fps").items.front().label == "Every update");
-        CHECK(find(display_rows, "render_background").items.front().label == "Every update");
-        CHECK(said("display", rates, "15 times a second") && said("display", rates, "one frame per second"));
-        CHECK(!said("display", rates, "53 of 53") && said("checks", rates, "53 of 53"));
-        rates["fps_background"] = "0";
-        CHECK(said("display", rates, "60 times a second"));
-        rates["fps_limit"] = "1";
-        CHECK(said("display", rates, "active update setting"));
-        rates["fps_limit"] = "0";
-        CHECK(said("display", rates, "active update setting"));
-        rates["fps_limit"] = "30", rates["fps_background"] = "60", rates["render_background"] = "5";
-        CHECK(said("display", rates, "30 updates") && said("display", rates, "5 frames"));
-        rates["render_background"] = "60";
-        CHECK(said("display", rates, "every update"));
-        rates["render_background"] = "0";
-        CHECK(said("display", rates, "every update"));
-        rates["framegen"] = "1";
-        CHECK(said("display", rates, "limits pause"));
-        rates["framegen"] = "0", rates["state_vr"] = "1";
-        CHECK(said("display", rates, "limits pause"));
+        const Row bg = find(display_rows, "fps_background");
+        CHECK(find(display_rows, "fps_limit").label == "Max FPS" && bg.label == "Background FPS");
+        CHECK(!has("display", rates, "render_fps") && !has("display", rates, "render_background"));
+        CHECK(said("display", rates, "53 of 53") && bg.help.find("pause XIris Graphics") != std::string::npos);
+        CHECK(bg.none == "Custom" && bg.items.size() == 8 && !bg.reset);
+        const auto selected = [&](bool start = false) {
+            const int i = background_choice(rates, start);
+            return i < 0 ? bg.none : bg.items.at(i).label;
+        };
+        CHECK(selected() == "Multibox");
+        const std::vector<std::string> labels = { "Same as Max FPS", "5 FPS", "10 FPS", "15 FPS", "30 FPS", "60 FPS",
+                                                 "Multibox", "Multibox (Faster Response)" };
+        const int updates[] = { 0, 5, 10, 15, 30, 60, 15, 30 };
+        for (size_t i = 0; i < labels.size(); ++i) {
+            const auto pair = background_keys(int(bg.items.at(i).value));
+            CHECK(pair == (Defaults{ { "fps_background", std::to_string(updates[i]) }, { "render_background", i < 6 ? "0" : "1" } }));
+            for (const auto &[k, x] : pair) rates[k] = x;
+            CHECK(selected() == labels[i] && rates.at("render_fps") == "20");
+        }
+        rates["default_render_background"] = "0", rates["default_render_fps"] = "0";
+        CHECK(selected(true) == "30 FPS" && find(rows("display", rates), "fps_background").reset);
+        const auto keys = section(rates, "Frame Rate").resets;
+        CHECK(defaults_of(keys, rates) == (Defaults{ { "render_background", "0" } }));
+        rates.erase("default_render_background");
+        rates["default_fps_background"] = "15";
+        CHECK(selected(true) == "Multibox" && selected() == "Multibox (Faster Response)");
+        rates["render_background"] = "2";
+        CHECK(selected() == "Custom" && selected(true) == "Custom" && background_keys(background_choice(rates)).empty());
+        rates["default_render_background"] = "1";
+        CHECK(selected(true) == "Multibox" && defaults_of(keys, rates) == (Defaults{ { "fps_background", "15" }, { "render_background", "1" } }));
+        rates["fps_background"] = "22", rates["render_background"] = "0";
+        CHECK(selected() == "Custom");
+        rates["fps_background"] = "0", rates["render_background"] = "1";
+        CHECK(selected() == "Custom");
         rates["state_timing"] = "off";
-        CHECK(said("display", rates, "timing is unavailable") && !said("display", rates, "limits pause"));
+        CHECK(said("display", rates, "timing is unavailable") && find(rows("display", rates), "fps_background").off);
         Values normals = pt, classes = v;
         normals["traced_view"] = "6", classes["material_check"] = "1";
         CHECK(said("checks", normals, "Purple = floors") && !said("checks", pt, "Purple = floors"));
@@ -1029,6 +1035,35 @@ int main() {
             }
             frame(), frame(), frame();
         };
+        // Exercise the actual combo, including a switch between two choices with the same update limit.
+        {
+            const auto file = characters / L"Robin.txt";
+            command("character Robin"), frame();
+            command("fps render 20"), frame();
+            const auto choose = [&](const char *label) {
+                press("/display.vsync", "##fps_background");
+                press("##Combo_", label);
+                return read(file);
+            };
+            renderer["fps_background"] = "15", renderer["render_background"] = "0";
+            command("display"), frame(), frame();
+            sent.clear();
+            CHECK(choose("Multibox").find("fps_background=15\nrender_fps=20\nrender_background=1\n") != std::string::npos);
+            CHECK(sent == (std::vector<std::string>{ "fps renderbg 1" }));
+            renderer["render_background"] = "1";
+            CHECK(choose("Multibox (Faster Response)").find("fps_background=30\nrender_fps=20\nrender_background=1\n") != std::string::npos);
+            renderer["fps_background"] = "30";
+            sent.clear();
+            CHECK(choose("30 FPS").find("fps_background=30\nrender_fps=20\nrender_background=0\n") != std::string::npos);
+            CHECK(sent == (std::vector<std::string>{ "fps renderbg off" }));
+            renderer["render_background"] = "0", renderer["default_render_background"] = "1";
+            command("display"), frame(), frame();
+            sent.clear();
+            press("/display.vsync", "##reset_fps_background");
+            CHECK(sent == (std::vector<std::string>{ "fps renderbg 1" }));
+            CHECK(read(file).find("background=") == std::string::npos && read(file).find("render_fps=20\n") != std::string::npos);
+            command("character Yuki"), frame();
+        }
         CHECK(command("diagnostics") == 1);
         frame(), frame();
         ImGui::GetPlatformIO().Platform_GetClipboardTextFn = [](ImGuiContext *) { return clip.c_str(); };
@@ -1251,7 +1286,7 @@ int main() {
         if (s.empty()) return true;
         static const std::set<std::string> exact = {
             "VR", "XIris", "English", "DLAA", "NVIDIA DLSS", "AMD FSR", "NVIDIA DLSS / DLAA", "VR DLSS / DLAA", "AMD Ray Regeneration", "DLSS 5",
-            "2x", "3x", "4x", "1", "2", "5", "10", "15", "20", "30", "45", "60", "90", "120", "144", "165", "240", "360", "64", "128", "256", "512",
+            "2x", "3x", "4x", "30", "60", "90", "120", "144", "165", "240", "360", "64", "128", "256", "512",
             "5 FPS", "10 FPS", "15 FPS", "30 FPS", "60 FPS", "HDR", "100 nits", "150 nits", "200 nits", "250 nits", "300 nits", "400 nits", "600 nits", "800 nits", "1000 nits", "1500 nits", "2000 nits",
             "50%", "60%", "70%", "75%", "80%", "90%", "100%", "110%", "125%", "150%", "175%", "200%",
             "%.0f%%", "%+.0f%%", "%.1f", "%.0f", "%.2f", "%.0f°", "%.2f°", "%.0fpx"

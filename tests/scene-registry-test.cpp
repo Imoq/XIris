@@ -18,6 +18,7 @@
 #include "effect_coordinates.hpp"
 #include "vr_cursor_discovery.hpp"
 #include "lamps.hpp"
+#include "lamp_seen.hpp"
 #include "memory_reader.hpp"
 #include "game.hpp"
 #include "material_maps.hpp"
@@ -459,6 +460,21 @@ int main(int argc,char **argv) {
             window_out(256,-50.f,-6.15f,46.f,out_x,out_z); CHECK(out_x==0 && out_z==0);
             const LampPlace *hearth=lamp_place_at(lamp_places_in(230),-192.05f,-8.8f,102.31f);   // (a fireplace: its light stays within its walls)
             CHECK(hearth && hearth->model==kInHearth && hearth->strength==60);
+            // Light Halos: a light has one where there is something to see at it (Tavnazian Safehold's lights and lamps, by their
+            // places: its hall's red light in the open has none, a lamp's 3 units under it has).
+            {
+                std::vector<SeenPicture> seen;
+                for (const LampPlace &p:lamp_places_in(26)) if (p.strength || !p.alone()) seen.push_back({{p.x*.1f,p.y*.1f,p.z*.1f},SeenAs::Lamp});
+                const std::vector<DirectX::XMFLOAT3> lights{{0,-30,0},{-.09f,-41.37f,22.64f},{27.96f,-15.6f,35.97f},{24.56f,-14.98f,42.64f}};
+                CHECK(!light_seen(lights[0],lights,seen) && light_seen(lights[1],lights,seen) && !light_seen(lights[2],lights,seen) && light_seen(lights[3],lights,seen));
+                CHECK(!light_seen({0,0,0},{},{}));
+                const std::vector<SeenPicture> lamp{{{0,0,0},SeenAs::Lamp},{{0,1,0},SeenAs::Lamp}};   // (its own light, and a second one farther off)
+                CHECK(light_seen({0,2,0},{{0,2,0},{0,-3,0}},lamp) && !light_seen({0,-3,0},{{0,2,0},{0,-3,0}},lamp) && light_seen({0,-3,0},{{0,-3,0}},lamp));
+                CHECK(light_seen({0,-3,0},{{0,-3,0},{0,-3.02f,0}},lamp) && !light_seen({0,-4.5f,0},{},lamp));   // (two at one place are no rivals)
+                const std::vector<SeenPicture> crystal{{{0,0,0},SeenAs::Glow}},other{{{0,0,0},SeenAs::Other}};
+                CHECK(light_seen({2.9f,0,0},{},crystal) && !light_seen({3.1f,0,0},{},crystal) && light_seen({.9f,0,0},{},other) && !light_seen({1.1f,0,0},{},other));
+                CHECK(seen_haze(four("kem1")) && !seen_haze(four("tam1")));
+            }
             // A lamp not drawn yet: lit by its schedule whether the game has run it or not; one the server switches only once run.
             CHECK(undrawn_lamp_lights(false,false,false,false,true) && undrawn_lamp_lights(false,true,true,false,true));
             CHECK(!undrawn_lamp_lights(false,false,true,true,true) && !undrawn_lamp_lights(true,true,false,true,true));

@@ -14,14 +14,15 @@ Drag a Home section by its title to move it. Widen the panel for two columns. Ea
 layout are kept separately from shared looks in `xiris\settings\characters\<name>.txt.home`.
 The header shows the game frame rate and average time per frame before frame generation.
 
-Under **Display → Frame Rate**, each window state has two limits. Updates control how often the game
-processes events. Frames control how often it draws a picture. For 15/1, set **Background updates/sec**
-to **15** and **Background frames/sec** to **1**. The active window keeps its own settings. Use
-**Every update** to draw a picture on each update. These limits also apply when minimized.
-The FPS counter displays the actual update rate and, when drawing is limited, the picture rate.
+Under **Display → Frame Rate**, **Max FPS** sets the overall limit. **Background FPS** applies when
+you switch away or minimize the game. Choose **Multibox** for up to 15 game updates and one frame
+per second, or **Multibox (Faster Response)** for up to 30 updates and one frame per second.
+Both pause **XIris Graphics** in the background and resume it when you switch back.
 
-A numeric background frame limit pauses compatible XIris graphics until the window returns to the front.
-Low update limits can rise temporarily during login and zoning. See [examples and chat commands](FRAME-RATE.md).
+Choosing a number or **Same as Max FPS** restores drawing on every background update. **Custom**
+appears when the background limits set in chat or `xiris.ini` don't match a menu choice.
+You can set a separate drawing limit for the active window in chat or `xiris.ini`. Changing
+**Background FPS** preserves that limit. See [frame rate settings](FRAME-RATE.md) for examples, exceptions and loading behavior.
 
 The pages are down the left side. The panel shows what can act now: a setting that needs another lighting, another card
 or a switch that is off is not there, and neither is a page with nothing to set. A feature's switch is on its heading:
@@ -42,21 +43,21 @@ upscaling mode, so copying a path-traced look turns one on (Quality) where none 
 never reach the game. Drag the panel by any empty spot, and its edges to resize it; its place and size are kept in `xiris\settings\panel-layout.ini`.
 
 A few settings also switch from the chat, without opening the panel (in Windower, `//xiris`). Each is kept for the
-character, as a click in the panel is, and reaches only the game it is typed in.
+character, as a click in the panel is, and reaches only the game it is typed in:
 
 | Command | Setting |
 | --- | --- |
 | `/xiris fps` | Toggle the FPS counter |
-| `/xiris fps 60` | Active updates/sec. Accepts `20` to `1000`, `screen` or `off` |
-| `/xiris fps render 30` | Active frames/sec. Accepts `5` to `1000` or `off` |
-| `/xiris fps background 15` | Background updates/sec. Accepts `5` to `1000` or `off` |
-| `/xiris fps renderbg 1` | Background frames/sec. Accepts `1` to `1000` or `off` |
-| `/xiris off`, `/xiris on` (or `/xiris graphics off`, `on`) | XIris Graphics. With graphics off, V-Sync, HDR, update and drawing limits, Cutscene Speed, Maximum LOD and Ambient Light still apply. |
+| `/xiris fps 60` | Max FPS. Accepts `20` to `1000`, `screen` or `off` |
+| `/xiris fps render 30` | Frames per second while active. Accepts `5` to `1000` or `off` |
+| `/xiris fps background 15` | Background game updates per second. Accepts `5` to `1000` or `off` |
+| `/xiris fps renderbg 1` | Background frames per second. Accepts `1` to `1000` or `off` |
+| `/xiris off`, `/xiris on` (or `/xiris graphics off`, `on`) | XIris Graphics. Off shows the game's own picture: everything XIris adds waits, except V-Sync, Max FPS, Background FPS, drawing limits, Cutscene Speed and Ambient Light |
 | `/xiris preset off`, `low`, `medium`, `high`, `ultra` | Quality Preset. `off` sets Lighting to Off (the game's own lighting); the preset picked before stays under it |
 | `/xiris pt off`, `/xiris pt on` | Lighting: `on` picks Path Tracing, `off` goes back to Ray Tracing. Where path tracing cannot run, the panel's top says what it needs |
 | `/xiris cel off`, `/xiris cel on` | Cel Shading |
 | `/xiris ambient` (on, or off when it is on), `/xiris ambient on`, `off` | Ambient Light. `/xiris ambient` alone can go on a key (Windower's `bind`, Ashita's `/bind`) to switch it with one key |
-| `/xiris hdr off`, `/xiris hdr on` | HDR, while Windows' HDR is on for the screen |
+| `/xiris hdr off`, `/xiris hdr on` | HDR, while Windows' HDR is on for the screen and XIris Graphics is on |
 
 Several games at once (multiboxing) each keep their own settings: a change in one game never reaches another, even when
 they all start from the same folder. A character who has no saved settings yet starts from the look saved before XIris
@@ -79,7 +80,7 @@ setting the chosen mode cannot use is hidden while it runs, and a page with noth
 Tracing are greyed and Shadow Maps run in their place; the choice is kept for a card that can.
 
 **Quality Preset**, under it, sets what the chosen lighting costs, in one step: Low, Medium (at first start), High or
-Ultra. It never changes the lighting mode, DLSS, Frame Generation, Active updates/sec or the look's own sliders (intensities, colors,
+Ultra. It never changes the lighting mode, DLSS, Frame Generation, Max FPS or the look's own sliders (intensities, colors,
 darkness). Change any of its settings afterwards and the row says Custom; that change is kept at the next start. It is
 greyed with Lighting Off, and keeps its level under it.
 
@@ -99,7 +100,7 @@ greyed with Lighting Off, and keeps its level under it.
 | Page | What is there |
 |---|---|
 | (top of the panel) | XIris Graphics (off: the game's original look, to compare), Lighting, Quality Preset |
-| Display | V-Sync, Active updates/sec (Match Display at start), Active frames/sec, Background updates/sec, Background frames/sec, FPS Counter (`/xiris fps`) and, under it, Frame Time Breakdown (where the graphics card's time goes and what holds the frame rate; one frame in eight is measured, only while it shows); Frame Generation and its Frame Generator: NVIDIA's (2x on RTX 40 and newer, 3x and 4x on RTX 50, with NVIDIA Reflex on while it runs) or AMD's FSR (2x, on any card). Without G-Sync the frames shown follow the screen's refresh, so frame generation holds the game at the refresh divided by 2, 3 or 4 (82.5 FPS at 2x on a 165 Hz screen), whatever Active updates/sec says; HDR (a trial, off at first, while Windows' HDR is on for the screen: menus, chat and names at Paper White (Brightness), 200 nits at first start or, with Use Windows Setting, Windows' own SDR content brightness; Peak Brightness; Sunlight and Sky Brightness); Cutscene Speed |
+| Display | V-Sync, Max FPS (Match Display at start; the game keeps its normal speed at any rate; loading screens, the title screen and character selection follow it too), Background FPS, FPS Counter (`/xiris fps`) and, under it, Frame Time Breakdown (where the graphics card's time goes and what holds the frame rate; one frame in eight is measured, only while it shows); Frame Generation and its Frame Generator: NVIDIA's (2x on RTX 40 and newer, 3x and 4x on RTX 50, with NVIDIA Reflex on while it runs) or AMD's FSR (2x, on any card). Without G-Sync the frames shown follow the screen's refresh, so frame generation holds the game at the refresh divided by 2, 3 or 4 (82.5 FPS at 2x on a 165 Hz screen), whatever Max FPS says; HDR (a trial, off at first, while Windows' HDR is on for the screen: menus, chat and names at Paper White (Brightness), 200 nits at first start or, with Use Windows Setting, Windows' own SDR content brightness; Peak Brightness; Sunlight and Sky Brightness); Cutscene Speed (2x to 6x; dialogue choices stay at normal speed while open) |
 | Image Quality | Upscaler: Automatic (DLSS where it runs, else FSR), NVIDIA DLSS or AMD FSR; its modes: Off (at first start), DLAA (FSR: Native AA), Quality, Balanced, Performance; Render Scale. Sharpening (10% at first start), Maximum Level of Detail (LOD), Anisotropic Filtering; Draw Distance (off at first: the zone's land out to 2000 units, past where the game's camera lists stop it); Brightness, Contrast, Dark Areas (only the dark parts), Color and Warmth, -100 to +100% (0% at first: the picture as it is), for the world alone, not menus, chat or names |
 | Light & Shadow | Sun & Moon (Enhanced Sun & Moon Lighting and Shadow Strength under Shadow Maps, light angle, soft shadows and their softness, terrain shadow smoothing); Shadow Darkness, Character Shadow Darkness, Original Surface Shading; Ambient Light (off at first; with every lighting, Off and XIris Graphics off too: nothing the game or XIris lights gets less even light than its Ambient Intensity, 50 % at first, keeping its colour; in place of Windower's `game_forceambientlight` and Ashita's `/ambient`, which have no effect on the world XIris draws); Night Darkness, Minimum Brightness, Cave Brightness (how bright caves, rooms and covered places are, 0 to 200 %; a zone the game itself marks as a cave counts as covered throughout, and when the weather turns a zone between sunlight and cave light, XIris follows the game's blend; a line under it says what XIris takes the zone to be); Global Illumination (its intensity, skylight, secondary bounces, color bleeding), Ambient Occlusion (AO, on characters too); with Path Tracing: light bounces, lamp sampling, Ray Reconstruction Model, AMD Ray Regeneration; Distant Lighting (on: sun and moon shadows and Global Illumination as far as the land drawn; off: they fade out by about 350 units) |
 | Environmental Lighting | Every light the game places in the scenery: intensity, Indirect Lamp Lighting (0 % leaves lamps out of GI), range, shadow softness, draw distance; whether crystals give light (lit windows always do), Realistic Light Sources (a trial); Illuminated Lanterns, light halos; Avatar & Monster Glow and path tracing's Character Brightness. The big glows the game draws around far houses show only with Lighting Off |
@@ -163,7 +164,7 @@ XIris needs no settings file. For problem solving, a text file `xiris.ini` besid
 | `native.hdr_peak` | `0` (default: the screen's own), or 200 to 10000 | HDR's Peak Brightness in nits: the most XIris lighting's highlights reach. |
 | `native.hdr_sun` | `1` to `3` (default `1.5`) | HDR's Sunlight Brightness: sunlit and moonlit surfaces at this many times the game's light, shadows as they are (`1`: as the game draws it). With XIris lighting. |
 | `native.hdr_sky` | `1` to `3` (default `1.5`) | HDR's Sky Brightness: the open sky at this many times the game's (`1`: as the game draws it). With XIris lighting. |
-| `native.fps_limit` | `screen` (default), `off`, or 20 to 1000 | Active game updates per second. This ceiling also applies in the background. |
+| `native.fps_limit` | `screen` (default), `off`, or 20 to 1000 | Max FPS from the first frame. This ceiling also applies in the background. |
 | `native.fps_background` | `off` (default) or 5 to 1000 | Additional update limit when inactive. See [loading exceptions](FRAME-RATE.md) when background rendering is limited. |
 | `native.render_fps` | `off` (default) or 5 to 1000 | Active frames per second. With `off`, every update draws a frame. |
 | `native.render_background` | `off` (default) or 1 to 1000 | Background frames per second. With `off`, every update draws a frame. |

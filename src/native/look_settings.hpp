@@ -328,12 +328,12 @@ struct LookOptions {
     // off (for filming): `sun_run`, a check the same way; it holds the time of day by itself, `sun_stage` or not.
     uint32_t sun_run = 0;
     float sun_day_minutes = 1.f;
-    // Player settings outside the look (the master switch leaves them alone): vertical sync, the game's own
-    // character shadows (its simple shadows under characters, which the ray-traced sun does not replace yet), and full
-    // detail: every scenery piece drawn with its most detailed model at every distance, ours and the game's (no swap to
-    // plainer stand-ins farther away; the lodfix add-on built in).
+    // Player settings outside the look (the master switch leaves them alone): vertical sync and the game's own
+    // character shadows (its simple shadows under characters, off while ours are drawn). And full detail, with any
+    // lighting but only with the master on: every scenery piece drawn with its most detailed model at every distance,
+    // ours and the game's (no swap to plainer stand-ins farther away; the lodfix add-on built in).
     uint32_t vsync = 0, game_shadows = 0, detail = 0;
-    // HDR output (screen_hdr.hpp; outside the master switch as vsync): on, while Windows shows HDR on the window's screen
+    // HDR output (screen_hdr.hpp; with any lighting, but only with the master switch on): on, while Windows shows HDR on the window's screen
     // the picture goes out as HDR10, the game's white at `hdr_white` nits (0: Windows' own SDR content brightness, else
     // 80 to 480); off, the 8-bit picture as before. With the helper's light (an HDR world), its light above white goes up to
     // `hdr_peak` nits (0: the screen's own, as Windows has it; else 200 to 10000), the sun's or moon's share on lit surfaces
@@ -772,7 +772,7 @@ inline LookOptions look_effective(const LookOptions &o) {
     // is off, also where a check would hold it on; the views of it fall back to the picture below.
     if (e.sun_maps) e.sun_bounce = e.lamps_own = e.ao = e.ao_view = e.traced = e.traced_view = 0;
     // The master off: the game's picture, the game's stepped sun and moon included (sun_smooth does not need `sun`).
-    if (!o.look) e.world = e.resize = e.names_after = e.motion = e.jitter = e.mip_bias = e.aniso = e.helper = e.view = e.dlss = e.sun = e.sun_smooth = e.framegen = e.dlss5 = 0;
+    if (!o.look) e.world = e.resize = e.names_after = e.motion = e.jitter = e.mip_bias = e.aniso = e.helper = e.view = e.dlss = e.sun = e.sun_smooth = e.framegen = e.dlss5 = e.detail = e.hdr = 0;
     if (!o.look) { e.sharpen = 0.f; e.cel = 0; e.mist = 0.f; }
     if (!e.sun) {   // only with the sun: switching them meanwhile changes nothing on screen
         e.sun_cutouts = e.sun_own = 0;

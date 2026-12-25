@@ -57,7 +57,9 @@ Copy-Item -LiteralPath (@("$built\xiris-helper.exe", $library, $denoiser, $frame
 Copy-Item -Path (Join-Path $repo 'lang\*.txt') -Destination "$out\xiris\lang"
 Copy-Item -LiteralPath (Join-Path $repo 'addons\xiris\xiris.lua') -Destination "$out\addons\xiris"
 Copy-Item -LiteralPath (Join-Path $repo 'addons\windower\xiris\xiris.lua') -Destination "$out\windower\xiris"
-Copy-Item -LiteralPath (Join-Path $repo 'README.md'), (Join-Path $repo 'CHANGELOG.md') -Destination $out
+# A short text README: the repository's own has pictures and links that do not work from the download.
+Copy-Item -LiteralPath (Join-Path $repo 'docs\README-download.txt') -Destination "$out\README.txt"
+Copy-Item -LiteralPath (Join-Path $repo 'CHANGELOG.md') -Destination $out
 Copy-Item -LiteralPath (Join-Path $repo 'LICENSE') -Destination "$out\licenses\XIris.txt"
 Copy-Item -LiteralPath (Join-Path $repo 'THIRD_PARTY_NOTICES.md') -Destination "$out\licenses"
 Copy-Item -LiteralPath (Join-Path $repo 'licenses\DLSS-third-party.txt') -Destination "$out\licenses"

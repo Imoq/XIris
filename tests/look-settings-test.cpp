@@ -23,7 +23,7 @@ int main() {
     {
         BackgroundLook pause;
         auto saved = look_start();
-        saved.look = 1;
+        saved.look = saved.detail = 1;
         saved.dlss = DlssDlaa;
         auto next = saved;
         CHECK(!pause.choose(next, true, true) && next == saved);  // unconfigured
@@ -32,13 +32,13 @@ int main() {
         CHECK(pause.choose(next, true, true) && pause.paused && !next.look);
         auto plain = look_effective(next);
         CHECK(!plain.dlss && !plain.helper && plain.render_background == 1 && plain.fps_background == 30);
-        CHECK(saved.look == 1 && saved.dlss == DlssDlaa);
+        CHECK(!plain.detail && saved.detail && saved.look == 1 && saved.dlss == DlssDlaa);
         CHECK(look_apply_command(saved, "fps background 15"));
         saved.dlss = DlssOff;
         next = saved;
         CHECK(!pause.choose(next, true, true) && pause.paused && !next.look && next.fps_background == 15);
         next = saved;
-        CHECK(pause.choose(next, false, true) && !pause.paused && next == saved);
+        CHECK(pause.choose(next, false, true) && !pause.paused && next == saved && look_effective(next).detail);
         CHECK(!pause.choose(next, true, false) && next == saved);  // VR or external clock
         for (auto field : {&LookOptions::hdr, &LookOptions::framegen, &LookOptions::view,
                            &LookOptions::ao_view, &LookOptions::traced_view, &LookOptions::lamps_balls,
@@ -1208,7 +1208,7 @@ int main() {
         LookOptions p;
         CHECK(look_apply_command(p, "vsync on") && p.vsync == 1 && look_apply_command(p, "vsync toggle") && p.vsync == 0);
         CHECK(look_apply_command(p, "gameshadows on") && p.game_shadows == 1 && look_apply_command(p, "gameshadows off") && p.game_shadows == 0);
-        // Full detail at every distance: live, a player setting the master leaves alone, not a new picture for motion.
+        // Full detail at every distance: live, with any lighting but not with the master off, not a new picture for motion.
         CHECK(look_apply_command(p, "detail on") && p.detail == 1 && look_apply_command(p, "detail toggle") && p.detail == 0);
         for (auto bad : {"detail high", "detail on 2"}) { LookOptions before = p; CHECK(!look_apply_command(p, bad) && p == before); }
         { LookOptions d = p; d.detail = 1; CHECK(look_same_picture(p, d) && !(p == d) && look_describe(d).find("full detail") != std::string::npos); }
@@ -1224,7 +1224,8 @@ int main() {
         }
         p.vsync = 1, p.game_shadows = 1, p.detail = 1, p.look = 0;
         const LookOptions e = look_effective(p);
-        CHECK(e.vsync == 1 && e.game_shadows == 1 && e.detail == 1);
+        CHECK(e.vsync == 1 && e.game_shadows == 1 && e.detail == 0 && p.detail == 1);   // (full detail waits, its choice kept)
+        { LookOptions on = p; on.look = 1; on.sun = 0; CHECK(look_effective(on).detail == 1); }   // (Lighting Off keeps it)
         LookOptions q = p; q.vsync = 0;
         CHECK(look_same_picture(p, q) && !(p == q));
         CHECK(look_describe(p).find("Vsync on") != std::string::npos && look_describe(p).find("character shadows on") != std::string::npos);
@@ -1621,7 +1622,7 @@ int main() {
         CHECK(look_values(w).find("\nhdr=1\nhdr_white=80\n") != std::string::npos);
         CHECK(look_describe(w).find("HDR on an HDR screen (paper white 80 nits, peak the screen's own, sunlight 200 %, sky 100 %)") != std::string::npos);
         LookOptions off = w; off.look = 0;
-        CHECK(look_effective(off).hdr == 1 && look_effective(off).hdr_white == 80.f);
+        CHECK(look_effective(off).hdr == 0 && off.hdr == 1 && look_effective(w).hdr == 1);   // (it waits with the master off, its choice kept)
         CHECK(look_apply_command(w, "hdr off") && w.hdr == 0 && look_describe(w).find("HDR") == std::string::npos);
         LookOptions read = LookOptions{};
         look_read_ini(read, [](const char *key) -> std::string {
@@ -1694,7 +1695,13 @@ int main() {
                     switch (r.kind) {
                     case Kind::Toggle: set(r.key, "0"); set(r.key, "1"); break;
                     case Kind::Slider: for (double at : {r.lo, (r.lo + r.hi) / 2, r.hi}) set(r.key, number(at / r.scale)); break;
-                    case Kind::Choice: for (const Item &i : r.items) set(r.key, number(i.value)); break;
+                    case Kind::Choice:
+                        for (const Item &i : r.items) {
+                            if (r.key == "fps_background") {
+                                for (const auto &[k, x] : background_keys(int(i.value))) set(k, x);
+                            } else set(r.key, number(i.value));
+                        }
+                        break;
                     case Kind::Modes:   // (upscaling Off only without path tracing, which an earlier line may have left on)
                         if (r.key == "dlss" && !r.first) set("traced", "0");
                         for (int mode = r.first; mode < 5; ++mode) set(r.key, number(mode));
@@ -1705,7 +1712,9 @@ int main() {
                     }
                 }
             }
-        for (const std::string &key : order()) CHECK(keys.count(key) || key.rfind("sky_", 0) == 0);   // what is saved and sent at login: all of it on some row (but the living sky's, not finished)
+        // The active drawing limit is also saved and sent at login, but has no panel row.
+        for (const char *rate : { "0", "5", "30", "1000" }) set("render_fps", rate);
+        for (const std::string &key : order()) CHECK(keys.count(key) || key.rfind("sky_", 0) == 0);
         // (a headset slider let go, Restart Lighting & Upscaling, Reset to Defaults)
         for (const char *text : {"headset save", "helper on", "defaults"}) bare(text);
         for (const Line &l : lines) {
